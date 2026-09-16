@@ -513,7 +513,7 @@ Reuses the standard confirmation modal pattern (§5.6), not a bespoke component.
 2. Shots on Goal summary (us vs. opponent on-target counts; hidden when no shots were logged for the game)
 3. Play time summary table (player → total minutes)
 4. Game notes summary (gold stars, cards)
-5. `View Full Report` link → navigates to `/reports/:teamId`
+5. **Completed-footer actions**: `View Full Report` link → `/reports/:teamId`; **Email Game Summary button** — sends the current coach a game-summary email (opponent, score, goals, pre-game and in-game notes); shows a loading state while sending and a success/error toast on completion; delete-game button
 
 ---
 

@@ -77,6 +77,7 @@ import { HalftimeLineupSummary } from "./HalftimeLineupSummary";
 import { PlanTab, type GenerateRotationsOptions } from "./PlanTab";
 import type { PlannedRotationsUpdateInput, PlannerMutationResult } from "./PlanTab";
 import { CompletedPlayTimeSummary } from "./CompletedPlayTimeSummary";
+import { EmailSummaryButton } from "./EmailSummaryButton";
 import { CompletedGameTimeline } from "./CompletedGameTimeline";
 import { CompletedGameStats } from "./CompletedGameStats";
 import { OfflineBanner } from "../OfflineBanner";
@@ -3587,6 +3588,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
             <Link to={`/reports/${team.id}`} className="btn-link completed-report-link__anchor">
               View Full Season Report →
             </Link>
+            <EmailSummaryButton gameId={game.id} />
             {deleteGameButton}
           </div>
         )}

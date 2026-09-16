@@ -45,6 +45,7 @@ TeamTrack helps coaches organize their teams and manage games from the sideline.
 - **Unified Shot Outcome Tracking**: Log a shot for either team via a single "Log Shot – Us"/"Log Shot – Them" entry point, then pick what happened — Goal, Saved, Blocked, or Wide — which drives one Shot record plus (for Goal/Saved) a linked Goal or Save record; picking a shooter is optional (skippable) for both an "Us" Goal and an "Us" Shot of any outcome. A "Them" Saved credits the current on-field goalkeeper when unambiguous, correctable afterward from the Saves list (the Edit modal's goalkeeper picker is still pre-filled for a Save with no keeper). The Goals and Shots/Saves lists remain separate, read-only-entry tabs (list/edit/delete only) fed by this one flow
 - **Post-Game Shots on Goal**: the completed-game view shows an on-target shot count (outcome Goal or Saved) for each team, derived from the game's Shot records; hidden for games with no shots logged (e.g. before shot tracking existed)
 - **Game Notes**: Log events such as gold stars and cards
+- **Email Game Summary**: After a game is completed, a coach can email themselves a summary — final score, goal scorers/assists, and all game notes/cards/gold stars
 
 ### Fan Mode (public read-only live game view)
 - **One persistent public link per team**: generate/copy/revoke a `/watch/:token` link from Sharing & Permissions — no account needed to view it
@@ -84,7 +85,7 @@ TeamTrack helps coaches organize their teams and manage games from the sideline.
 - **Authentication**: Amazon Cognito
 - **API**: GraphQL with AWS AppSync
 - **Database**: Amazon DynamoDB
-- **Email**: Amazon SES (team invitation emails)
+- **Email**: Amazon SES (team invitation emails, post-game summary emails)
 - **Hosting**: AWS Amplify Hosting
 
 ## Getting Started

@@ -24,6 +24,7 @@ export type FanGameViewResult = NonNullable<Schema["getFanGameView"]["returnType
 export type StatTrackerViewResult = NonNullable<Schema["getStatTrackerView"]["returnType"]>;
 export type StatTrackerPlayer = NonNullable<NonNullable<StatTrackerViewResult["roster"]>[number]>;
 export type SubmitStatEventResult = NonNullable<Schema["submitStatEvent"]["returnType"]>;
+export type EmailGameSummaryResult = NonNullable<Schema["emailGameSummary"]["returnType"]>;
 
 // Domain interfaces
 export interface PlayerWithRoster extends Player {
