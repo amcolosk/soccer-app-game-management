@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Authenticator, useAuthenticator } from '@aws-amplify/ui-react';
 import App from "./App.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
@@ -19,6 +20,27 @@ import '@aws-amplify/ui-react/styles.css';
 function Root() {
   const { authStatus, route, skipVerification } = useAuthenticator(context => [context.authStatus, context.route]);
   const [showLogin, setShowLogin] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // `BrowserRouter` is mounted once in `AppRouter.tsx`, above this
+  // component, so its location/history persists across `<App />` being
+  // unmounted and remounted here as `authStatus` moves away from and back
+  // to 'authenticated' (sign-out, then a later sign-in in the same tab).
+  // Under UIVersionContext 'new', App.tsx's Profile slide-over is opened
+  // by pushing `/profile` with `state.backgroundLocation` set; if sign-out
+  // happens while that state is active (e.g. clicking Sign Out from
+  // inside the open slide-over), it would otherwise still be sitting in
+  // history the next time someone signs in on this tab — silently
+  // reopening the slide-over, with its backdrop blocking clicks on
+  // whatever page loads. Clearing just that state (keeping the current
+  // pathname, so where a signed-out session lands after a later sign-in
+  // is otherwise unchanged) removes the stale overlay without it.
+  useEffect(() => {
+    if (authStatus !== 'authenticated' && (location.state as { backgroundLocation?: unknown } | null)?.backgroundLocation) {
+      void navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [authStatus, location, navigate]);
 
   // After sign-in, Cognito can route a user with an unverified email attribute to the
   // Authenticator's `verifyUser` step. `authStatus` already reads 'authenticated' at that

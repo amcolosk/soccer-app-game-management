@@ -1,8 +1,26 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const mockSkipVerification = vi.fn();
 let mockAuth: { authStatus: string; route: string };
+let latestLocationState: unknown;
+
+function LocationProbe() {
+  const location = useLocation();
+  latestLocationState = location.state;
+  return null;
+}
+
+function renderAppRoot(initialEntries: Array<string | { pathname: string; state?: unknown }> = ['/']) {
+  latestLocationState = undefined;
+  return render(
+    <MemoryRouter initialEntries={initialEntries}>
+      <LocationProbe />
+      <AppRoot />
+    </MemoryRouter>,
+  );
+}
 
 vi.mock('@aws-amplify/ui-react', () => {
   const Authenticator = Object.assign(() => <div>authenticator-form</div>, {
@@ -27,7 +45,7 @@ describe('AppRoot', () => {
 
   it('skips the Authenticator verifyUser step once authenticated so SIGN_OUT is not ignored', () => {
     mockAuth = { authStatus: 'authenticated', route: 'verifyUser' };
-    render(<AppRoot />);
+    renderAppRoot();
 
     expect(screen.getByText('app-shell')).toBeInTheDocument();
     expect(mockSkipVerification).toHaveBeenCalledTimes(1);
@@ -35,16 +53,48 @@ describe('AppRoot', () => {
 
   it('does not skip anything for a normally authenticated user', () => {
     mockAuth = { authStatus: 'authenticated', route: 'authenticated' };
-    render(<AppRoot />);
+    renderAppRoot();
 
     expect(mockSkipVerification).not.toHaveBeenCalled();
   });
 
   it('does not skip while signed out, even if the machine is on verifyUser', () => {
     mockAuth = { authStatus: 'unauthenticated', route: 'verifyUser' };
-    render(<AppRoot />);
+    renderAppRoot();
 
     expect(screen.getByText('landing-page')).toBeInTheDocument();
     expect(mockSkipVerification).not.toHaveBeenCalled();
+  });
+
+  it('clears a stale Profile slide-over backgroundLocation once signed out, so it does not silently reopen on the next sign-in', () => {
+    // Regression test: BrowserRouter lives above AppRoot (in AppRouter.tsx)
+    // and persists across <App /> unmounting on sign-out, so a
+    // `state.backgroundLocation` left over from the Profile slide-over
+    // being open at sign-out time would otherwise still be there the next
+    // time someone signs in on the same tab -- reopening the slide-over
+    // with its backdrop blocking clicks on whatever page loads underneath.
+    // One persistent MemoryRouter across the authStatus change mirrors how
+    // BrowserRouter actually behaves in the app (it does not remount when
+    // AppRoot's authStatus branch flips).
+    mockAuth = { authStatus: 'authenticated', route: 'authenticated' };
+    const { rerender } = renderAppRoot([
+      { pathname: '/profile', state: { backgroundLocation: { pathname: '/manage' } } },
+    ]);
+    expect(latestLocationState).toEqual({ backgroundLocation: { pathname: '/manage' } });
+
+    // `initialEntries` only seeds history on first mount; re-rendering the
+    // same `<MemoryRouter>` element keeps the existing history (still
+    // `/profile` with the stale state) while letting `mockAuth`'s change
+    // flow through to `AppRoot`'s `useAuthenticator()` read.
+    mockAuth = { authStatus: 'unauthenticated', route: 'signOut' };
+    rerender(
+      <MemoryRouter initialEntries={['/profile']}>
+        <LocationProbe />
+        <AppRoot />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('landing-page')).toBeInTheDocument();
+    expect(latestLocationState).toBeNull();
   });
 });
