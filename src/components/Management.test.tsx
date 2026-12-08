@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { screen, render } from '@testing-library/react';
+import { screen, render, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,6 +7,7 @@ import '../test/mockAmplifyClient';
 import { Management } from './Management';
 import { renderWithProviders } from '../test/renderWithProviders';
 import {
+  managementModelMocks,
   managementUiMocks,
   resetManagementHarness,
   setAmplifyQueryData,
@@ -54,6 +55,27 @@ function renderManagementWithOnboarding(baseline: boolean[] | null, queryData: P
   );
 }
 
+/** Renders Management under a real UIVersionProvider pinned to the given
+ * Interface Mode version (Phase 2 items 3/4's describe.each(['classic',
+ * 'new']) convention). localStorage is the real, unmocked source
+ * UIVersionProvider reads on mount -- cleared in afterEach below so it
+ * doesn't leak into other test files/tests in this file. */
+function renderManagementAs(version: 'classic' | 'new', queryData: Partial<ManagementQueryFixtures> = {}) {
+  resetManagementHarness();
+  setAmplifyQueryData(queryData);
+  setConfirmResult(true);
+  setSwipedItemId(null);
+  localStorage.setItem('teamtrack-ui-version', version);
+
+  return render(
+    <MemoryRouter>
+      <UIVersionProvider>
+        <Management />
+      </UIVersionProvider>
+    </MemoryRouter>
+  );
+}
+
 const mockSyncTeamCalendar = vi.hoisted(() => vi.fn());
 vi.mock('../services/calendarSyncService', () => ({
   syncTeamCalendar: mockSyncTeamCalendar,
@@ -72,6 +94,7 @@ describe('Management', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    localStorage.removeItem('teamtrack-ui-version');
   });
 
   it('renders tab navigation (smoke)', () => {
@@ -232,5 +255,282 @@ describe('Management — OnboardingNudge (§7-8 local signal push)', () => {
     });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+// =============================================================================
+// Phase 2 Item 3 — Teams roster-add modal (ungated, ships for everyone)
+// =============================================================================
+
+describe('Management — Add Player to Roster modal (Phase 2 Item 3)', () => {
+  async function openRosterAddModal() {
+    const user = userEvent.setup();
+    renderWithProviders(<Management />, {
+      queryData: {
+        Team: [teamFixture({ id: 'team-1', name: 'Thunder FC' })],
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: /show roster/i }));
+    const trigger = screen.getByRole('button', { name: /\+ add player to roster/i });
+    await user.click(trigger);
+
+    return { user, trigger };
+  }
+
+  it('renders inside .modal-overlay/.modal-content with .create-form still present inside, and the dialog a11y contract', async () => {
+    await openRosterAddModal();
+
+    const dialog = screen.getByRole('dialog', { name: /add player to roster/i });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog.className).toContain('modal-content');
+    expect(dialog.closest('.modal-overlay')).not.toBeNull();
+    expect(dialog.querySelector('.create-form')).not.toBeNull();
+  });
+
+  it('backdrop click dismisses and calls the same cancel path as the Cancel button', async () => {
+    const { user } = await openRosterAddModal();
+
+    const overlay = screen.getByRole('dialog', { name: /add player to roster/i }).closest('.modal-overlay');
+    expect(overlay).not.toBeNull();
+    await user.click(overlay!);
+
+    expect(screen.queryByRole('dialog', { name: /add player to roster/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /\+ add player to roster/i })).toBeInTheDocument();
+  });
+
+  it('Escape closes the modal', async () => {
+    const { user } = await openRosterAddModal();
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog', { name: /add player to roster/i })).not.toBeInTheDocument();
+  });
+
+  it('initial focus lands on the modal heading on open', async () => {
+    await openRosterAddModal();
+
+    expect(screen.getByRole('heading', { name: /add player to roster/i })).toHaveFocus();
+  });
+
+  it('focus returns to the "+ Add Player to Roster" trigger on close via Cancel', async () => {
+    const { user, trigger } = await openRosterAddModal();
+
+    const dialog = screen.getByRole('dialog', { name: /add player to roster/i });
+    await user.click(within(dialog).getByRole('button', { name: /^cancel$/i }));
+
+    expect(trigger).toHaveFocus();
+  });
+
+  it('focus returns to the trigger on close via Escape', async () => {
+    const { user, trigger } = await openRosterAddModal();
+
+    await user.keyboard('{Escape}');
+
+    expect(trigger).toHaveFocus();
+  });
+
+  it('full Tab/Shift+Tab focus trap cycles between first and last focusable element', async () => {
+    const { user } = await openRosterAddModal();
+
+    const dialog = screen.getByRole('dialog', { name: /add player to roster/i });
+    const focusable = dialog.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    );
+    expect(focusable.length).toBeGreaterThan(1);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+
+    // Shift+Tab from the first focusable element wraps to the last.
+    first.focus();
+    await user.tab({ shift: true });
+    expect(last).toHaveFocus();
+
+    // Tab from the last focusable element wraps to the first.
+    last.focus();
+    await user.tab();
+    expect(first).toHaveFocus();
+  });
+});
+
+// =============================================================================
+// Phase 2 Item 4 — Team-creation collapsed-advanced defaults ('new' only)
+// =============================================================================
+
+describe.each(['classic', 'new'] as const)('Management — Create Team form (Phase 2 Item 4), version=%s', (version) => {
+  it('opens the create form from "+ Create New Team"', async () => {
+    const user = userEvent.setup();
+    renderManagementAs(version);
+
+    await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+
+    expect(screen.getByRole('heading', { name: /create new team/i })).toBeInTheDocument();
+  });
+
+  if (version === 'new') {
+    it('renders the age-group select and a closed-by-default Advanced settings disclosure', async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new');
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+
+      expect(screen.getByLabelText(/age group \/ format/i)).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText(/enter max players/i)).not.toBeInTheDocument();
+
+      const toggle = screen.getByRole('button', { name: /advanced settings/i });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('opening Advanced reveals the 5 relocated fields with their * intact on Max Players/Half Length', async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new');
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+      await user.click(screen.getByRole('button', { name: /advanced settings/i }));
+
+      expect(screen.getByText(/max players on field \*/i)).toBeInTheDocument();
+      expect(screen.getByText(/half length \(minutes\) \*/i)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/enter max players/i)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/enter half length/i)).toBeInTheDocument();
+      expect(screen.getByLabelText('Sport')).toBeInTheDocument();
+      expect(screen.getByLabelText('Game Format')).toBeInTheDocument();
+      expect(screen.getByLabelText('Formation')).toBeInTheDocument();
+    });
+
+    it('picking a preset updates the (hidden-until-opened) Max Players/Half Length values', async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new');
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+      await user.selectOptions(screen.getByLabelText(/age group \/ format/i), '11u-12u-9v9');
+      await user.click(screen.getByRole('button', { name: /advanced settings/i }));
+
+      expect(screen.getByPlaceholderText(/enter max players/i)).toHaveValue(9);
+      expect(screen.getByPlaceholderText(/enter half length/i)).toHaveValue(30);
+    });
+
+    it("a first-time coach's select renders blank even though DEFAULT_FORM_VALUES (7/25) exactly equals the 9U–10U preset's row", async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new', { Team: [] });
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+
+      expect(screen.getByLabelText(/age group \/ format/i)).toHaveValue('');
+    });
+
+    it('once that same first-time coach explicitly picks "9U–10U", the select now shows it selected', async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new', { Team: [] });
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+      await user.selectOptions(screen.getByLabelText(/age group \/ format/i), '9u-10u-7v7');
+
+      expect(screen.getByLabelText(/age group \/ format/i)).toHaveValue('9u-10u-7v7');
+    });
+
+    it("a second team's create form preselects the age group matching the most-recently-created existing team (closest-match, incl. 11-player tie-break)", async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new', {
+        Team: [
+          teamFixture({ id: 'older', maxPlayersOnField: 7, halfLengthMinutes: 25, createdAt: '2024-01-01T00:00:00.000Z' }),
+          // Most recent team: 11 players / 38 min -- ties among 13U-14U
+          // (35), 15U-16U (40), 17U-19U (45); closest is 15U-16U (|38-40|=2).
+          teamFixture({ id: 'newest', maxPlayersOnField: 11, halfLengthMinutes: 38, createdAt: '2024-06-01T00:00:00.000Z' }),
+        ],
+      });
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+
+      expect(screen.getByLabelText(/age group \/ format/i)).toHaveValue('15u-16u-11v11');
+    });
+
+    it('a first team\'s create form does not preselect anything', async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new', { Team: [] });
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+
+      expect(screen.getByLabelText(/age group \/ format/i)).toHaveValue('');
+    });
+
+    it('a returning coach whose most recent team matches no preset (e.g. a 6-player/18-min futsal team) sees a blank select, not a false "9U–10U" match from DEFAULT_FORM_VALUES coinciding with that preset row', async () => {
+      const user = userEvent.setup();
+      renderManagementAs('new', {
+        Team: [
+          teamFixture({ id: 'futsal', maxPlayersOnField: 6, halfLengthMinutes: 18, createdAt: '2024-06-01T00:00:00.000Z' }),
+        ],
+      });
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+
+      expect(screen.getByLabelText(/age group \/ format/i)).toHaveValue('');
+    });
+  }
+
+  if (version === 'classic') {
+    it('renders the current four-always-visible-field form unchanged, with no age-group select or disclosure', async () => {
+      const user = userEvent.setup();
+      renderManagementAs('classic');
+
+      await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+
+      expect(screen.getByPlaceholderText(/enter max players/i)).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(/enter half length/i)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/age group \/ format/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /advanced settings/i })).not.toBeInTheDocument();
+    });
+  }
+});
+
+describe('Management — formation/maxPlayers mismatch submit-time guard (Phase 2 Item 4)', () => {
+  it('handleCreateTeam blocks submission and shows an error when the selected formation player count does not match Max Players', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<Management />, {
+      queryData: {
+        Formation: [formationFixture({ id: 'formation-11', name: '4-4-2', playerCount: 11, coaches: ['test-user-id'] })],
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: /\+ create new team/i }));
+    await user.type(screen.getByPlaceholderText(/enter team name/i), 'Mismatch FC');
+    await user.clear(screen.getByPlaceholderText(/enter max players/i));
+    await user.type(screen.getByPlaceholderText(/enter max players/i), '7');
+    await user.clear(screen.getByPlaceholderText(/enter half length/i));
+    await user.type(screen.getByPlaceholderText(/enter half length/i), '25');
+    await user.selectOptions(screen.getByLabelText('Formation'), 'formation-11');
+
+    await user.click(screen.getByRole('button', { name: /^create$/i }));
+
+    expect(managementUiMocks.toast.showError).toHaveBeenCalledWith(expect.stringContaining('11 players'));
+    expect(managementModelMocks.Team.create).not.toHaveBeenCalled();
+  });
+
+  it('handleUpdateTeam blocks submission and shows an error when the selected formation player count does not match Max Players', async () => {
+    const user = userEvent.setup();
+    const team = teamFixture({
+      id: 'team-1',
+      name: 'Owned FC',
+      coaches: ['test-user-id'],
+      ownerId: 'test-user-id',
+      maxPlayersOnField: 7,
+      formationId: null,
+    });
+
+    renderWithProviders(<Management />, {
+      queryData: {
+        Team: [team],
+        Formation: [formationFixture({ id: 'formation-11', name: '4-4-2', playerCount: 11, coaches: ['test-user-id'] })],
+      },
+    });
+
+    await screen.findByText('Owned FC');
+    await user.click(screen.getByRole('button', { name: 'Edit team' }));
+    expect(screen.getByRole('heading', { name: /edit team/i })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Formation'), 'formation-11');
+    await user.click(screen.getByRole('button', { name: /^update$/i }));
+
+    expect(managementUiMocks.toast.showError).toHaveBeenCalledWith(expect.stringContaining('11 players'));
+    expect(managementModelMocks.Team.update).not.toHaveBeenCalled();
   });
 });

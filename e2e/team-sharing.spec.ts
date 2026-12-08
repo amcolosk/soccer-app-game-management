@@ -11,6 +11,7 @@ import {
   clickManagementTab,
   cleanupTestData,
   handleConfirmDialog,
+  openTeamFormAdvancedSettingsIfPresent,
   swipeToDelete,
   UI_TIMING,
 } from './helpers';
@@ -348,6 +349,7 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     await page.waitForTimeout(UI_TIMING.STANDARD);
     
     await fillInput(page, 'input[placeholder*="team name"]', SHARED_TEAM_NAME);
+    await openTeamFormAdvancedSettingsIfPresent(page);
     await fillInput(page, 'input[placeholder*="max players"]', '7');
     await fillInput(page, 'input[placeholder*="half length"]', '25');
 

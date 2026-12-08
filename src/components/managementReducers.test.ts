@@ -386,6 +386,87 @@ describe('teamFormReducer', () => {
     expect(result.isCreating).toBe(false);
     expect(result.expandedTeamId).toBe('team-1');
   });
+
+  // -------------------------------------------------------------------------
+  // Phase 2 Item 4 -- APPLY_AGE_GROUP_PRESET / START_CREATE preselection
+  // -------------------------------------------------------------------------
+
+  it('APPLY_AGE_GROUP_PRESET fills maxPlayers/halfLength from the matched preset', () => {
+    const result = teamFormReducer(initialTeamForm, {
+      type: 'APPLY_AGE_GROUP_PRESET',
+      ageGroupKey: '11u-12u-9v9',
+    });
+    expect(result.maxPlayers).toBe('9');
+    expect(result.halfLength).toBe('30');
+  });
+
+  it('APPLY_AGE_GROUP_PRESET with an empty key leaves maxPlayers/halfLength untouched', () => {
+    const state = { ...initialTeamForm, maxPlayers: '7', halfLength: '25' };
+    const result = teamFormReducer(state, { type: 'APPLY_AGE_GROUP_PRESET', ageGroupKey: '' });
+    expect(result.maxPlayers).toBe('7');
+    expect(result.halfLength).toBe('25');
+  });
+
+  it('APPLY_AGE_GROUP_PRESET with an unknown key leaves maxPlayers/halfLength untouched', () => {
+    const state = { ...initialTeamForm, maxPlayers: '7', halfLength: '25' };
+    const result = teamFormReducer(state, { type: 'APPLY_AGE_GROUP_PRESET', ageGroupKey: 'not-a-real-key' });
+    expect(result.maxPlayers).toBe('7');
+    expect(result.halfLength).toBe('25');
+  });
+
+  it('APPLY_AGE_GROUP_PRESET clears selectedFormation when it mismatches a template-sourced player count', () => {
+    const state = { ...initialTeamForm, selectedFormation: 'template-3' };
+    const result = teamFormReducer(state, {
+      type: 'APPLY_AGE_GROUP_PRESET',
+      ageGroupKey: '9u-10u-7v7', // 7 players
+      currentSelectedFormationPlayerCount: 11, // template-3 resolves to 11 players
+    });
+    expect(result.selectedFormation).toBe('');
+  });
+
+  it('APPLY_AGE_GROUP_PRESET clears selectedFormation when it mismatches a custom "My Formations" player count', () => {
+    const state = { ...initialTeamForm, selectedFormation: 'formation-abc-123' };
+    const result = teamFormReducer(state, {
+      type: 'APPLY_AGE_GROUP_PRESET',
+      ageGroupKey: '9u-10u-7v7', // 7 players
+      currentSelectedFormationPlayerCount: 9, // coach's own saved Formation.id resolves to 9
+    });
+    expect(result.selectedFormation).toBe('');
+  });
+
+  it('APPLY_AGE_GROUP_PRESET leaves selectedFormation untouched when the resolved player count matches', () => {
+    const state = { ...initialTeamForm, selectedFormation: 'formation-abc-123' };
+    const result = teamFormReducer(state, {
+      type: 'APPLY_AGE_GROUP_PRESET',
+      ageGroupKey: '9u-10u-7v7', // 7 players
+      currentSelectedFormationPlayerCount: 7,
+    });
+    expect(result.selectedFormation).toBe('formation-abc-123');
+  });
+
+  it('START_CREATE with preselectAgeGroupKey seeds the same fill as APPLY_AGE_GROUP_PRESET', () => {
+    const state = { ...initialTeamForm, expandedTeamId: 'team-1' };
+    const result = teamFormReducer(state, { type: 'START_CREATE', preselectAgeGroupKey: '13u-14u-11v11' });
+    expect(result.isCreating).toBe(true);
+    expect(result.maxPlayers).toBe('11');
+    expect(result.halfLength).toBe('35');
+    expect(result.expandedTeamId).toBe('team-1');
+  });
+
+  it('START_CREATE with no payload (classic path) leaves maxPlayers/halfLength at the initialTeamForm baseline', () => {
+    const result = teamFormReducer(initialTeamForm, { type: 'START_CREATE' });
+    expect(result.maxPlayers).toBe(initialTeamForm.maxPlayers);
+    expect(result.halfLength).toBe(initialTeamForm.halfLength);
+  });
+
+  it('TeamFormAction\'s SET_FIELD union is untouched -- still exactly its five original fields', () => {
+    // Regression guard: APPLY_AGE_GROUP_PRESET is a genuinely separate
+    // action type, not a SET_FIELD special-case.
+    (['name', 'maxPlayers', 'halfLength', 'selectedFormation', 'sport', 'gameFormat'] as const).forEach((field) => {
+      const result = teamFormReducer(initialTeamForm, { type: 'SET_FIELD', field, value: 'x' });
+      expect(result[field]).toBe('x');
+    });
+  });
 });
 
 describe('rosterFormReducer', () => {

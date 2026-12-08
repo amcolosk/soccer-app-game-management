@@ -7,6 +7,7 @@ import {
   fillInput,
   logout, // shared helper (e2e/helpers.ts)
   openInviteAsUser,
+  openTeamFormAdvancedSettingsIfPresent,
   loginUser,
   navigateToManagement,
   waitForPageLoad,
@@ -58,6 +59,7 @@ test.describe.serial('Team archive ownership edge cases', () => {
     await clickManagementTab(page, 'Teams');
     await clickButton(page, '+ Create New Team');
     await fillInput(page, 'input[placeholder*="team name"]', TEAM_NAME);
+    await openTeamFormAdvancedSettingsIfPresent(page);
     await fillInput(page, 'input[placeholder*="max players"]', '7');
     await fillInput(page, 'input[placeholder*="half length"]', '25');
     await clickButton(page, 'Create');

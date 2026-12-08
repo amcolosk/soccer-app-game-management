@@ -720,6 +720,34 @@ cross-link below its roster count; tapping it jumps straight to that formation i
 - Archiving from inside the edit form closes the form automatically (the team leaves Active Teams, so there's nothing left open to edit).
 - Archived team card: unchanged — Restore Team / Assign Owner / Delete Permanently, no Edit affordance at all (see Calendar Feed Settings below, which already states this).
 
+#### Add Player to Roster (Manage > Teams > expanded team card)
+**File:** `src/components/Management.tsx`
+
+- Opens as a modal overlay (`.modal-overlay`/`.modal-content`, standard dismiss pattern) rather than inline in the expanded team card — ships for everyone, not gated by Interface Mode. Keyboard contract — see §8.
+
+### 7.9.1 Team Creation Form (Manage > Teams > Create New Team)
+**File:** `src/components/Management.tsx`
+
+- **`'classic'` (Interface Mode toggle, §7.10):** unchanged from today — always-visible Team Name*, Max Players on Field*, Half Length (minutes)*, Sport, Game Format, Formation fields, in that order, no age-group select, no disclosure.
+- **`'new'`:** always-visible fields are Team Name* and a new "Age group / format" `<select>`. Picking an age group fills `maxPlayersOnField`/`halfLengthMinutes` from the fixed lookup table below and writes them into the same draft fields the (now-hidden-by-default) Advanced inputs read from/write to — there is exactly one source of truth regardless of whether the coach ever opens Advanced. A one-line hint under the select reads "Auto-filled from age group — tap Advanced to adjust." for a coach whose league doesn't match any row.
+  - **"Advanced settings ▼" disclosure** (closed by default, controlled-component pattern matching the Game Planner's "Rotation timing (advanced)" disclosure, §7.7.1): holds Max Players on Field, Half Length (minutes), Sport, Game Format, Formation — same five inputs as the classic form, same validation. Max Players/Half Length keep their `*` inside the opened section (both remain schema-required); only the collapsed-state summary omits the asterisk.
+  - **Age-group → values lookup table:**
+
+    | Age group / format | Players on field | Half length (min) |
+    |---|---|---|
+    | 7U and under (4v4, no goalkeeper) | 4 | 20 |
+    | 8U (5v5, incl. goalkeeper) | 5 | 20 |
+    | 9U–10U (7v7, incl. goalkeeper) | 7 | 25 |
+    | 11U–12U (9v9, incl. goalkeeper) | 9 | 30 |
+    | 13U–14U (11v11, incl. goalkeeper) | 11 | 35 |
+    | 15U–16U (11v11, incl. goalkeeper) | 11 | 40 |
+    | 17U–19U (11v11, incl. goalkeeper) | 11 | 45 |
+
+  - **Preselection:** a returning coach (at least one other active team) opens the create form with the age-group select preselected to whichever preset is the closest match (`maxPlayersOnField` first, ties broken by closest `halfLengthMinutes`) to their most-recently-created active team. A first-time coach's select opens blank — `maxPlayers`/`halfLength` stay at the existing `DEFAULT_FORM_VALUES` baseline (7 players / 25 min) until the coach picks an age group or opens Advanced, so "team name only, tap Create" still produces exactly what it produces today.
+  - **Formation/maxPlayers mismatch guard:** picking a new age group clears a `selectedFormation` whose player count no longer matches (covers both built-in templates and a coach's own saved "My Formations" entries); a submit-time guard independently blocks Create/Update with an error toast if a selected formation's player count still doesn't match Max Players on Field at submit time.
+
+---
+
 #### Calendar Feed Settings (Manage > Teams > edit a team)
 **File:** `src/components/CalendarFeedSettings.tsx`
 
@@ -1195,6 +1223,14 @@ All modals share:
 - Focus returns to the opening control when modal closes.
 - Dictation controls provide stable accessible names: `Start English dictation` and `Stop dictation`.
 - Message routing uses polite live updates for status and assertive announcements for blocking/error recovery guidance.
+
+### Add Player to Roster Modal
+**File:** `src/components/Management.tsx` — ungated, ships for everyone (pure relocation of the pre-existing inline form, no data/behavior change).
+- Standard `.modal-overlay`/`.modal-content` pair, `role="dialog"`/`aria-modal="true"`/`aria-labelledby`.
+- Full Tab/Shift+Tab focus trap (matching the halftime injury modal's implementation).
+- Escape and backdrop both dismiss via the same handler as Cancel.
+- Initial focus lands on the modal heading; focus returns to the "+ Add Player to Roster" trigger on any dismiss path (Escape, backdrop, Cancel, or successful Add).
+- Add/Cancel buttons use a sticky footer (matching the Live Note Modal's `.note-modal__footer-actions` pattern) so they stay reachable on tall forms/small viewports (birth-year filter checkboxes, player select, number input, preferred-positions checkboxes).
 
 ### Rotation Widget
 - Slide-up sheet on phone
