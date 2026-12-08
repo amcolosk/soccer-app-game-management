@@ -1,5 +1,7 @@
 import { formatPlayTime } from "../../utils/playTimeCalculations";
-import type { Game, GamePlan, PlannedRotation } from "./types";
+import { parsePlannedSubstitutions } from "../../utils/gamePlannerTimeline";
+import { useUIVersion } from "../../contexts/UIVersionContext";
+import type { Game, GamePlan, PlannedRotation, PlayerWithRoster } from "./types";
 
 interface CommandBandProps {
   gameState: Game;
@@ -9,6 +11,7 @@ interface CommandBandProps {
   halfLengthSeconds: number;
   gamePlan: GamePlan | null;
   plannedRotations: PlannedRotation[];
+  players?: PlayerWithRoster[];
   onPauseTimer: () => void;
   onResumeTimer: () => void;
   onShowRotationModal: () => void;
@@ -16,6 +19,10 @@ interface CommandBandProps {
   onStartGame?: () => void;
   isStartPending?: boolean;
 }
+
+// Chips show at most this many incoming players before collapsing the rest
+// into a "+N" overflow chip.
+const MAX_ROTATION_CHIPS = 2;
 
 export function CommandBand({
   gameState,
@@ -25,6 +32,7 @@ export function CommandBand({
   halfLengthSeconds,
   gamePlan,
   plannedRotations,
+  players = [],
   onPauseTimer,
   onResumeTimer,
   onShowRotationModal,
@@ -32,6 +40,10 @@ export function CommandBand({
   onStartGame,
   isStartPending = false,
 }: CommandBandProps) {
+  // Every other gated component in this codebase (PlanTab, InvitationManagement,
+  // GameManagement itself) calls useUIVersion() directly rather than receiving
+  // it as a prop -- matching that convention here.
+  const { version } = useUIVersion();
   const getNextRotation = (): PlannedRotation | null => {
     if (!gamePlan || plannedRotations.length === 0) return null;
     const currentMinutes = Math.floor(currentTime / 60);
@@ -47,6 +59,31 @@ export function CommandBand({
   const minutesUntilRotation = nextRotation
     ? nextRotation.gameMinute - Math.floor(currentTime / 60)
     : null;
+
+  // Jersey-number chips for players due to rotate in next — sourced from
+  // this component's own existing `nextRotation` (already in scope, no new
+  // query/subscription), reusing the `#{playerNumber}` convention already
+  // used in RotationWidget's planned-sub rows rather than inventing an
+  // initials/avatar scheme. 'classic' mode never computes these (unused,
+  // kept cheap and simple rather than skipped via a hook-rules workaround).
+  const incomingChipPlayers: PlayerWithRoster[] = (() => {
+    if (version !== 'new' || !gamePlan || !nextRotation) return [];
+    const subs = parsePlannedSubstitutions(nextRotation.plannedSubstitutions);
+    const seenIds = new Set<string>();
+    const incoming: PlayerWithRoster[] = [];
+    for (const sub of subs) {
+      if (seenIds.has(sub.playerInId)) continue;
+      seenIds.add(sub.playerInId);
+      // Stale/removed player (not found in `players`): skip that chip
+      // rather than rendering a blank one, same defensive pattern
+      // RotationWidget already uses.
+      const player = players.find((p) => p.id === sub.playerInId);
+      if (player) incoming.push(player);
+    }
+    return incoming;
+  })();
+  const visibleChipPlayers = incomingChipPlayers.slice(0, MAX_ROTATION_CHIPS);
+  const overflowChipCount = incomingChipPlayers.length - visibleChipPlayers.length;
 
   const renderRightCell = () => {
     if (gameState.status === "scheduled") {
@@ -79,6 +116,29 @@ export function CommandBand({
         return (
           <>
             {noteButton}
+            {version === 'new' && visibleChipPlayers.length > 0 && (
+              <div className="command-band__rotation-chips">
+                {visibleChipPlayers.map((player) => (
+                  <button
+                    key={player.id}
+                    className="command-band__rotation-chip"
+                    onClick={onShowRotationModal}
+                    title={`#${player.playerNumber} due to rotate in`}
+                  >
+                    #{player.playerNumber}
+                  </button>
+                ))}
+                {overflowChipCount > 0 && (
+                  <button
+                    className="command-band__rotation-chip command-band__rotation-chip--overflow"
+                    onClick={onShowRotationModal}
+                    title={`${overflowChipCount} more player${overflowChipCount === 1 ? '' : 's'} due to rotate in`}
+                  >
+                    +{overflowChipCount}
+                  </button>
+                )}
+              </div>
+            )}
             <button
               className="command-band__rotation-badge"
               onClick={onShowRotationModal}

@@ -1,12 +1,13 @@
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { useAuthenticator } from "@aws-amplify/ui-react";
 import { Toaster } from "react-hot-toast";
 import { OnboardingProvider } from "../contexts/OnboardingContext";
 import { ConfirmProvider } from "./ConfirmModal";
 import { HelpFabProvider } from "../contexts/HelpFabContext";
+import { GameChromeProvider } from "../contexts/GameChromeContext";
 import { HelpFab } from "./HelpFab";
-import { useEffect } from "react";
+import { useEffect, useCallback, useMemo } from "react";
 import { trackPageView } from "../utils/analytics";
 import { useOfflineMutations } from "../hooks/useOfflineMutations";
 import { useOfflineQueueDrain } from "../hooks/useOfflineQueueDrain";
@@ -14,6 +15,18 @@ import { useOfflineQueueDrain } from "../hooks/useOfflineQueueDrain";
 export function AppLayout() {
   const location = useLocation();
   const { signOut } = useAuthenticator();
+
+  // Owned here, not read back via useGameChrome() — this component is the
+  // provider, not a consumer, of this value (see GameChromeContext.tsx's own
+  // comment: a component can't read a context it provides itself).
+  // Descendants (e.g. GameManagement.tsx) call setHideChrome through the
+  // context to push one boolean up to this ancestor.
+  const [hideChrome, setHideChromeState] = useState(false);
+  const setHideChrome = useCallback((value: boolean) => setHideChromeState(value), []);
+  const gameChromeValue = useMemo(
+    () => ({ hideChrome, setHideChrome }),
+    [hideChrome, setHideChrome],
+  );
 
   // Track page views on every route change
   useEffect(() => {
@@ -33,21 +46,27 @@ export function AppLayout() {
     <OnboardingProvider>
       <ConfirmProvider>
         <HelpFabProvider>
-          <main className="app-container">
+          <GameChromeProvider value={gameChromeValue}>
+          <main className={`app-container${hideChrome ? " app-container--chrome-hidden" : ""}`}>
         <Toaster
           position="top-center"
+          containerStyle={{
+            top: hideChrome ? "env(safe-area-inset-top, 0px)" : undefined,
+          }}
           toastOptions={{
             style: { fontSize: "0.95rem", maxWidth: "90vw" },
             success: { duration: 2500 },
             error: { duration: 4000 },
           }}
         />
-        <header className="app-header">
-          <div className="app-branding">
-            <span className="app-logo">⚽</span>
-            <h1>TeamTrack</h1>
-          </div>
-        </header>
+        {!hideChrome && (
+          <header className="app-header">
+            <div className="app-branding">
+              <span className="app-logo">⚽</span>
+              <h1>TeamTrack</h1>
+            </div>
+          </header>
+        )}
 
         <Suspense
           fallback={
@@ -59,51 +78,54 @@ export function AppLayout() {
           <Outlet context={{ signOut }} />
         </Suspense>
 
-        <nav className="bottom-nav">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              `nav-item ${isActive ? "active" : ""}`
-            }
-            aria-label="Games"
-          >
-            <span className="nav-icon">⚽</span>
-            <span className="nav-label">Games</span>
-          </NavLink>
-          <NavLink
-            to="/reports"
-            className={() =>
-              `nav-item ${location.pathname.startsWith("/reports") ? "active" : ""}`
-            }
-            aria-label="Reports"
-          >
-            <span className="nav-icon">📊</span>
-            <span className="nav-label">Reports</span>
-          </NavLink>
-          <NavLink
-            to="/manage"
-            className={({ isActive }) =>
-              `nav-item ${isActive ? "active" : ""}`
-            }
-            aria-label="Manage"
-          >
-            <span className="nav-icon">⚙️</span>
-            <span className="nav-label">Manage</span>
-          </NavLink>
-          <NavLink
-            to="/profile"
-            className={({ isActive }) =>
-              `nav-item ${isActive ? "active" : ""}`
-            }
-            aria-label="Profile"
-          >
-            <span className="nav-icon">👤</span>
-            <span className="nav-label">Profile</span>
-          </NavLink>
-        </nav>
+        {!hideChrome && (
+          <nav className="bottom-nav">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                `nav-item ${isActive ? "active" : ""}`
+              }
+              aria-label="Games"
+            >
+              <span className="nav-icon">⚽</span>
+              <span className="nav-label">Games</span>
+            </NavLink>
+            <NavLink
+              to="/reports"
+              className={() =>
+                `nav-item ${location.pathname.startsWith("/reports") ? "active" : ""}`
+              }
+              aria-label="Reports"
+            >
+              <span className="nav-icon">📊</span>
+              <span className="nav-label">Reports</span>
+            </NavLink>
+            <NavLink
+              to="/manage"
+              className={({ isActive }) =>
+                `nav-item ${isActive ? "active" : ""}`
+              }
+              aria-label="Manage"
+            >
+              <span className="nav-icon">⚙️</span>
+              <span className="nav-label">Manage</span>
+            </NavLink>
+            <NavLink
+              to="/profile"
+              className={({ isActive }) =>
+                `nav-item ${isActive ? "active" : ""}`
+              }
+              aria-label="Profile"
+            >
+              <span className="nav-icon">👤</span>
+              <span className="nav-label">Profile</span>
+            </NavLink>
+          </nav>
+        )}
           <HelpFab />
         </main>
+          </GameChromeProvider>
         </HelpFabProvider>
       </ConfirmProvider>
     </OnboardingProvider>

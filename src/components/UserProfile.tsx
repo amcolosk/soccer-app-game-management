@@ -533,7 +533,7 @@ export function UserProfile() {
       <div className="profile-section">
         <h3>Interface Mode</h3>
         <p className="section-hint">
-          Changes layout and flow on several screens (Halftime, Sharing, Game Planner, Setup).
+          Changes layout and flow on several screens (Halftime, Sharing, Game Planner, Setup, Live Game).
         </p>
         <div className="ui-version-toggle" role="group" aria-label="Interface Mode">
           {UI_VERSION_OPTIONS.map(({ version, label }) => (

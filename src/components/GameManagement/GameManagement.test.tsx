@@ -312,6 +312,17 @@ vi.mock("../../contexts/UIVersionContext", () => ({
   useUIVersion: mockUseUIVersion,
 }));
 
+// Mocking is fine here (unlike AppLayout.test.tsx) since these tests are
+// about GameManagement's own effect logic (does it call setHideChrome with
+// the right value at the right time), not the provider wiring — that's
+// AppLayout.test.tsx's job.
+const { mockSetHideChrome } = vi.hoisted(() => ({
+  mockSetHideChrome: vi.fn(),
+}));
+vi.mock("../../contexts/GameChromeContext", () => ({
+  useGameChrome: () => ({ hideChrome: false, setHideChrome: mockSetHideChrome }),
+}));
+
 vi.mock("../../contexts/HelpFabContext", () => ({
   useHelpFab: () => ({
     setHelpContext: mockSetHelpContext,
@@ -3982,4 +3993,169 @@ describe("GameManagement – Goals/Shots/Saves segmented control", () => {
     expect(screen.queryByTestId("goal-tracker")).not.toBeInTheDocument();
     expect(screen.queryByTestId(/shot-save-tracker/)).not.toBeInTheDocument();
   });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2 PR A, Item 1 — in-game chrome collapse + pinned stat-logging bar
+// ---------------------------------------------------------------------------
+describe("GameManagement – GameChromeContext wiring (setHideChrome calls)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+    mockSetHideChrome.mockClear();
+  });
+
+  describe.each(["classic", "new"] as const)("version=%s", (version) => {
+    beforeEach(() => {
+      mockUseUIVersion.mockReturnValue({ version, setVersion: vi.fn() });
+    });
+
+    it.each(["in-progress", "halftime"] as const)(
+      `calls setHideChrome(${"new" === version}) for status=%s`,
+      (status) => {
+        mockUseGameSubscriptions.mockReturnValue({
+          ...defaultSubscription,
+          gameState: { ...defaultSubscription.gameState, status },
+        });
+        renderComponent();
+        expect(mockSetHideChrome).toHaveBeenCalledWith(version === "new");
+      }
+    );
+
+    it("calls setHideChrome(false) for status=scheduled regardless of version", () => {
+      mockUseGameSubscriptions.mockReturnValue({
+        ...defaultSubscription,
+        gameState: { ...defaultSubscription.gameState, status: "scheduled" },
+      });
+      renderComponent();
+      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+    });
+
+    it("calls setHideChrome(false) for status=completed regardless of version", () => {
+      mockUseGameSubscriptions.mockReturnValue({
+        ...defaultSubscription,
+        gameState: { ...defaultSubscription.gameState, status: "completed" },
+      });
+      renderComponent();
+      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+    });
+
+    it("calls setHideChrome(false) on unmount", () => {
+      mockUseGameSubscriptions.mockReturnValue({
+        ...defaultSubscription,
+        gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+      });
+      const { unmount } = renderWithRouter(
+        <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+      );
+      mockSetHideChrome.mockClear();
+      unmount();
+      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it("keeps chrome hidden throughout in-progress -> halftime -> in-progress under 'new' (no interim false call)", () => {
+    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+    const { rerender } = renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockSetHideChrome).toHaveBeenLastCalledWith(true);
+
+    mockSetHideChrome.mockClear();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "halftime" },
+    });
+    rerender(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockSetHideChrome).toHaveBeenCalledWith(true);
+    expect(mockSetHideChrome).not.toHaveBeenCalledWith(false);
+
+    mockSetHideChrome.mockClear();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+    rerender(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockSetHideChrome).toHaveBeenCalledWith(true);
+    expect(mockSetHideChrome).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+  });
+
+  it.each(["field", "bench", "plan", "notes", "goals"] as const)(
+    "under 'new', .game-stat-bar renders on the %s tab",
+    async (tab) => {
+      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+      renderWithRouter(
+        <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab={tab} />
+      );
+      expect(document.querySelector(".game-stat-bar")).toBeInTheDocument();
+    }
+  );
+
+  it("under 'new', the Goals tab panel itself has no second .stat-buttons (no duplicate ShotOutcomeEntry)", () => {
+    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+    renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="goals" />
+    );
+    // Exactly one .stat-buttons row exists: the one inside .game-stat-bar.
+    expect(document.querySelectorAll(".stat-buttons")).toHaveLength(1);
+    expect(document.querySelector(".game-stat-bar .stat-buttons")).toBeInTheDocument();
+  });
+
+  it("under 'classic', .game-stat-bar never renders", () => {
+    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
+    renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
+    );
+    expect(document.querySelector(".game-stat-bar")).not.toBeInTheDocument();
+  });
+
+  it("under 'classic', <ShotOutcomeEntry> (the unsplit trigger+modal component) only mounts when activeTab === 'goals'", async () => {
+    // ShotOutcomeEntry is mocked wholesale in this file (to a <div
+    // data-testid="shot-outcome-entry" />), same as every other test in
+    // this file -- so presence is asserted via that testid, matching the
+    // rest of the file's convention, not via real .stat-buttons markup.
+    const user = userEvent.setup();
+    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
+    renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
+    );
+    expect(screen.queryByTestId("shot-outcome-entry")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Goals" }));
+    expect(screen.getByTestId("shot-outcome-entry")).toBeInTheDocument();
+  });
+
+  it(
+    "[architect, Major (M1)] under 'new', the shot-outcome .modal-overlay is never a DOM descendant of .game-stat-bar",
+    async () => {
+      const user = userEvent.setup();
+      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+      renderWithRouter(
+        <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
+      );
+      await user.click(screen.getByText(/Log Shot – Us/));
+      const modalOverlay = document.querySelector(".modal-overlay");
+      expect(modalOverlay).toBeInTheDocument();
+      expect(modalOverlay?.closest(".game-stat-bar")).toBeNull();
+    }
+  );
 });

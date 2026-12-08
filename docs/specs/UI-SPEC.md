@@ -113,8 +113,8 @@ TeamTrack targets two form factors:
 ### Phone Layout (< 768px)
 
 - Content fills 100% viewport width with `16px` horizontal padding
-- Bottom navigation always visible (60px tall, z-index 100)
-- App header: compact, `48px` tall
+- Bottom navigation always visible (60px tall, z-index 100). Exception: hidden during `in-progress`/`halftime` game states under Interface Mode `'new'`, replaced by the pinned `.game-stat-bar` — see §7.4/§7.5.
+- App header: compact, `48px` tall. Same `'new'`-only exception as the bottom nav above.
 - Tap targets: minimum `44 × 44px`
 - Cards: full-width, stacked vertically
 
@@ -384,12 +384,14 @@ Active game cards: left-border accent treatment.
 - **CommandBand** — sticky top, z-index 200 (always visible)
 - **TabNav** — sticky below CommandBand, z-index 190
 - Tab content area fills remaining viewport height, scrollable
+- **Layout — Interface Mode `'new'` (Phase 2 PR A):** `app-header`/`.bottom-nav` are hidden (via `GameChromeContext`) for the duration of the `in-progress` state, and a pinned `.game-stat-bar` (z-index 150, `position: fixed; bottom: 0`) is visible across all 5 tabs, holding `ShotOutcomeTriggerButtons`' "Log Shot – Us"/"Log Shot – {opponent}" buttons — no more tab-switch cost to log a shot. `'classic'` keeps today's behavior unchanged: header/nav visible, `ShotOutcomeEntry` (unsplit) reachable only via the Goals tab.
 
 #### CommandBand Contents
 - Score: `Home X – Y Away` (large, centered)
 - Goal buttons: `+ Home Goal` / `+ Away Goal`
 - Game clock (counting up)
 - Rotation countdown: "Next rotation in X:XX"
+- Rotation badge (`'new'` only): shows up to 2 jersey-number chips for players due to rotate in next, `+N` overflow beyond that, tapping either the badge or a chip opens `RotationWidget`'s modal. `'classic'`: countdown text only, unchanged.
 - Direct note trigger: `Add note`
 
 #### Direct Note Trigger (In Progress)
@@ -397,7 +399,7 @@ Active game cards: left-border accent treatment.
 - Narrow iPhone widths (375/390/430) use icon-only presentation for the note trigger.
 - Direct-entry default note type is always `other` (display label: `Note`).
 - Rotation badge and note trigger must coexist in the right cell with both hit targets staying at least `44 x 44px`.
-- Collapse behavior at narrow widths: note label hides first, then rotation helper text hides; icon button and rotation count remain visible.
+- Collapse behavior at narrow widths (`'new'` only, adds the rotation chips as the first-to-collapse element ahead of the two pre-existing stages): rotation chips hide first, then the note-trigger label hides, then the rotation badge's helper text hides; icon button and rotation count remain visible throughout. (`'classic'`: no chips exist, so only the original two-stage sequence — note label, then helper text — applies, unchanged.)
 
 #### Tabs (TabNav)
 
@@ -436,8 +438,9 @@ Reuses the standard confirmation modal pattern (§5.6), not a bespoke component.
 **State block:** `halftime`
 
 #### Layout
-- No CommandBand (game is paused)
-- App header visible
+- CommandBand remains mounted (shows a "Halftime" status badge in place of the timer controls) — corrected from a pre-existing "No CommandBand (game is paused)" drift between this doc and the actual code, found while implementing Phase 2 PR A: `GameManagement.tsx` mounts `CommandBand` unconditionally across every `Game.status`, including `halftime`.
+- App header visible (`'classic'`, or `'new'` outside the gated window — see below)
+- **Layout — Interface Mode `'new'` (Phase 2 PR A):** same chrome-collapse as §7.4 — `app-header`/`.bottom-nav` are hidden for the duration of the `halftime` state. No `.game-stat-bar` is mounted here (no live stat logging happens at halftime); the Help FAB and the halftime "Start Second Half" CTA (`.halftime-start-cta`) reposition to clear each other via `--chrome-bottom-reserved-height`.
 - **Halftime layout:** vertical stack
 
 #### Components Rendered
@@ -847,10 +850,11 @@ button with `aria-pressed` reflecting the active mode. Persisted per device; con
 ##### Interface Mode
 A two-way `role="group"` toggle (Classic / New), `useUIVersion()`, same controlled-button/`aria-pressed`
 pattern as the Theme toggle above. Persisted per coach. Switches several screens (Halftime, Sharing,
-Game Planner, Setup/Manage) between the original "classic" layout and the Phase 1 "new" layout —
-reordered/collapsed controls, the `HalftimeLineupSummary` anomaly strip (§7.4/§7.5), the per-link-type
-Share Links detail-control collapse (§7.9), and the Onboarding Nudge banner (§7.12) all gate on this
-toggle's value.
+Game Planner, Setup/Manage, Live Game) between the original "classic" layout and the Phase 1/2 "new"
+layout — reordered/collapsed controls, the `HalftimeLineupSummary` anomaly strip (§7.4/§7.5), the
+per-link-type Share Links detail-control collapse (§7.9), the Onboarding Nudge banner (§7.12), and
+(Phase 2 PR A) the in-game chrome collapse + pinned stat bar (§7.4/§7.5) and CommandBand's rotation
+avatar chips (§7.4) all gate on this toggle's value.
 
 ##### Account & App Info
 - Email address (read-only, gray label + value)
@@ -1245,8 +1249,9 @@ Previously, bug reporting was scattered across different screens with different 
 |------------|----------|
 | **Phone** (< 768px) | Fixed, `bottom: 76px` (16px above the 60px bottom nav), `right: 16px` |
 | **Tablet** (≥ 768px) | Fixed, `bottom: 76px`, `right: 24px` |
+| **Phone, chrome hidden (`'new'`, in-progress/halftime — Phase 2 PR A)** | Fixed, `bottom: calc(var(--chrome-bottom-reserved-height, 0px) + 16px + env(safe-area-inset-bottom, 0px))`, `right: 16px` — `--chrome-bottom-reserved-height` is the combined height of whichever of `.game-stat-bar`/`.field-tab__action-bar`/`.halftime-start-cta` are currently mounted, not `.game-stat-bar` alone (the bottom-nav is gone in this state, so there is nothing to offset 16px above instead). |
 
-The FAB sits above the bottom navigation bar and below any modal overlays. It must not overlap the CommandBand, tab nav, or bottom nav.
+The FAB sits above the bottom navigation bar and below any modal overlays. It must not overlap the CommandBand, tab nav, or bottom nav. When chrome is hidden (see row above), it instead tracks whatever is the current bottommost fixed/sticky element (`.game-stat-bar`, `.field-tab__action-bar`, or `.halftime-start-cta`) — same "track the bottommost element" reasoning as the bottom-nav case, applied to its replacement.
 
 ### 9.4 Visibility Rules
 
@@ -1259,6 +1264,7 @@ The FAB sits above the bottom navigation bar and below any modal overlays. It mu
 | Fan Mode (`/watch/:token`) | ❌ No — no coach, no `HelpFabContext` debug data to attach to a session that was never authenticated |
 | Sideline Stat Tracker (`/track/:token`) | ❌ No — same reasoning as Fan Mode above (predicted explicitly in B1's own review round; this is that predicted recurrence, not a new finding) |
 | Any open modal overlay (z-index 1000) | Hidden (FAB is below modal z-index) |
+| Game Management, chrome hidden (`'new'`, in-progress/halftime — Phase 2 PR A) | ✅ Yes — stays mounted and visible, repositioned per §9.3's chrome-hidden row above |
 
 ### 9.5 Interaction: Bottom Sheet Menu
 
@@ -1327,11 +1333,14 @@ A separate **Help Content Specification** document will define the help content,
 |-------|---------|---------|
 | Help FAB | 90 | `.help-fab` |
 | Bottom navigation | 100 | `.bottom-nav` |
+| In-game bottom chrome (shared layer — see note below) | 150 | `.game-stat-bar` / `.field-tab__action-bar` / `.pregame-start-cta` / `.halftime-start-cta` |
 | Game tab navigation | 190 | `.game-tab-nav` |
 | Command band | 200 | `.command-band` |
 | Help FAB bottom sheet | 950 | `.help-fab-sheet` |
 | Modal overlays | 1000 | `.modal-overlay` |
 | Toast notifications | 9999+ | `react-hot-toast` |
+
+**Note on the 150 layer:** `.field-tab__action-bar`/`.pregame-start-cta`/`.halftime-start-cta` already occupied z-index 150 (all `bottom: 4rem`-offset, assuming the bottom-nav is visible beneath them) before Phase 2 PR A added `.game-stat-bar` at the same layer. 150 is not a single-occupant layer — when chrome is hidden (`'new'`, in-progress/halftime), `GameManagement.tsx` applies a `.game-management--chrome-hidden` modifier class that repositions those three pre-existing elements (`bottom: var(--game-stat-bar-height, 0)`) so they stack above `.game-stat-bar` instead of colliding with it.
 
 ---
 

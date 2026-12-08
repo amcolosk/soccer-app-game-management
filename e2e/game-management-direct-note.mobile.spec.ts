@@ -655,3 +655,96 @@ test.describe('Action row parity — tablet/desktop', () => {
     await expect(actionButtons.nth(1)).toBeFocused();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────
+// Phase 2 PR A — in-game chrome collapse + pinned stat-logging bar, and
+// CommandBand rotation chips. Reuses this file's already-seeded in-progress
+// game (SEED_DATA.inProgressOpponent) rather than a second, duplicated seed
+// — same pattern "Action row parity — tablet/desktop" above already uses.
+// ─────────────────────────────────────────────────────────────────────────
+test.describe('In-game chrome collapse (Interface Mode "new") — Mobile', () => {
+  test.use({ ...devices['iPhone 12'], browserName: 'chromium' });
+
+  test.beforeEach(async ({ page }) => {
+    // Stored default for a fresh browser context is 'new' (UIVersionContext's
+    // own readStoredVersion()) — explicit for clarity/documentation even
+    // though it's also the default.
+    await page.addInitScript(() => {
+      window.localStorage.setItem('teamtrack-ui-version', 'new');
+    });
+    await navigateToApp(page);
+  });
+
+  test('app-header/.bottom-nav are hidden and .game-stat-bar is visible while in-progress, across tab switches', async ({ page }) => {
+    test.setTimeout(TEST_CONFIG.timeout.medium);
+    const isReady = await navigateToInProgressGame(page);
+    expect(isReady).toBeTruthy();
+
+    await expect(page.locator('.app-header')).toHaveCount(0);
+    await expect(page.locator('.bottom-nav')).toHaveCount(0);
+    await expect(page.locator('.game-stat-bar')).toBeVisible();
+
+    for (const tabName of ['Field', 'Bench', 'Plan', 'Notes', 'Goals']) {
+      await page.getByRole('tab', { name: tabName }).click();
+      await page.waitForTimeout(UI_TIMING.QUICK);
+      await expect(page.locator('.app-header')).toHaveCount(0);
+      await expect(page.locator('.bottom-nav')).toHaveCount(0);
+      await expect(page.locator('.game-stat-bar')).toBeVisible();
+    }
+  });
+
+  test('tapping a shot-log trigger inside .game-stat-bar opens a modal that stays interactable/on top after switching tabs', async ({ page }) => {
+    test.setTimeout(TEST_CONFIG.timeout.medium);
+    const isReady = await navigateToInProgressGame(page);
+    expect(isReady).toBeTruthy();
+
+    const statBar = page.locator('.game-stat-bar');
+    await expect(statBar).toBeVisible();
+
+    await statBar.getByText(/Log Shot – Us/).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    // The modal must not be a DOM descendant of .game-stat-bar — a real-
+    // browser proof of the stacking-context fix (M1) that a jsdom unit
+    // test can't fully substitute for.
+    const isNestedInStatBar = await dialog.evaluate((el) => el.closest('.game-stat-bar') !== null);
+    expect(isNestedInStatBar).toBe(false);
+
+    // Switching tabs underneath the open modal must not silently dismiss
+    // or bypass it -- it should still be visible and on top.
+    await page.getByRole('tab', { name: 'Field' }).click();
+    await page.waitForTimeout(UI_TIMING.QUICK);
+    await expect(dialog).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).not.toBeVisible();
+  });
+});
+
+test.describe('In-game chrome collapse (Interface Mode "classic") — Mobile', () => {
+  test.use({ ...devices['iPhone 12'], browserName: 'chromium' });
+
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('teamtrack-ui-version', 'classic');
+    });
+    await navigateToApp(page);
+  });
+
+  test("today's header/nav/Goals-tab-only behavior is unchanged under 'classic'", async ({ page }) => {
+    test.setTimeout(TEST_CONFIG.timeout.medium);
+    const isReady = await navigateToInProgressGame(page);
+    expect(isReady).toBeTruthy();
+
+    await expect(page.locator('.app-header')).toBeVisible();
+    await expect(page.locator('.bottom-nav')).toBeVisible();
+    await expect(page.locator('.game-stat-bar')).toHaveCount(0);
+    await expect(page.locator('.stat-buttons')).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Goals' }).click();
+    await page.waitForTimeout(UI_TIMING.QUICK);
+    await expect(page.locator('.app-header')).toBeVisible();
+    await expect(page.locator('.bottom-nav')).toBeVisible();
+    await expect(page.locator('.stat-buttons')).toBeVisible();
+  });
+});
