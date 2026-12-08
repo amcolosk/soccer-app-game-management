@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useAuthenticator } from '@aws-amplify/ui-react';
-import { useOutletContext } from 'react-router-dom';
 import { updatePassword, deleteUser, fetchUserAttributes } from 'aws-amplify/auth';
 import { getCurrentUser } from 'aws-amplify/auth';
 import { generateClient } from 'aws-amplify/data';
@@ -44,8 +43,7 @@ const UI_VERSION_OPTIONS: { version: UIVersion; label: string }[] = [
 
 export function UserProfile() {
   const confirm = useConfirm();
-  const { user } = useAuthenticator();
-  const { signOut } = useOutletContext<{ signOut: () => void }>();
+  const { user, signOut } = useAuthenticator();
   const { setHelpContext, setDebugContext } = useHelpFab();
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const { version: uiVersion, setVersion: setUiVersion } = useUIVersion();

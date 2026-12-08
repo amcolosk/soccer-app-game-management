@@ -158,7 +158,7 @@ async function createGame(page: Page) {
 }
 
 async function openGamePlanner(page: Page) {
-  await page.locator('a.nav-item', { hasText: 'Games' }).click();
+  await page.locator('a.nav-item', { hasText: /Games|Today/ }).click();
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
   const gameCard = page.locator('.game-card', { hasText: TEST_DATA.game.opponent });

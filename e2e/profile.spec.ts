@@ -23,18 +23,25 @@ async function navigateToProfile(page: Page) {
 
   await closeWelcomeModal(page);
   
-  // Click Profile tab in bottom navigation
-  const profileTab = page.getByRole('link', { name: /profile/i });
+  // Click Profile in the nav. Under Interface Mode 'classic' this is a
+  // labeled bottom-nav <Link>; under 'new' (the stored default) it's a
+  // top-right avatar <button> that opens a slide-over wrapping the same
+  // <UserProfile /> content.
+  const profileTab = page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i }));
   try {
-    await profileTab.click({ timeout: 3000 });
+    await profileTab.first().click({ timeout: 3000 });
   } catch {
     await closeWelcomeModal(page);
-    await profileTab.click();
+    await profileTab.first().click();
   }
   await waitForPageLoad(page);
-  
-  // Verify we're on the profile page
+
+  // Verify we're on the profile page (full-page route under 'classic'/deep
+  // link, or the slide-over's wrapped <UserProfile /> under 'new') and that
+  // exactly one is mounted (regression guard for the M1 double-render hazard
+  // the background-location pattern was specifically designed to avoid).
   await expect(page.locator('.user-profile')).toBeVisible();
+  await expect(page.locator('.user-profile')).toHaveCount(1);
 }
 
 
@@ -201,14 +208,14 @@ test.describe('User Profile', () => {
     
     // Test navigation between tabs
     console.log('Testing tab navigation...');
-    await page.getByRole('link', { name: /games/i }).click();
+    await page.getByRole('link', { name: /games|today/i }).click();
     await waitForPageLoad(page);
     await expect(page.locator('.home')).toBeVisible();
-    
+
     await navigateToProfile(page);
     await expect(page.locator('.user-profile')).toBeVisible();
-    
-    await page.getByRole('link', { name: /manage/i }).click();
+
+    await page.getByRole('link', { name: /manage|my team/i }).click();
     await waitForPageLoad(page);
     await expect(page.locator('.management')).toBeVisible();
     

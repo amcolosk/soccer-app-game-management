@@ -64,7 +64,7 @@ function toLocalDateTimeInputValue(date: Date): string {
 }
 
 async function scheduleSeedGame(page: Page, opponent: string): Promise<void> {
-  await page.locator('a.nav-item', { hasText: 'Games' }).click();
+  await page.locator('a.nav-item', { hasText: /Games|Today/ }).click();
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
   const existingGameCard = page.locator('.game-card').filter({ hasText: opponent }).first();
@@ -102,7 +102,7 @@ async function scheduleSeedGame(page: Page, opponent: string): Promise<void> {
 }
 
 async function openGameByOpponent(page: Page, opponent: string): Promise<boolean> {
-  await page.locator('a.nav-item', { hasText: 'Games' }).click();
+  await page.locator('a.nav-item', { hasText: /Games|Today/ }).click();
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
   const gameCard = page.locator('.game-card').filter({ hasText: opponent }).first();
@@ -436,7 +436,7 @@ async function navigateToInProgressGame(page: Page): Promise<boolean> {
 
   const seededCardOpened = await openGameByOpponent(page, SEED_DATA.inProgressOpponent);
   if (!seededCardOpened) {
-    const homeTab = page.locator('a.nav-item', { hasText: 'Games' });
+    const homeTab = page.locator('a.nav-item', { hasText: /Games|Today/ });
     await homeTab.click();
     await page.waitForTimeout(UI_TIMING.NAVIGATION);
 

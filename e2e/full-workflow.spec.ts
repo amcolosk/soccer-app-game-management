@@ -331,7 +331,7 @@ async function runGame(page: Page, gameNumber: number = 1) {
     await backButton.click();
     await page.waitForTimeout(UI_TIMING.NAVIGATION);
   }
-  const homeTab = page.locator('a.nav-item', { hasText: 'Games' });
+  const homeTab = page.locator('a.nav-item', { hasText: /Games|Today/ });
   await homeTab.click();
   await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
   await page.waitForSelector('button:has-text("+ Schedule New Game")', { timeout: 5000 });
@@ -386,8 +386,9 @@ async function verifyTeamTotals(page: Page, gameData: any) {
   console.log('Waiting for data to settle (DynamoDB eventual consistency)...');
   await page.waitForTimeout(3000);
   
-  // Navigate to Reports page via bottom nav
-  await page.locator('a.nav-item[aria-label="Reports"]').click();
+  // Navigate to Reports page via bottom nav. Under Interface Mode 'classic'
+  // this tab is labeled "Reports"; under 'new' it's relabeled "Stats".
+  await page.getByRole('link', { name: /reports|stats/i }).click();
   await waitForPageLoad(page);
   
   // If there's only one team it auto-selects; otherwise select the first team.
