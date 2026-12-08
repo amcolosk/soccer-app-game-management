@@ -1,4 +1,4 @@
-import { useState, useEffect, useReducer, useMemo, useRef } from 'react';
+import { useState, useEffect, useReducer, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { generateClient } from 'aws-amplify/data';
 import { getCurrentUser } from 'aws-amplify/auth';
@@ -38,6 +38,12 @@ import type { TeamFormState } from './managementReducers';
 import { useAmplifyQuery } from '../hooks/useAmplifyQuery';
 import { getAvailableBirthYears } from '../utils/rosterFilterUtils';
 import { useHelpFab } from '../contexts/HelpFabContext';
+import { useUIVersion } from '../contexts/UIVersionContext';
+import {
+  AGE_GROUP_PRESETS,
+  findExactAgeGroupKey,
+  inferAgeGroupKeyFromTeam,
+} from '../utils/teamDefaultsUtils';
 import type { HelpScreenKey } from '../help';
 import { buildFlatDebugSnapshot } from '../utils/debugUtils';
 import type { ManagementDebugContext } from '../types/debug';
@@ -173,6 +179,31 @@ export function Management() {
   );
 
   const { setHelpContext, setDebugContext } = useHelpFab();
+  const { version } = useUIVersion();
+
+  // Phase 2 Item 4 ('new' Interface Mode only). UI-presentation-only, never
+  // part of TeamFormState -- reset to false on every fresh START_CREATE/
+  // EDIT_TEAM, set to true the moment the coach actually changes the
+  // age-group <select>. Drives the first-time-coach blank-vs-selected
+  // display rule (see Design section of the Phase 2 plan, Item 4).
+  const [ageGroupTouched, setAgeGroupTouched] = useState(false);
+
+  // Phase 2 Item 4 ('new' only). Tracks whether START_CREATE's own
+  // preselection (inferAgeGroupKeyFromTeam, keyed off the coach's most
+  // recently created team) actually found a matching preset -- NOT just
+  // "does the coach have another team." A returning coach whose existing
+  // team matches no preset (e.g. a 6-player/18-min futsal team) must see
+  // the age-group select open blank, per the plan's own edge case, even
+  // though DEFAULT_FORM_VALUES (7/25) happens to equal a real preset row
+  // and would otherwise make findExactAgeGroupKey() wrongly "re-discover"
+  // a selection nothing actually inferred or the coach chose.
+  const [ageGroupSeeded, setAgeGroupSeeded] = useState(false);
+
+  // Phase 2 Item 4 ('new' only). "Advanced settings ▼" disclosure for the
+  // create-team form -- local, controlled-component useState (not native
+  // <details>), same pattern as PlanTab.tsx's advancedTimingOpen. Closed by
+  // default on every fresh create-form open.
+  const [createTeamAdvancedOpen, setCreateTeamAdvancedOpen] = useState(false);
 
   // Map active section -> help key. Reactive: re-runs when the coach switches tabs.
   // @help-content: manage-teams, manage-players, manage-formations, manage-sharing, manage-app
@@ -228,6 +259,14 @@ export function Management() {
   // Form state (useReducer)
   const [teamForm, teamDispatch] = useReducer(teamFormReducer, initialTeamForm);
   const [rosterForm, rosterDispatch] = useReducer(rosterFormReducer, initialRosterForm);
+
+  // Phase 2 Item 3 (ungated, ships for everyone) -- roster-add modal's
+  // keyboard/focus contract, mirroring GameManagement.tsx's halftime injury
+  // modal implementation exactly (ref on modal content, heading ref for
+  // initial focus, return-focus ref for the trigger button).
+  const rosterAddModalRef = useRef<HTMLDivElement | null>(null);
+  const rosterAddModalHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const rosterAddReturnFocusRef = useRef<HTMLElement | null>(null);
 
   // Swipe-to-delete
   const { getSwipeProps, getSwipeStyle, close: closeSwipe, swipedItemId } = useSwipeDelete();
@@ -391,6 +430,19 @@ export function Management() {
     if (!validated) return;
     if (!currentUserId) { showError('User not authenticated'); return; }
 
+    // [architect-confirm, Major -- fixed] Submit-time guard, as an
+    // unconditional backstop regardless of the reducer-level
+    // APPLY_AGE_GROUP_PRESET clear. Catches every mismatch path including a
+    // coach hand-editing maxPlayers directly in Advanced after already
+    // picking a formation.
+    if (teamForm.selectedFormation) {
+      const resolvedCount = resolveSelectedFormationPlayerCount(teamForm.selectedFormation);
+      if (resolvedCount !== undefined && resolvedCount !== validated.maxPlayersNum) {
+        showError(`Selected formation has ${resolvedCount} players, but Max Players on Field is set to ${validated.maxPlayersNum}. Please update one to match.`);
+        return;
+      }
+    }
+
     try {
       const formationId = await resolveFormationId(teamForm.selectedFormation, currentUserId, [currentUserId]);
       await client.models.Team.create({
@@ -411,6 +463,8 @@ export function Management() {
   };
 
   const handleEditTeam = (team: Team) => {
+    setAgeGroupTouched(false);
+    setAgeGroupSeeded(false);
     teamDispatch({ type: 'EDIT_TEAM', team });
   };
 
@@ -418,6 +472,17 @@ export function Management() {
     if (!teamForm.editing) return;
     const validated = validateTeamForm(teamForm);
     if (!validated) return;
+
+    // Same submit-time guard as handleCreateTeam -- the Edit Team form
+    // shares the identical formation-select-plus-maxPlayers combination, so
+    // the same mismatch is possible there too.
+    if (teamForm.selectedFormation) {
+      const resolvedCount = resolveSelectedFormationPlayerCount(teamForm.selectedFormation);
+      if (resolvedCount !== undefined && resolvedCount !== validated.maxPlayersNum) {
+        showError(`Selected formation has ${resolvedCount} players, but Max Players on Field is set to ${validated.maxPlayersNum}. Please update one to match.`);
+        return;
+      }
+    }
 
     try {
       const teamCoaches = teamForm.editing.coaches && teamForm.editing.coaches.length > 0
@@ -719,6 +784,78 @@ export function Management() {
     rosterDispatch({ type: 'RESET' });
     setBirthYearFilters([]);
   };
+
+  const closeRosterAddModal = useCallback(() => {
+    rosterDispatch({ type: 'RESET' });
+    setBirthYearFilters([]);
+  }, []);
+
+  // Phase 2 Item 3 -- full keyboard/focus-trap contract for the roster-add
+  // modal, mirroring GameManagement.tsx's halftime injury modal
+  // implementation exactly: Escape closes, initial focus moves to the
+  // modal's heading on open, focus returns to the trigger on close (every
+  // dismiss path -- Escape, backdrop, Cancel, successful Add all route
+  // through RESET), and a full Tab/Shift+Tab focus trap cycles between the
+  // first/last focusable element while open.
+  useEffect(() => {
+    if (!rosterForm.isAdding) {
+      if (rosterAddReturnFocusRef.current) {
+        rosterAddReturnFocusRef.current.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    rosterAddModalHeadingRef.current?.focus();
+    const modal = rosterAddModalRef.current;
+    if (!modal) {
+      return;
+    }
+
+    const focusableSelectors = [
+      'button:not(:disabled)',
+      '[href]',
+      'input:not(:disabled)',
+      'select:not(:disabled)',
+      'textarea:not(:disabled)',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(', ');
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeRosterAddModal();
+        return;
+      }
+
+      if (event.key !== 'Tab') {
+        return;
+      }
+
+      const focusable = Array.from(modal.querySelectorAll<HTMLElement>(focusableSelectors));
+      if (focusable.length === 0) {
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+        return;
+      }
+
+      if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    modal.addEventListener('keydown', onKeyDown);
+    return () => {
+      modal.removeEventListener('keydown', onKeyDown);
+    };
+  }, [closeRosterAddModal, rosterForm.isAdding]);
 
   const handleDeletePlayer = async (id: string) => {
     // Derive roster count from already-loaded subscription state (avoids extra DB round-trip)
@@ -1068,6 +1205,21 @@ export function Management() {
     return indexed.filter(template => template.playerCount === maxPlayersNum);
   };
 
+  // Phase 2 Item 4 ('new' Interface Mode only, but also used by the
+  // submit-time guard below which applies to both 'new' and 'classic').
+  // Resolves the *currently selected* formation's actual player count --
+  // covers both a template-N synthetic key (global index into
+  // FORMATION_TEMPLATES, unfiltered -- same indexing getFilteredTemplates()
+  // preserves) and a coach's own real Formation.id from accessibleFormations.
+  const resolveSelectedFormationPlayerCount = (selectedFormation: string): number | undefined => {
+    if (!selectedFormation) return undefined;
+    if (selectedFormation.startsWith('template-')) {
+      const templateIndex = parseInt(selectedFormation.replace('template-', ''));
+      return FORMATION_TEMPLATES[templateIndex]?.playerCount;
+    }
+    return accessibleFormations.find(f => f.id === selectedFormation)?.playerCount;
+  };
+
   return (
     <div className="management">
 
@@ -1109,7 +1261,25 @@ export function Management() {
       {activeSection === 'teams' && (
         <div className="management-section">
           {!teamForm.isCreating && !teamForm.editing && teamsView === 'active' && (
-            <button onClick={() => teamDispatch({ type: 'START_CREATE' })} className="btn-primary">
+            <button
+              onClick={() => {
+                setAgeGroupTouched(false);
+                setCreateTeamAdvancedOpen(false);
+                if (version !== 'new') {
+                  // 'classic' path: no preselection logic runs at all.
+                  setAgeGroupSeeded(false);
+                  teamDispatch({ type: 'START_CREATE' });
+                  return;
+                }
+                const mostRecentTeam = activeTeams.length > 0
+                  ? [...activeTeams].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]
+                  : undefined;
+                const preselectAgeGroupKey = mostRecentTeam ? inferAgeGroupKeyFromTeam(mostRecentTeam) : undefined;
+                setAgeGroupSeeded(preselectAgeGroupKey !== undefined);
+                teamDispatch({ type: 'START_CREATE', preselectAgeGroupKey });
+              }}
+              className="btn-primary"
+            >
               + Create New Team
             </button>
           )}
@@ -1247,7 +1417,146 @@ export function Management() {
             />
           )}
 
-          {teamForm.isCreating && (
+          {teamForm.isCreating && version === 'new' && (
+            <div className="create-form">
+              <h3>Create New Team</h3>
+              <label>
+                Team Name *
+                <input
+                  type="text"
+                  placeholder="Enter team name"
+                  value={teamForm.name}
+                  onChange={(e) => teamDispatch({ type: 'SET_FIELD', field: 'name', value: e.target.value })}
+                />
+              </label>
+              <label htmlFor="create-team-age-group">
+                Age group / format
+                <select
+                  id="create-team-age-group"
+                  value={
+                    ageGroupTouched || ageGroupSeeded
+                      ? (findExactAgeGroupKey({
+                          maxPlayersOnField: Number(teamForm.maxPlayers),
+                          halfLengthMinutes: Number(teamForm.halfLength),
+                        }) ?? '')
+                      : ''
+                  }
+                  onChange={(e) => {
+                    setAgeGroupTouched(true);
+                    teamDispatch({
+                      type: 'APPLY_AGE_GROUP_PRESET',
+                      ageGroupKey: e.target.value,
+                      currentSelectedFormationPlayerCount: resolveSelectedFormationPlayerCount(teamForm.selectedFormation),
+                    });
+                  }}
+                >
+                  <option value="">Select age group / format</option>
+                  {AGE_GROUP_PRESETS.map((preset) => (
+                    <option key={preset.key} value={preset.key}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="team-create-age-group-hint">
+                Auto-filled from age group — tap Advanced to adjust.
+              </p>
+
+              <div className="team-create-advanced-disclosure">
+                <button
+                  type="button"
+                  className="btn-secondary team-create-advanced-toggle"
+                  aria-expanded={createTeamAdvancedOpen}
+                  onClick={() => setCreateTeamAdvancedOpen((prev) => !prev)}
+                >
+                  Advanced settings {createTeamAdvancedOpen ? "▲" : "▼"}
+                </button>
+                {createTeamAdvancedOpen && (
+                  <div className="team-create-advanced-content">
+                    <label>
+                      Max Players on Field *
+                      <input
+                        type="number"
+                        placeholder="Enter max players"
+                        value={teamForm.maxPlayers}
+                        onChange={(e) => teamDispatch({ type: 'SET_FIELD', field: 'maxPlayers', value: e.target.value })}
+                        min="1"
+                      />
+                    </label>
+                    <label>
+                      Half Length (minutes) *
+                      <input
+                        type="number"
+                        placeholder="Enter half length"
+                        value={teamForm.halfLength}
+                        onChange={(e) => teamDispatch({ type: 'SET_FIELD', field: 'halfLength', value: e.target.value })}
+                        min="1"
+                      />
+                    </label>
+                    <label>
+                      Sport
+                      <select
+                        value={teamForm.sport}
+                        onChange={(e) => teamDispatch({ type: 'SET_FIELD', field: 'sport', value: e.target.value })}
+                      >
+                        <option value="Soccer">Soccer</option>
+                      </select>
+                    </label>
+                    <label>
+                      Game Format
+                      <select
+                        value={teamForm.gameFormat}
+                        onChange={(e) => teamDispatch({ type: 'SET_FIELD', field: 'gameFormat', value: e.target.value })}
+                      >
+                        <option value="Halves">Halves</option>
+                        <option value="Quarters">Quarters</option>
+                      </select>
+                    </label>
+                    <label>
+                      Formation
+                      <select
+                        value={teamForm.selectedFormation}
+                        onChange={(e) => teamDispatch({ type: 'SET_FIELD', field: 'selectedFormation', value: e.target.value })}
+                      >
+                        <option value="">Select formation (optional)</option>
+                        <optgroup label="My Formations">
+                          {accessibleFormations.map((formation) => (
+                            <option key={formation.id} value={formation.id}>
+                              {formation.name} ({formation.playerCount} players)
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Standard Templates">
+                          {getFilteredTemplates().map((template) => (
+                            <option key={`template-${template.globalIndex}`} value={`template-${template.globalIndex}`}>
+                              {template.name} ({template.playerCount} players)
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="form-actions">
+                <button onClick={handleCreateTeam} className="btn-primary">
+                  Create
+                </button>
+                <button
+                  onClick={() => teamDispatch({ type: 'RESET' })}
+                  className="btn-secondary"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* UI-VERSION-CLASSIC: unchanged byte-for-byte create-team form --
+              always-visible Team Name*, Max Players*, Half Length*, Sport,
+              Game Format, Formation. No age-group select, no disclosure. */}
+          {teamForm.isCreating && version !== 'new' && (
             <div className="create-form">
               <h3>Create New Team</h3>
               <label>
@@ -1476,19 +1785,38 @@ export function Management() {
                           </div>
                         ) : (
                         <>
-                        {!rosterForm.isAdding && !rosterForm.editing && (
+                        {!rosterForm.editing && (
+                          // Stays mounted (not conditionally unmounted) even while the
+                          // modal below is open -- same as the halftime injury modal
+                          // keeps its own "Manage Injuries" trigger mounted underneath
+                          // its overlay. Required for the return-focus-on-close effect:
+                          // a detached/unmounted DOM node can never be re-focused, in
+                          // jsdom or a real browser.
                           <button
-                            onClick={() => rosterDispatch({ type: 'START_ADD' })}
-                            className="btn-secondary" 
+                            onClick={(event) => {
+                              rosterAddReturnFocusRef.current = event.currentTarget;
+                              rosterDispatch({ type: 'START_ADD' });
+                            }}
+                            className="btn-secondary"
                             style={{ marginBottom: '1rem' }}
+                            disabled={rosterForm.isAdding}
                           >
                             + Add Player to Roster
                           </button>
                         )}
-                        
+
                         {rosterForm.isAdding && (
-                          <div className="create-form" style={{ marginBottom: '1rem' }}>
-                            <h5>Add Player to Roster</h5>
+                          <div className="modal-overlay" onClick={closeRosterAddModal}>
+                            <div
+                              ref={rosterAddModalRef}
+                              className="modal-content roster-add-modal"
+                              role="dialog"
+                              aria-modal="true"
+                              aria-labelledby="roster-add-modal-title"
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                          <div className="create-form">
+                            <h5 id="roster-add-modal-title" tabIndex={-1} ref={rosterAddModalHeadingRef}>Add Player to Roster</h5>
                             {(() => {
                               const availablePlayers = players.filter(p => !teamRosterList.some(r => r.playerId === p.id));
                               const years = getAvailableBirthYears(availablePlayers);
@@ -1573,11 +1901,13 @@ export function Management() {
                                 Add
                               </button>
                               <button
-                                onClick={handleCancelRosterEdit}
+                                onClick={closeRosterAddModal}
                                 className="btn-secondary"
                               >
                                 Cancel
                               </button>
+                            </div>
+                          </div>
                             </div>
                           </div>
                         )}

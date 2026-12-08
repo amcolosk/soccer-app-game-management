@@ -9698,3 +9698,95 @@
 .game-management--chrome-hidden .halftime-start-cta {
   bottom: var(--game-stat-bar-height, 0);
 }
+
+/* ============================================================
+   Phase 2 PR B — Item 3: Teams roster-add modal
+   ============================================================ */
+
+/* Sticky Add/Cancel footer for the roster-add modal, reusing
+   .note-modal__footer-actions' exact declarations (App.css, Live Note
+   Modal) since .form-actions is reused non-modally elsewhere and must stay
+   scoped rather than becoming global. */
+.roster-add-modal .form-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--card-background);
+  padding-top: 0.6rem;
+  padding-bottom: calc(0.45rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-color);
+}
+
+.roster-add-modal {
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+/* ============================================================
+   Phase 2 PR B — Item 4: Team-creation collapsed-advanced defaults
+   ('new' Interface Mode only)
+   ============================================================ */
+
+/* Same disclosure visual pattern as PlanTab.tsx's .rotation-advanced-* */
+.team-create-advanced-disclosure {
+  margin: 0.75rem 0;
+}
+
+.team-create-advanced-toggle {
+  width: 100%;
+  text-align: left;
+}
+
+.team-create-advanced-content {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.team-create-age-group-hint {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+/* Rotation-intensity dial (Game Planner, Rotation Settings card, Interface Mode 'new' only).
+   Same visual family as `.ui-version-toggle`, extended to 3 options instead of 2. A 3-option row
+   at the `.ui-version-toggle__option`'s own 100px min-width would risk wrapping at 375px
+   (3 x 100px + 2 x 12px gap = 324px), so this uses a reduced 80px min-width instead
+   (3 x 80px + 2 x 12px gap = 264px). */
+.rotation-intensity-dial {
+  margin-bottom: 1rem;
+}
+
+.rotation-intensity-dial__options {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.rotation-intensity-dial__option {
+  flex: 1;
+  min-width: 80px;
+  padding: 0.75em 1em;
+  background: var(--card-background);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.rotation-intensity-dial__option:hover:not(.rotation-intensity-dial__option--active) {
+  border-color: var(--accent-green);
+}
+
+.rotation-intensity-dial__option--active {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+  color: #fff;
+}
+
+.rotation-intensity-dial__custom-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}

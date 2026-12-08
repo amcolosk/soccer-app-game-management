@@ -8,6 +8,7 @@ import {
   fillInput,
   navigateToApp,
   navigateToManagement,
+  openTeamFormAdvancedSettingsIfPresent,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -69,6 +70,7 @@ test.describe('Team Management Smoke', () => {
     await clickButton(page, '+ Create New Team');
 
     await fillInput(page, 'input[placeholder*="team name"]', teamName);
+    await openTeamFormAdvancedSettingsIfPresent(page);
     await fillInput(page, 'input[placeholder*="max players"]', '7');
     await fillInput(page, 'input[placeholder*="half length"]', '25');
 
@@ -119,6 +121,7 @@ test.describe('Team Management Smoke', () => {
     await clickManagementTab(page, 'Teams');
     await clickButton(page, '+ Create New Team');
     await fillInput(page, 'input[placeholder*="team name"]', teamName);
+    await openTeamFormAdvancedSettingsIfPresent(page);
     await fillInput(page, 'input[placeholder*="max players"]', '7');
     await fillInput(page, 'input[placeholder*="half length"]', '25');
     await clickButton(page, 'Create');

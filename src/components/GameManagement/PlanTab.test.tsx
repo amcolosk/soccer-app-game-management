@@ -1622,6 +1622,110 @@ describe("PlanTab", () => {
       expect(screen.getByText("Every (min)")).toBeInTheDocument();
     });
 
+    it("renders the Lightly/Normally/Often dial above the 'Rotation timing (advanced)' disclosure", () => {
+      const { container } = render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      const dial = screen.getByRole("group", { name: /rotation frequency/i });
+      const disclosureToggle = screen.getByRole("button", { name: /rotation timing \(advanced\)/i });
+
+      const domOrder = Array.from(container.querySelectorAll("[role], button"));
+      const dialIndex = domOrder.indexOf(dial);
+      const disclosureIndex = domOrder.indexOf(disclosureToggle);
+      expect(dialIndex).toBeGreaterThanOrEqual(0);
+      expect(disclosureIndex).toBeGreaterThan(dialIndex);
+
+      expect(screen.getByRole("button", { name: "Lightly" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Normally" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Often" })).toBeInTheDocument();
+    });
+
+    it("highlights the correct preset for each exact-match rotationIntervalMinutes/halfLength combination", () => {
+      // halfLengthInput derives from mockGame.halfLengthMinutes (30) by default.
+      // light: floor(30/2)=15 -> 1 rotation/half. normal: floor(30/3)=10 -> 2. often: floor(30/4)=7 -> 3.
+      const cases: { rotationIntervalMinutes: number; expectedActive: string }[] = [
+        { rotationIntervalMinutes: 15, expectedActive: "Lightly" },
+        { rotationIntervalMinutes: 10, expectedActive: "Normally" },
+        { rotationIntervalMinutes: 7, expectedActive: "Often" },
+      ];
+
+      for (const { rotationIntervalMinutes, expectedActive } of cases) {
+        (useGamePlanner as any).mockReturnValue({
+          ...mockPlannerResult,
+          draft: { ...mockPlannerResult.draft, rotationIntervalMinutes },
+        });
+
+        const { unmount } = render(
+          <UIVersionProvider>
+            <PlanTab {...defaultProps} gamePlan={{ ...mockGamePlan, rotationIntervalMinutes }} />
+          </UIVersionProvider>
+        );
+
+        const activeButton = screen.getByRole("button", { name: expectedActive });
+        expect(activeButton).toHaveAttribute("aria-pressed", "true");
+        expect(activeButton.className).toContain("rotation-intensity-dial__option--active");
+
+        for (const other of ["Lightly", "Normally", "Often"]) {
+          if (other === expectedActive) continue;
+          expect(screen.getByRole("button", { name: other })).toHaveAttribute("aria-pressed", "false");
+        }
+
+        expect(screen.queryByText(/Custom —/)).not.toBeInTheDocument();
+        unmount();
+      }
+    });
+
+    it("tapping a dial option calls handleRotationIntervalChange's existing write path (updateRotationInterval)", async () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Lightly" }));
+
+      // halfLengthInput=30, "Lightly" -> floor(30/2) = 15.
+      expect(mockPlannerResult.updateRotationInterval).toHaveBeenCalledWith(15);
+    });
+
+    it("shows the 'Custom' note when settings don't derive to exactly 1/2/3 rotations/half, and hides it otherwise", () => {
+      (useGamePlanner as any).mockReturnValue({
+        ...mockPlannerResult,
+        draft: { ...mockPlannerResult.draft, rotationIntervalMinutes: 99 },
+      });
+
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} gamePlan={{ ...mockGamePlan, rotationIntervalMinutes: 99 }} />
+        </UIVersionProvider>
+      );
+
+      expect(
+        screen.getByText("Custom — see Advanced settings below for your exact values.")
+      ).toBeInTheDocument();
+      for (const label of ["Lightly", "Normally", "Often"]) {
+        expect(screen.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "false");
+      }
+
+      (useGamePlanner as any).mockReturnValue({
+        ...mockPlannerResult,
+        draft: { ...mockPlannerResult.draft, rotationIntervalMinutes: 10 },
+      });
+
+      rerender(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} gamePlan={{ ...mockGamePlan, rotationIntervalMinutes: 10 }} />
+        </UIVersionProvider>
+      );
+
+      expect(
+        screen.queryByText("Custom — see Advanced settings below for your exact values.")
+      ).not.toBeInTheDocument();
+    });
+
     it("renders nothing for Rotation Settings (including the advanced disclosure) in readOnly mode", () => {
       render(
         <UIVersionProvider>
@@ -1634,6 +1738,7 @@ describe("PlanTab", () => {
       );
       expect(screen.queryByText("Rotation Settings")).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /rotation timing \(advanced\)/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: /rotation frequency/i })).not.toBeInTheDocument();
     });
 
     it("styles Save Plan as secondary", () => {
@@ -1837,6 +1942,19 @@ describe("PlanTab", () => {
       expect(screen.getByLabelText("Half length (minutes)")).toBeInTheDocument();
       expect(screen.getByText("Every (min)")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /rotation timing \(advanced\)/i })).not.toBeInTheDocument();
+    });
+
+    it("never renders the rotation-intensity dial", () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      expect(screen.queryByRole("group", { name: /rotation frequency/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Lightly" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Normally" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Often" })).not.toBeInTheDocument();
     });
 
     it("never shows the post-generate summary, even after a successful generate", async () => {

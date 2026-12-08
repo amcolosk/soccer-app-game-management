@@ -10,6 +10,11 @@ import type { PlannedSubstitution } from "../../services/rotationPlannerService"
 import { buildRotationTimelineItems, reconcileSelectionKey } from "../../utils/gamePlannerTimeline";
 import type { RotationTimelineItem } from "../../utils/gamePlannerTimeline";
 import {
+  inferIntensityFromRotationSettings,
+  mapIntensityToRotationInterval,
+} from "../../utils/rotationIntensityUtils";
+import type { RotationIntensity } from "../../utils/rotationIntensityUtils";
+import {
   applyRotationEditWithSameHalfCascade,
   computeLineupAtRotation,
   computeLineupDiff,
@@ -1100,6 +1105,50 @@ export function PlanTab({
           <h3>Rotation Settings</h3>
 
           {version === "new" ? (
+            <>
+              {(() => {
+                const activeIntensity = inferIntensityFromRotationSettings(
+                  planner.draft.rotationIntervalMinutes,
+                  halfLengthInput,
+                );
+                const INTENSITY_OPTIONS: { intensity: RotationIntensity; label: string }[] = [
+                  { intensity: "light", label: "Lightly" },
+                  { intensity: "normal", label: "Normally" },
+                  { intensity: "often", label: "Often" },
+                ];
+                return (
+                  <div className="rotation-intensity-dial">
+                    <div
+                      className="rotation-intensity-dial__options"
+                      role="group"
+                      aria-label="Rotation frequency"
+                    >
+                      {INTENSITY_OPTIONS.map(({ intensity, label }) => (
+                        <button
+                          key={intensity}
+                          type="button"
+                          className={`rotation-intensity-dial__option${
+                            activeIntensity === intensity ? " rotation-intensity-dial__option--active" : ""
+                          }`}
+                          aria-pressed={activeIntensity === intensity}
+                          onClick={() =>
+                            void handleRotationIntervalChange(
+                              mapIntensityToRotationInterval(intensity, halfLengthInput)
+                            )
+                          }
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {activeIntensity === undefined && (
+                      <p className="rotation-intensity-dial__custom-note">
+                        Custom &mdash; see Advanced settings below for your exact values.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             <div className="rotation-advanced-disclosure">
               <button
                 type="button"
@@ -1238,6 +1287,7 @@ export function PlanTab({
                 </div>
               )}
             </div>
+            </>
           ) : (
             // UI-VERSION-CLASSIC: Half length / Every (min) always visible, no disclosure.
             <>

@@ -539,6 +539,23 @@ export async function clickManagementTab(page: Page, tabName: 'Teams' | 'Formati
 }
 
 /**
+ * Phase 2 Item 4 ('new' Interface Mode, the stored default for a fresh
+ * browser context): Max Players/Half Length/Formation on the create-team
+ * form now live behind a closed-by-default "Advanced settings" disclosure.
+ * Open it first if present; under 'classic' (no disclosure), these fields
+ * are already visible and this is a no-op. Call this before filling any
+ * of those fields directly, whether or not going through createTeam().
+ */
+export async function openTeamFormAdvancedSettingsIfPresent(page: Page) {
+  const advancedToggle = page.getByRole('button', { name: /Advanced settings/i });
+  if (await advancedToggle.isVisible({ timeout: 1000 }).catch(() => false)) {
+    console.log('  Opening Advanced settings...');
+    await advancedToggle.click();
+    await expect(page.locator('input[placeholder*="max players"]')).toBeVisible({ timeout: 5000 });
+  }
+}
+
+/**
  * Create a new team
  * @param page - Playwright page object
  * @param teamData - Team data object with name, maxPlayers, and halfLength
@@ -564,13 +581,15 @@ export async function createTeam(
   console.log('  Clicking Create New Team button...');
   await clickButton(page, '+ Create New Team');
   await expect(page.locator('.create-form').first()).toBeVisible({ timeout: 5000 });
-  
+
+  await openTeamFormAdvancedSettingsIfPresent(page);
+
   console.log('  Filling team form...');
   await fillInput(page, 'input[placeholder*="team name"]', teamData.name);
   await fillInput(page, 'input[placeholder*="max players"]', teamData.maxPlayers);
   await fillInput(page, 'input[placeholder*="half length"]', teamData.halfLength);
   console.log(`    Name: ${teamData.name}, MaxPlayers: ${teamData.maxPlayers}, HalfLength: ${teamData.halfLength}`);
-  
+
   // Select formation if provided
   if (formationName) {
     console.log(`  Selecting formation: ${formationName}...`);

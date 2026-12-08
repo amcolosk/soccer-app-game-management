@@ -33,7 +33,7 @@ function getRotationSubstitutionsCount(rotation: Pick<PlannedRotation, 'plannedS
   return parsePlannedSubstitutions(rotation.plannedSubstitutions).length;
 }
 
-function getRotationsPerHalf(halfLengthMinutes: number, intervalMinutes: number): number {
+export function getRotationsPerHalf(halfLengthMinutes: number, intervalMinutes: number): number {
   return Math.max(0, Math.floor(halfLengthMinutes / intervalMinutes) - 1);
 }
 
