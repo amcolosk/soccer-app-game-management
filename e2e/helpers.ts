@@ -27,7 +27,13 @@ export async function fillInput(page: Page, selector: string, value: string) {
  * Click button and wait for action to complete
  */
 export async function clickButton(page: Page, text: string) {
-  const buttons = page.getByRole('button', { name: text });
+  // Prefer an exact name match. A string `name` is otherwise a case-insensitive
+  // substring match, so 'Create' would also hit the onboarding nudge
+  // ("Next: Create your team →"), which sits above the Management forms.
+  const exactButtons = page.getByRole('button', { name: text, exact: true });
+  const buttons = (await exactButtons.count()) > 0
+    ? exactButtons
+    : page.getByRole('button', { name: text });
 
   // Pick the first visible match to avoid strict mode conflicts when duplicate
   // button labels exist in the UI.
@@ -524,8 +530,10 @@ export async function navigateToManagement(page: Page) {
  * @param tabName - Name of the tab: 'Teams' | 'Formations' | 'Players' | 'Sharing' | 'App'
  */
 export async function clickManagementTab(page: Page, tabName: 'Teams' | 'Formations' | 'Players' | 'Sharing' | 'App') {
+  // Tab buttons are prefixed with a decorative icon (e.g. "🛡 Teams (3)"), so match the
+  // name anywhere in the button text rather than anchoring to the very start.
   // eslint-disable-next-line security/detect-non-literal-regexp
-  const tab = page.locator('button.management-tab', { hasText: new RegExp(`^${tabName}`) });
+  const tab = page.locator('button.management-tab', { hasText: new RegExp(tabName) });
   await tab.click();
   await expect(tab).toHaveClass(/active/, { timeout: 3000 });
 }
