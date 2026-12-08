@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { showSuccess } from "../../utils/toast";
 import { trackEvent } from "../../utils/analytics";
 import { ShotOutcomeEntry } from "./ShotOutcomeEntry";
+import { useShotOutcomeFlow } from "./useShotOutcomeFlow";
+import { ShotOutcomeTriggerButtons } from "./ShotOutcomeTriggerButtons";
+import { ShotOutcomeModal } from "./ShotOutcomeModal";
 
 vi.mock("../../utils/toast", () => ({
   showWarning: vi.fn(),
@@ -310,6 +313,64 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
 
       await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/delete it from the Shots list/));
+    });
+  });
+
+  // ── Phase 2 PR A: trigger/modal split via a single shared useShotOutcomeFlow() ──
+  describe("trigger/modal split (single shared flow hook)", () => {
+    function renderSplit(overrides = {}) {
+      const { result } = renderHook(() => useShotOutcomeFlow({ ...defaultProps, ...overrides }));
+      const { rerender } = render(
+        <>
+          <ShotOutcomeTriggerButtons flow={result.current} />
+          <ShotOutcomeModal flow={result.current} />
+        </>
+      );
+      // Re-render with the latest hook snapshot after any state update so
+      // both halves always see the same, up-to-date `flow` value -- mirrors
+      // how GameManagement.tsx re-renders both consumers from one hook call.
+      const sync = () => rerender(
+        <>
+          <ShotOutcomeTriggerButtons flow={result.current} />
+          <ShotOutcomeModal flow={result.current} />
+        </>
+      );
+      return { result, sync };
+    }
+
+    it("ShotOutcomeTriggerButtons (trigger-only render mode) shows .stat-buttons with no modal JSX present at all", () => {
+      const { result } = renderHook(() => useShotOutcomeFlow(defaultProps));
+      render(<ShotOutcomeTriggerButtons flow={result.current} />);
+      expect(screen.getByText(/Log Shot – Us/)).toBeInTheDocument();
+      expect(screen.getByText(/Log Shot – Eagles/)).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("ShotOutcomeModal renders nothing when the flow is closed", () => {
+      const { result } = renderHook(() => useShotOutcomeFlow(defaultProps));
+      render(<ShotOutcomeModal flow={result.current} />);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("tapping a trigger button opens the modal sharing the same flow state (no desync)", async () => {
+      const user = userEvent.setup();
+      const { sync } = renderSplit();
+      await user.click(screen.getByText(/Log Shot – Us/));
+      sync();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    });
+
+    it("the full submit flow behaves identically through the split surfaces as through the unsplit component", async () => {
+      const user = userEvent.setup();
+      const { sync } = renderSplit();
+      await user.click(screen.getByText(/Log Shot – Eagles/));
+      sync();
+      await user.click(screen.getByRole("button", { name: "Wide" }));
+      sync();
+      await waitFor(() => expect(mockCreateShot).toHaveBeenCalledWith(expect.objectContaining({
+        takenByUs: false, outcome: "WIDE",
+      })));
     });
   });
 });

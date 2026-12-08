@@ -4,6 +4,16 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CommandBand } from "./CommandBand";
 
+// Matches useUIVersion()'s own real no-provider fallback ('classic'), so
+// every pre-existing test in this file (none of which opts into 'new')
+// keeps exercising classic behavior unchanged.
+const { mockUseUIVersion } = vi.hoisted(() => ({
+  mockUseUIVersion: vi.fn().mockReturnValue({ version: "classic", setVersion: vi.fn() }),
+}));
+vi.mock("../../contexts/UIVersionContext", () => ({
+  useUIVersion: mockUseUIVersion,
+}));
+
 const makeGameState = (overrides = {}) => ({
   id: "game-1",
   status: "in-progress",
@@ -270,4 +280,184 @@ describe("CommandBand", () => {
     render(<CommandBand {...baseProps} />);
     expect(screen.queryByText(/down/)).not.toBeInTheDocument();
   });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2 PR A, Item 2: rotation avatar chips (gated: version === 'new' only)
+// ---------------------------------------------------------------------------
+const makePlayer = (id: string, playerNumber: number) => ({
+  id,
+  playerNumber,
+  firstName: "P",
+  lastName: id,
+}) as any;
+
+const makeRotationWithSubs = (gameMinute: number, subs: { playerOutId: string; playerInId: string; positionId: string }[]) => ({
+  id: "rot-1",
+  half: 1,
+  gameMinute,
+  rotationNumber: 1,
+  plannedSubstitutions: JSON.stringify(subs),
+});
+
+describe.each(["classic", "new"] as const)("CommandBand rotation chips — %s", (version) => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseUIVersion.mockReturnValue({ version, setVersion: vi.fn() });
+  });
+
+  const players = [makePlayer("p1", 10), makePlayer("p2", 7), makePlayer("p3", 22)];
+
+  it(`${version === "new" ? "renders" : "does not render"} chips for 1 incoming player`, () => {
+    render(
+      <CommandBand
+        {...baseProps}
+        gamePlan={{ id: "gp-1" } as any}
+        plannedRotations={[makeRotationWithSubs(25, [
+          { playerOutId: "p9", playerInId: "p1", positionId: "pos1" },
+        ])] as any}
+        currentTime={1200}
+        players={players}
+      />
+    );
+    if (version === "new") {
+      expect(screen.getByText("#10")).toBeInTheDocument();
+    } else {
+      expect(screen.queryByText("#10")).not.toBeInTheDocument();
+    }
+  });
+
+  if (version === "classic") {
+    it("never renders chips under 'classic', even with multiple incoming players", () => {
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[makeRotationWithSubs(25, [
+            { playerOutId: "p9", playerInId: "p1", positionId: "pos1" },
+            { playerOutId: "p8", playerInId: "p2", positionId: "pos2" },
+          ])] as any}
+          currentTime={1200}
+          players={players}
+        />
+      );
+      expect(document.querySelector(".command-band__rotation-chips")).toBeNull();
+    });
+  }
+
+  if (version === "new") {
+    it("shows up to 2 chips with no overflow for exactly 2 incoming players", () => {
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[makeRotationWithSubs(25, [
+            { playerOutId: "p9", playerInId: "p1", positionId: "pos1" },
+            { playerOutId: "p8", playerInId: "p2", positionId: "pos2" },
+          ])] as any}
+          currentTime={1200}
+          players={players}
+        />
+      );
+      expect(screen.getByText("#10")).toBeInTheDocument();
+      expect(screen.getByText("#7")).toBeInTheDocument();
+      expect(screen.queryByText(/^\+/)).not.toBeInTheDocument();
+    });
+
+    it("shows a +N overflow chip beyond 2 incoming players", () => {
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[makeRotationWithSubs(25, [
+            { playerOutId: "p9", playerInId: "p1", positionId: "pos1" },
+            { playerOutId: "p8", playerInId: "p2", positionId: "pos2" },
+            { playerOutId: "p7", playerInId: "p3", positionId: "pos3" },
+          ])] as any}
+          currentTime={1200}
+          players={players}
+        />
+      );
+      expect(screen.getByText("#10")).toBeInTheDocument();
+      expect(screen.getByText("#7")).toBeInTheDocument();
+      expect(screen.getByText("+1")).toBeInTheDocument();
+    });
+
+    it("de-duplicates repeated playerInIds across multiple substitutions in the same rotation", () => {
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[makeRotationWithSubs(25, [
+            { playerOutId: "p9", playerInId: "p1", positionId: "pos1" },
+            { playerOutId: "p8", playerInId: "p1", positionId: "pos2" },
+          ])] as any}
+          currentTime={1200}
+          players={players}
+        />
+      );
+      expect(screen.getAllByText("#10")).toHaveLength(1);
+    });
+
+    it("skips a chip for a playerInId not found in players (stale/removed player)", () => {
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[makeRotationWithSubs(25, [
+            { playerOutId: "p9", playerInId: "ghost-player", positionId: "pos1" },
+          ])] as any}
+          currentTime={1200}
+          players={players}
+        />
+      );
+      expect(document.querySelector(".command-band__rotation-chip")).toBeNull();
+    });
+
+    it("shows no chips when nextRotation is null (no upcoming rotation)", () => {
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[] as any}
+          currentTime={1200}
+          players={players}
+        />
+      );
+      expect(document.querySelector(".command-band__rotation-chips")).toBeNull();
+    });
+
+    it("tapping a chip opens the rotation modal (same handler as the badge)", async () => {
+      const user = userEvent.setup();
+      const onShowRotationModal = vi.fn();
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[makeRotationWithSubs(25, [
+            { playerOutId: "p9", playerInId: "p1", positionId: "pos1" },
+          ])] as any}
+          currentTime={1200}
+          players={players}
+          onShowRotationModal={onShowRotationModal}
+        />
+      );
+      await user.click(screen.getByText("#10"));
+      expect(onShowRotationModal).toHaveBeenCalled();
+    });
+
+    it("defaults players to [] when the prop is omitted, without breaking existing baseProps-only tests", () => {
+      render(
+        <CommandBand
+          {...baseProps}
+          gamePlan={{ id: "gp-1" } as any}
+          plannedRotations={[makeRotationWithSubs(25, [
+            { playerOutId: "p9", playerInId: "p1", positionId: "pos1" },
+          ])] as any}
+          currentTime={1200}
+        />
+      );
+      expect(document.querySelector(".command-band__rotation-chips")).toBeNull();
+    });
+  }
 });

@@ -236,7 +236,7 @@ describe('UserProfile – Interface Mode control', () => {
 
     expect(screen.getByText('Interface Mode')).toBeInTheDocument();
     expect(
-      screen.getByText('Changes layout and flow on several screens (Halftime, Sharing, Game Planner, Setup).')
+      screen.getByText('Changes layout and flow on several screens (Halftime, Sharing, Game Planner, Setup, Live Game).')
     ).toBeInTheDocument();
 
     const group = screen.getByRole('group', { name: 'Interface Mode' });

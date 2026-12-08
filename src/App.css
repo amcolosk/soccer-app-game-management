@@ -6233,6 +6233,57 @@
   outline-offset: 2px;
 }
 
+.command-band__rotation-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+}
+
+.command-band__rotation-chip {
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+  color: white;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  /* Fixed height matching .command-band__rotation-badge's own sizing, so
+     chips never grow CommandBand's overall height (.game-tab-nav is
+     hardcoded top: 56px and would misalign if it did). */
+  height: 22px;
+  padding: 0 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.command-band__rotation-chip:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.command-band__rotation-chip--overflow {
+  opacity: 0.85;
+}
+
+/* Progressive collapse at narrow widths ('new' only — see UI-SPEC.md §7.4):
+   (1) widest: rotation chips + note-trigger label + rotation badge's helper
+       text all visible → (2) rotation chips hide first (this breakpoint,
+       the newest/most supplementary piece of information in this cell) →
+       (3) note-trigger label hides (430px) → (4) narrowest: rotation
+       badge's helper text hides too (390px); icon button and rotation
+       count remain visible throughout, unchanged by this addition. */
+@media (max-width: 460px) {
+  .command-band__rotation-chips {
+    display: none;
+  }
+}
+
 @media (max-width: 430px) {
   .command-band__right {
     max-width: 136px;
@@ -9602,4 +9653,48 @@
   background: var(--status-warning-bg);
   color: var(--status-warning-text);
   border: 1px solid var(--status-warning-border);
+}
+
+/* -----------------------------------------------------------------------
+   Phase 2 PR A, Item 1 — in-game chrome collapse + pinned stat bar
+   ('new' Interface Mode only). --game-stat-bar-height and
+   --chrome-bottom-reserved-height are runtime-measured values written onto
+   document.documentElement by GameManagement.tsx's useLayoutEffect — not
+   declared here, since they are not static CSS (see CLAUDE.md's
+   GameManagement state-machine z-index note for the full stack, and
+   docs/specs/UI-SPEC.md §10).
+   ----------------------------------------------------------------------- */
+
+.game-stat-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 150;
+  background: var(--card-background);
+  border-top: 2px solid var(--border-color);
+  padding: 0.75rem 1rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Reuses .stat-buttons' existing button styles from inside, but zeroes out
+   its own margin-bottom so the bar doesn't balloon past the height its own
+   fixed-positioning math (--game-stat-bar-height) assumes. */
+.game-stat-bar .stat-buttons {
+  margin-bottom: 0;
+}
+
+/* [architect, Major (M2) — fixed] z-index 150 was already in use by
+   .field-tab__action-bar/.pregame-start-cta/.halftime-start-cta (all
+   bottom: 4rem-offset, sized assuming the bottom-nav is visible beneath
+   them). Scoped under .game-management--chrome-hidden (applied whenever
+   GameManagement's chrome is hidden) so those three reposition to stack
+   above .game-stat-bar instead of colliding with it. Written defensively
+   for all three states chrome can hide in, even though pregame never
+   actually coexists with chrome-hidden (chrome never hides while
+   scheduled). */
+.game-management--chrome-hidden .field-tab__action-bar,
+.game-management--chrome-hidden .pregame-start-cta,
+.game-management--chrome-hidden .halftime-start-cta {
+  bottom: var(--game-stat-bar-height, 0);
 }
