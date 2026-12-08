@@ -579,8 +579,8 @@ Three numeric steppers inside the setup card, arranged in two rows:
 
 | Stepper | Label | Behaviour |
 |---------|-------|-----------|
-| A | **Rotations / half** | Editing derives interval: `round(halfLength ÷ (rotations + 1))` |
-| B | **Every (min)** | Editing derives rotations: `floor(halfLength ÷ interval) - 1` |
+| A | **Rotations / half** | Read-only, derived `<span>` (not an editable stepper) — displays `floor(halfLength ÷ interval) - 1`, recomputed on every change to either half length or interval |
+| B | **Every (min)** | The one real editable rotation-timing input; editing sets `rotationIntervalMinutes` directly (clamped `[1, 99]`) |
 
 - Steppers sit side-by-side with equal column width inside the setup card
 - Label above each stepper; secondary text weight, 12 px
@@ -602,6 +602,22 @@ Three numeric steppers inside the setup card, arranged in two rows:
   crowd a 375px-wide screen already stacked with the availability grid, the relocated Generate
   button, and the post-generate summary below. Same controlled-component collapse pattern as
   §4/§7-8 (local state + `aria-expanded`), not native `<details>`.
+- A **Lightly/Normally/Often segmented control** renders above the "Rotation timing (advanced)"
+  disclosure, mapping onto the same `rotationIntervalMinutes` value the disclosure's "Every
+  (min)" stepper edits directly — picking a preset is equivalent to typing the derived interval
+  into that stepper by hand. The three presets target 1/2/3 rotations per half respectively,
+  evenly spaced across the current half length to the nearest whole minute (a half length that
+  doesn't divide evenly by the preset's target count may land a minute or two off perfectly even
+  spacing — the existing stepper's own minute-granularity already has this property). No preset
+  is highlighted when the current settings don't derive to exactly 1, 2, or 3 rotations per half
+  (e.g. after a manual Advanced edit) — the disclosure's own numeric display always remains the
+  source of truth for what's actually configured. When no preset is highlighted, an
+  always-visible "Custom — see Advanced settings below for your exact values." note appears
+  directly below the control, so the lack of a highlighted option reads as an intentional state
+  rather than a broken control. Changing intensity after rotations have already been generated
+  for the plan clears the mismatched generated rotations (same existing
+  `normalizeAndCreateRotationSchedule` behavior a manual Advanced edit already triggers) —
+  regenerate rotations after switching presets.
 - **Save Plan** becomes secondary-styled (`btn-secondary`) instead of primary, since Generate is
   now the primary action a coach reaches for first.
 - After a successful Generate (confirmed write, not a cancelled/early-returned click), a compact
