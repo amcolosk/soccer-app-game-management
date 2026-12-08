@@ -27,7 +27,13 @@ export async function fillInput(page: Page, selector: string, value: string) {
  * Click button and wait for action to complete
  */
 export async function clickButton(page: Page, text: string) {
-  const buttons = page.getByRole('button', { name: text });
+  // Prefer an exact name match. A string `name` is otherwise a case-insensitive
+  // substring match, so 'Create' would also hit the onboarding nudge
+  // ("Next: Create your team →"), which sits above the Management forms.
+  const exactButtons = page.getByRole('button', { name: text, exact: true });
+  const buttons = (await exactButtons.count()) > 0
+    ? exactButtons
+    : page.getByRole('button', { name: text });
 
   // Pick the first visible match to avoid strict mode conflicts when duplicate
   // button labels exist in the UI.
@@ -576,29 +582,9 @@ export async function createTeam(
   await clickButton(page, 'Create');
   
   console.log('  Verifying team was created...');
-
-  // Verify team was created. Team.create is a normal AppSync mutation and
-  // does trigger the observeQuery subscription, so this is usually visible
-  // almost immediately — but when Management has only just (re)mounted
-  // (e.g. right after navigateToApp's full page load, as most callers do),
-  // the subscription's initial full-sync fetch can still be in flight and
-  // race the create's own push, occasionally dropping the new row from the
-  // very next render. Try the fast path first, then fall back to a fresh
-  // reload (same "re-query from scratch" recovery used by
-  // pollScheduleDropdownForTeam in team-management.spec.ts) rather than
-  // failing outright.
-  const card = page.locator('.item-card').filter({ hasText: teamData.name });
-  const visibleFast = await card.isVisible({ timeout: 8000 }).catch(() => false);
-  if (!visibleFast) {
-    console.warn(`  Team card not visible yet for "${teamData.name}"; reloading to re-sync...`);
-    await expect(async () => {
-      await page.goto('/');
-      await waitForPageLoad(page);
-      await navigateToManagement(page);
-      await clickManagementTab(page, 'Teams');
-      await expect(page.locator('.item-card').filter({ hasText: teamData.name })).toBeVisible({ timeout: 5000 });
-    }).toPass({ timeout: 20000 });
-  }
+  
+  // Verify team was created
+  await expect(page.locator('.item-card').filter({ hasText: teamData.name })).toBeVisible();
   console.log(`✓ Team created: ${teamData.name}`);
 }
 
