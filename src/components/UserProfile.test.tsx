@@ -29,11 +29,11 @@ vi.mock("@aws-amplify/ui-react", () => ({
       username: "testuser",
       signInDetails: { loginId: "testuser@example.com" },
     },
+    signOut: vi.fn(),
   }),
 }));
 
 vi.mock("react-router-dom", () => ({
-  useOutletContext: () => ({ signOut: vi.fn() }),
   useNavigate: () => vi.fn(),
 }));
 

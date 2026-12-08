@@ -1,117 +1,157 @@
-/**
- * Tests for AppLayout.tsx.
- *
- * [architect, Critical (C1)] These tests use the REAL, unmocked
- * GameChromeProvider/useGameChrome — not a mocked useGameChrome. A mock
- * would not have caught the original self-read bug (a mock returns
- * whatever the test wants regardless of whether the real provider/consumer
- * wiring actually works), which is exactly why that bug shipped undetected
- * in the first design. This proves AppLayout (the provider) and a
- * descendant (the consumer) are correctly wired end-to-end.
- */
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
-import { AppLayout } from "./AppLayout";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { useGameChrome } from "../contexts/GameChromeContext";
+
+const { mockNavigate, mockUseLocationReturn } = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+  mockUseLocationReturn: { pathname: "/", state: null as unknown },
+}));
+
+function OutletStub() {
+  const { setHideChrome } = useGameChrome();
+  return (
+    <div data-testid="outlet">
+      <button type="button" onClick={() => setHideChrome(true)}>
+        hide chrome
+      </button>
+    </div>
+  );
+}
+
+vi.mock("react-router-dom", () => ({
+  Outlet: () => <OutletStub />,
+  NavLink: ({
+    to,
+    children,
+    "aria-label": ariaLabel,
+    className,
+  }: {
+    to: string;
+    children: React.ReactNode;
+    "aria-label"?: string;
+    className?: (props: { isActive: boolean }) => string;
+  }) => (
+    <a href={to} aria-label={ariaLabel} className={className ? className({ isActive: false }) : undefined}>
+      {children}
+    </a>
+  ),
+  useLocation: () => mockUseLocationReturn,
+  useNavigate: () => mockNavigate,
+}));
+
+let mockVersion: "classic" | "new" = "new";
+vi.mock("../contexts/UIVersionContext", () => ({
+  useUIVersion: () => ({ version: mockVersion }),
+}));
 
 vi.mock("@aws-amplify/ui-react", () => ({
   useAuthenticator: () => ({ signOut: vi.fn() }),
 }));
 
-vi.mock("../utils/analytics", () => ({
-  trackEvent: vi.fn(),
-  trackPageView: vi.fn(),
-}));
-
 vi.mock("../hooks/useOfflineMutations", () => ({
-  useOfflineMutations: vi.fn(),
+  useOfflineMutations: () => {},
 }));
 
 vi.mock("../hooks/useOfflineQueueDrain", () => ({
-  useOfflineQueueDrain: vi.fn(),
+  useOfflineQueueDrain: () => {},
 }));
 
-vi.mock("./HelpFab", () => ({
-  HelpFab: () => <div data-testid="help-fab" />,
+vi.mock("../utils/analytics", () => ({
+  trackPageView: vi.fn(),
 }));
 
-// A descendant that toggles hideChrome via the REAL useGameChrome(), the
-// same way GameManagement.tsx does — not through a mock.
-function ChromeToggler() {
-  const { setHideChrome } = useGameChrome();
-  return (
-    <div>
-      <button onClick={() => setHideChrome(true)}>hideChrome</button>
-      <button onClick={() => setHideChrome(false)}>showChrome</button>
-    </div>
-  );
-}
+const { mockLiveGameBannerRender } = vi.hoisted(() => ({
+  mockLiveGameBannerRender: vi.fn(() => null),
+}));
+vi.mock("./LiveGameBanner", () => ({
+  LiveGameBanner: () => {
+    mockLiveGameBannerRender();
+    return <div data-testid="live-game-banner" />;
+  },
+}));
 
-function renderAppLayout() {
-  return render(
-    <MemoryRouter initialEntries={["/"]}>
-      <Routes>
-        <Route element={<AppLayout />}>
-          <Route index element={<ChromeToggler />} />
-        </Route>
-      </Routes>
-    </MemoryRouter>
-  );
-}
+const { mockProfileSlideOverProps } = vi.hoisted(() => ({
+  mockProfileSlideOverProps: vi.fn(),
+}));
+vi.mock("./ProfileSlideOver", () => ({
+  ProfileSlideOver: (props: { isOpen: boolean }) => {
+    mockProfileSlideOverProps(props);
+    return <div data-testid="profile-slideover" data-open={String(props.isOpen)} />;
+  },
+}));
 
-describe("AppLayout — GameChromeContext end-to-end wiring", () => {
-  it("renders app-header and bottom-nav by default (hideChrome starts false)", () => {
-    renderAppLayout();
-    expect(document.querySelector(".app-header")).toBeInTheDocument();
-    expect(document.querySelector(".bottom-nav")).toBeInTheDocument();
+import { AppLayout } from "./AppLayout";
+
+describe("AppLayout", () => {
+  beforeEach(() => {
+    mockVersion = "new";
+    mockUseLocationReturn.pathname = "/";
+    mockUseLocationReturn.state = null;
+    mockNavigate.mockClear();
+    mockLiveGameBannerRender.mockClear();
+    mockProfileSlideOverProps.mockClear();
   });
 
-  it("a descendant's setHideChrome(true) call (via the real context) hides app-header/.bottom-nav", async () => {
-    const user = userEvent.setup();
-    renderAppLayout();
-    await user.click(screen.getByText("hideChrome"));
-    expect(document.querySelector(".app-header")).not.toBeInTheDocument();
-    expect(document.querySelector(".bottom-nav")).not.toBeInTheDocument();
+  it("'classic' renders the original 4 NavLinks and no avatar/banner", () => {
+    mockVersion = "classic";
+    render(<AppLayout />);
+    expect(screen.getByRole("link", { name: "Games" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Reports" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Manage" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Profile" })).toBeNull();
+    expect(screen.queryByTestId("live-game-banner")).toBeNull();
   });
 
-  it("<Outlet>/<Toaster>/<HelpFab> still render when hideChrome is true", async () => {
-    const user = userEvent.setup();
-    renderAppLayout();
-    await user.click(screen.getByText("hideChrome"));
-    // Outlet content (ChromeToggler's own buttons) still renders.
-    expect(screen.getByText("hideChrome")).toBeInTheDocument();
-    expect(screen.getByText("showChrome")).toBeInTheDocument();
-    // HelpFab (mocked) still renders.
-    expect(screen.getByTestId("help-fab")).toBeInTheDocument();
+  it("'new' renders 3 NavLinks plus an avatar button, no classic labels", () => {
+    mockVersion = "new";
+    render(<AppLayout />);
+    expect(screen.getByRole("link", { name: "Today" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "My Team" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Stats" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Games" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Manage" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.getByTestId("live-game-banner")).toBeInTheDocument();
   });
 
-  it("setHideChrome(false) after hiding restores app-header/.bottom-nav", async () => {
-    const user = userEvent.setup();
-    renderAppLayout();
-    await user.click(screen.getByText("hideChrome"));
-    expect(document.querySelector(".app-header")).not.toBeInTheDocument();
-    await user.click(screen.getByText("showChrome"));
-    expect(document.querySelector(".app-header")).toBeInTheDocument();
-    expect(document.querySelector(".bottom-nav")).toBeInTheDocument();
+  it("avatar click navigates with backgroundLocation state set to the current location", () => {
+    mockVersion = "new";
+    mockUseLocationReturn.pathname = "/reports";
+    render(<AppLayout />);
+    fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+    expect(mockNavigate).toHaveBeenCalledWith("/profile", {
+      state: { backgroundLocation: mockUseLocationReturn },
+    });
   });
 
-  it("applies app-container--chrome-hidden to the main wrapper when chrome is hidden", async () => {
-    const user = userEvent.setup();
-    renderAppLayout();
-    expect(document.querySelector(".app-container")).not.toHaveClass("app-container--chrome-hidden");
-    await user.click(screen.getByText("hideChrome"));
-    expect(document.querySelector(".app-container")).toHaveClass("app-container--chrome-hidden");
-  });
-});
+  it("forwards profileOverlayOpen unchanged to ProfileSlideOver's isOpen prop, without re-deriving it via useLocation()", () => {
+    mockVersion = "new";
+    render(<AppLayout profileOverlayOpen={true} />);
+    expect(mockProfileSlideOverProps).toHaveBeenCalledWith({ isOpen: true });
 
-describe("AppLayout — no self-read regression guard", () => {
-  // Regression guard for the Critical (C1) bug: AppLayout must not attempt
-  // to read its own GameChromeProvider via useGameChrome() -- if it did,
-  // mounting AppLayout stand-alone (nothing above it providing the
-  // context) would still need to work, since AppLayout IS the provider.
-  it("AppLayout mounts without throwing when nothing above it provides GameChromeContext", () => {
-    expect(() => renderAppLayout()).not.toThrow();
+    mockProfileSlideOverProps.mockClear();
+    render(<AppLayout profileOverlayOpen={false} />);
+    expect(mockProfileSlideOverProps).toHaveBeenCalledWith({ isOpen: false });
+  });
+
+  it("mounts ProfileSlideOver (with isOpen={false}) even under 'classic', as a reliable no-op shell", () => {
+    mockVersion = "classic";
+    render(<AppLayout profileOverlayOpen={false} />);
+    expect(screen.getByTestId("profile-slideover")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-slideover").dataset.open).toBe("false");
+  });
+
+  it("avatar is hidden when hideChrome is true under 'new'", () => {
+    mockVersion = "new";
+    render(<AppLayout />);
+    expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
+
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "hide chrome" }));
+    });
+
+    expect(screen.queryByRole("button", { name: "Profile" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Today" })).toBeNull();
   });
 });

@@ -212,10 +212,30 @@ Inline pill badges on game cards:
 - Height: `60px`
 - z-index: `100`
 - Background: white, top border `1px solid --border-color`
-- Four tabs: **Games** (⚽), **Reports** (📊), **Manage** (⚙️), **Profile** (👤)
 - Active tab: `--primary-green` icon and label
 - Inactive tab: `--text-secondary`
 - Label: `0.75em`, below icon
+- Gated behind `UIVersionContext` — `'classic'` and `'new'` render fully distinct tab sets from the exact same `<nav className="bottom-nav">`/`.nav-item` CSS classes (Phase 3 Item 1):
+
+#### `'classic'` (unchanged)
+- Four tabs: **Games** (⚽), **Reports** (📊), **Manage** (⚙️), **Profile** (👤)
+- `/profile` is a labeled bottom-nav tab, always the ordinary full-page `<UserProfile />` route.
+
+#### `'new'`
+- Three tabs: **Today** (⚽, `/`), **My Team** (🛡, `/manage` — reuses the exact icon `Management.tsx`'s own primary "🛡 Teams" sub-tab already uses), **Stats** (📊, `/reports`). Profile is dropped from the tab bar entirely and moves to the top-right avatar below.
+- "My Team" currently points at unchanged `Management.tsx` content (still internally titled/structured around "Teams/Formations/Players/Sharing/App") — an accepted, temporary label/content mismatch until the Phase 3 Item 2 "My Team hub" consolidation lands.
+- **Avatar + profile slide-over:** a top-right `<button aria-label="Profile">` (👤) in `app-header`, hidden whenever chrome is hidden (same suppression `app-header`/`.bottom-nav` get mid-game). On click, navigates to `/profile` with `{ state: { backgroundLocation: location } }` — the standard React Router "background location" pattern, not local `useState` or a naive route watch. `App.tsx` renders `<Routes location={backgroundLocation ?? location}>` (both computed in, and gated on, `version === 'new'`), so the background route (e.g. Today, My Team, Stats) stays mounted underneath while the real browser URL becomes `/profile`. `App.tsx` — the one component in this tree whose own `useLocation()` reliably sees the real, un-overridden URL — also computes an `isProfileOverlayOpen` boolean and forwards it as a prop through `AppLayout` to `ProfileSlideOver`; neither of those two components derives this boolean itself via `useLocation()`, since both render *inside* the overridden `<Routes>` and would otherwise see the background location instead of `/profile`. `ProfileSlideOver` is a thin wrapper (edge-anchored side panel — see §8 cross-reference below) around unchanged `UserProfile.tsx` content; it renders `null` when closed (no data fetch) and `role="dialog" aria-modal="true" aria-label="Profile"` when open. Close (`×` button, Escape, or backdrop click) calls `navigate(-1)`. A direct deep link or hard refresh to `/profile`, or any visit under `'classic'`, always falls through to the ordinary full-page `<UserProfile />` route — both `backgroundLocation` and `isProfileOverlayOpen` are gated on `version === 'new'`, so toggling the Interface Mode toggle (inside `UserProfile.tsx`, reachable from either mount point) from `'new'` to `'classic'` while the slide-over is open immediately flips both to falsy on the next render, closing the overlay and resolving `/profile` to the full-page route with no stale-background window.
+  - Focus-trap contract mirrors `Management.tsx`'s documented roster-add-modal pattern (Escape closes, focus returns to the triggering element on every dismiss path, full Tab/Shift+Tab cycle) with **one acknowledged, deliberate deviation**: initial focus lands on the panel container itself (`tabIndex={-1}` div), not a heading element as the cited precedent does — a legitimate, common ARIA-dialog pattern in its own right, not a defect.
+  - At most one `.user-profile` DOM node ever exists at a time (full-page route XOR slide-over, never both) — the specific hazard the background-location pattern (rather than a naive `useLocation()`-watching modal) was designed to avoid.
+  - Accepted, documented side effect: everything under `AppLayout` (including `trackPageView`'s analytics call) sees the *background* path while the slide-over is open, not `/profile` — a profile-overlay "view" is therefore never logged as a `/profile` page view in analytics. `NavLink` active-state and the live-game banner's route-suppression (below) seeing the background path is, by contrast, the desired behavior.
+- **Live/imminent game override banner** (`LiveGameBanner`, mounted in `AppLayout` under `version === 'new'` only — `'classic'` pays zero subscription cost since the component isn't mounted at all):
+  - Trigger rules: any `Game` with `status` `in-progress`/`halftime` ("live") beats any `scheduled` game starting within 15 minutes ("imminent"). Among multiple simultaneously live games (possible across multiple teams), the tie-break is by **elapsed game time, most-elapsed-first** (earliest-started game wins) — not alphabetical by team name, which would be an arbitrary, non-urgency-based ordering.
+  - Route suppression: never rendered on `/` under `'new'` (Home's own existing Game Day banner already covers Today — the two selection rules are intentionally left unmerged, an explicit non-goal), on any `/game/*` path (avoids stacking with `.pregame-start-cta`/`.halftime-start-cta`, both z-index 150, which render even while chrome is visible), or on `/profile` (avoids the fixed banner overlapping `UserProfile.tsx`'s own sign-out/delete-account controls, which have no padding compensation reserved for it).
+  - Fixed position: `position: fixed; bottom: calc(4rem + env(safe-area-inset-bottom, 0px)); left: 0; right: 0;` — directly above `.bottom-nav`. The `env(safe-area-inset-bottom, 0px)` term is a deliberate departure from its 150-tier siblings' bare `bottom: 4rem` (more correct on notched devices), not an inconsistency to reconcile.
+  - z-index: `150`, shared with `.game-stat-bar`/`.field-tab__action-bar`/`.pregame-start-cta`/`.halftime-start-cta` — see §10 for the full table and shared-layer note.
+  - Content-padding mechanism: because the banner is fixed and can render over scrollable list content on `/reports` and `/manage` (the only two routes where this matters — `/`, `/game/*`, and `/profile` are all route-suppressed), `LiveGameBanner.tsx` measures its own rendered `offsetHeight` on mount and on every resize (`useLayoutEffect` + `ResizeObserver`, mirroring the existing `--game-stat-bar-height`/`--chrome-bottom-reserved-height` pattern in §9.3) and writes it onto `document.documentElement` as `--live-game-banner-height`, removing the property when no banner renders or on unmount. The `/reports` and `/manage` content wrappers add `padding-bottom: var(--live-game-banner-height, 0px)` on top of their existing bottom-nav padding. This is deliberately **not** a boolean on/off class: the live and imminent variants render different content (and therefore different heights, including viewport-driven text wraps at narrow widths), and a single fixed value can't represent both — the measured property always reflects whichever variant is actually rendered.
+  - Never shows a score — `Game.ourScore`/`opponentScore` are only written at creation/completion, never mid-game, so a live snapshot would just read "0–0" for the whole game. Shows status + elapsed time at minute granularity (e.g. "23'") only; the real live score is one tap away inside `GameManagement.tsx`.
+  - Accessibility: the banner's root and its per-tick-updating elapsed-minute text use `aria-live="off"` (not `"polite"`) — the minute display re-derives roughly every minute for up to ~90 minutes per live game, and `"polite"` there would re-announce the full banner text on (near) every tick for the whole game. A separate, visually-hidden (`sr-only`) `aria-live="polite"` region, decoupled from the per-tick re-render, announces only on true state transitions (a game newly becoming live, the banner newly appearing, or the banner disappearing/switching which game it shows).
 
 ### Routes Outside AppLayout
 
@@ -1227,6 +1247,8 @@ All modals share:
 - Dismiss: tap backdrop or explicit close button
 - No scroll lock required (modals are small; page behind doesn't scroll)
 
+This section covers centered-card and bottom-sheet overlays. `ProfileSlideOver` (Interface Mode `'new'` only) is a third overlay shape — an edge-anchored side panel, reached via the route-driven "background location" pattern rather than local state — see §6 "Bottom Navigation > 'new'" for its full description.
+
 ### Live Note Modal (Shared Controller)
 - One always-mounted shared live-note modal controller is owned by `GameManagement`.
 - Entry paths: Notes tab note actions, in-progress CommandBand `Add note`, and halftime action-row `Add note`.
@@ -1391,14 +1413,14 @@ A separate **Help Content Specification** document will define the help content,
 |-------|---------|---------|
 | Help FAB | 90 | `.help-fab` |
 | Bottom navigation | 100 | `.bottom-nav` |
-| In-game bottom chrome (shared layer — see note below) | 150 | `.game-stat-bar` / `.field-tab__action-bar` / `.pregame-start-cta` / `.halftime-start-cta` |
+| In-game bottom chrome (shared layer — see note below) | 150 | `.game-stat-bar` / `.field-tab__action-bar` / `.pregame-start-cta` / `.halftime-start-cta` / `.live-game-banner` |
 | Game tab navigation | 190 | `.game-tab-nav` |
 | Command band | 200 | `.command-band` |
 | Help FAB bottom sheet | 950 | `.help-fab-sheet` |
 | Modal overlays | 1000 | `.modal-overlay` |
 | Toast notifications | 9999+ | `react-hot-toast` |
 
-**Note on the 150 layer:** `.field-tab__action-bar`/`.pregame-start-cta`/`.halftime-start-cta` already occupied z-index 150 (all `bottom: 4rem`-offset, assuming the bottom-nav is visible beneath them) before Phase 2 PR A added `.game-stat-bar` at the same layer. 150 is not a single-occupant layer — when chrome is hidden (`'new'`, in-progress/halftime), `GameManagement.tsx` applies a `.game-management--chrome-hidden` modifier class that repositions those three pre-existing elements (`bottom: var(--game-stat-bar-height, 0)`) so they stack above `.game-stat-bar` instead of colliding with it.
+**Note on the 150 layer:** `.field-tab__action-bar`/`.pregame-start-cta`/`.halftime-start-cta` already occupied z-index 150 (all `bottom: 4rem`-offset, assuming the bottom-nav is visible beneath them) before Phase 2 PR A added `.game-stat-bar` at the same layer. 150 is not a single-occupant layer — when chrome is hidden (`'new'`, in-progress/halftime), `GameManagement.tsx` applies a `.game-management--chrome-hidden` modifier class that repositions those three pre-existing elements (`bottom: var(--game-stat-bar-height, 0)`) so they stack above `.game-stat-bar` instead of colliding with it. `.live-game-banner` (Phase 3 Item 1) is a fourth occupant of this shared layer, but is kept from colliding with the other three by its own route-suppression (never rendered on `/`, any `/game/*` path, or `/profile`) rather than by the chrome-hidden repositioning trick the other three use.
 
 ---
 

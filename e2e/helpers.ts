@@ -181,8 +181,11 @@ export async function loginUser(page: Page, email: string, password: string) {
   // Check if already logged in (bottom nav visible)
   if (await bottomNav.isVisible().catch(() => false)) {
     console.log('User already logged in, signing out...');
-    // Navigate to profile and sign out
-    await page.getByRole('link', { name: 'Profile' }).click();
+    // Navigate to profile and sign out. Under Interface Mode 'classic',
+    // Profile is a labeled bottom-nav <Link>; under 'new' (the stored
+    // default), it's a top-right avatar <button> that opens a slide-over
+    // wrapping the same sign-out control.
+    await page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i })).first().click();
     await page.getByRole('button', { name: 'Sign Out' }).click();
     await expect
       .poll(async () => {
@@ -282,7 +285,10 @@ export async function logout(page: Page) {
     return;
   }
 
-  await page.getByRole('link', { name: /profile/i }).click();
+  // Under Interface Mode 'classic', Profile is a labeled bottom-nav <Link>; under
+  // 'new' (the stored default), it's a top-right avatar <button> that opens a
+  // slide-over wrapping the same sign-out control.
+  await page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i })).first().click();
   await page.getByRole('button', { name: /sign out/i }).click();
 
   // Confirm the session actually ended (a skipped/failed sign-out would otherwise leave the
@@ -512,10 +518,12 @@ export async function navigateToManagement(page: Page) {
     await expect(loadingIndicator).not.toBeVisible({ timeout: 10000 });
   }
 
-  // Wait for Manage button to be visible
-  const manageButton = page.getByRole('link', { name: /manage/i });
+  // Wait for Manage button to be visible. Under Interface Mode 'classic' the
+  // bottom-nav tab is labeled "Manage"; under 'new' (the stored default) it's
+  // relabeled "My Team" and repoints to the same /manage route.
+  const manageButton = page.getByRole('link', { name: /manage/i }).or(page.getByRole('link', { name: /my team/i })).first();
   await manageButton.waitFor({ state: 'visible', timeout: 10000 });
-  
+
   // Click Manage tab in bottom navigation
   await manageButton.click();
   await waitForPageLoad(page);
