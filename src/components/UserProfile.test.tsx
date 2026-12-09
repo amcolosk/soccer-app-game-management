@@ -76,6 +76,7 @@ vi.mock("../contexts/HelpFabContext", () => ({
 }));
 
 import { UserProfile } from "./UserProfile";
+import { UIVersionProvider } from "../contexts/UIVersionContext";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -133,6 +134,34 @@ describe("UserProfile – version display", () => {
     const versionSection = document.querySelector(".version-info");
     expect(versionSection).not.toBeNull();
     expect(versionSection!.textContent).not.toContain("1.0.0");
+  });
+});
+
+// Step C (Phase 3 Item 2) -- App Info card relocated here, 'new'-only.
+describe("UserProfile – App Info section (Phase 3 Item 2, Step C)", () => {
+  afterEach(() => {
+    localStorage.removeItem('teamtrack-ui-version');
+  });
+
+  it("does not render the App Info section under 'classic' (no provider -> default fallback)", async () => {
+    await act(async () => {
+      render(<UserProfile />);
+    });
+    expect(screen.queryByText('App Info')).not.toBeInTheDocument();
+  });
+
+  it("renders the App Info section (version/build-date/GitHub link) under 'new'", async () => {
+    localStorage.setItem('teamtrack-ui-version', 'new');
+    await act(async () => {
+      render(
+        <UIVersionProvider>
+          <UserProfile />
+        </UIVersionProvider>
+      );
+    });
+    expect(screen.getByText('App Info')).toBeInTheDocument();
+    expect(screen.getByText('App Information')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /github repository/i })).toBeInTheDocument();
   });
 });
 

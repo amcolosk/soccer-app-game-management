@@ -24,13 +24,17 @@ const ALL_KEYS: HelpScreenKey[] = [
   'manage-formations',
   'manage-sharing',
   'manage-app',
+  'manage-team-list',
+  'manage-team-page',
+  'manage-players-new',
+  'manage-formations-library',
   'profile',
   'formation-visual-editor',
 ];
 
 describe('HELP_CONTENT registry', () => {
-  it('contains exactly 13 entries', () => {
-    expect(Object.keys(HELP_CONTENT)).toHaveLength(13);
+  it('contains exactly 17 entries', () => {
+    expect(Object.keys(HELP_CONTENT)).toHaveLength(17);
   });
 
   it.each(ALL_KEYS)('contains an entry for key "%s"', (key) => {
@@ -113,5 +117,26 @@ describe('HELP_CONTENT registry', () => {
         });
       }
     });
+  });
+});
+
+// Revision 4, Major finding 2 -- the four My Team hub ('new'-only) keys must
+// each have genuinely fresh content, not a title-swapped copy of their
+// 'classic'-era counterpart (which describes Management.tsx's tab/expand-
+// collapse flow -- a flow that doesn't exist on any of these surfaces).
+describe('My Team hub help keys are not reused/duplicated classic content', () => {
+  const pairs: [HelpScreenKey, HelpScreenKey][] = [
+    ['manage-team-list', 'manage-teams'],
+    ['manage-players-new', 'manage-players'],
+    ['manage-formations-library', 'manage-formations'],
+  ];
+
+  it.each(pairs)('%s has a different overview and screenTitle than %s', (newKey, classicKey) => {
+    expect(HELP_CONTENT[newKey].overview).not.toBe(HELP_CONTENT[classicKey].overview);
+    expect(HELP_CONTENT[newKey].screenTitle).not.toBe(HELP_CONTENT[classicKey].screenTitle);
+  });
+
+  it('manage-team-page has no classic counterpart at all, and describes a per-team page, not a tab', () => {
+    expect(HELP_CONTENT['manage-team-page'].overview.toLowerCase()).toContain('page');
   });
 });

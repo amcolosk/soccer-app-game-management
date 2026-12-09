@@ -42,7 +42,7 @@ test.describe('Nav shell (Interface Mode "new")', () => {
     await myTeam.click();
     await waitForPageLoad(page);
     await expect(page).toHaveURL(/\/manage$/);
-    await expect(page.locator('.management')).toBeVisible();
+    await expect(page.locator('.my-team-hub')).toBeVisible();
 
     await stats.click();
     await waitForPageLoad(page);
@@ -120,7 +120,7 @@ test.describe('Nav shell (Interface Mode "new")', () => {
     await page.goBack();
     await expect(panel).not.toBeVisible();
     await expect(page).toHaveURL(/\/manage$/);
-    await expect(page.locator('.management')).toBeVisible();
+    await expect(page.locator('.my-team-hub')).toBeVisible();
   });
 
   test('avatar is hidden and slide-over is not reachable via the nav while chrome is hidden mid-game', async ({ page }) => {

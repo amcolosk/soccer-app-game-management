@@ -5,6 +5,7 @@ import {
   isTeamOwnershipAssigned,
   isTeamOwner,
   formatArchivedOn,
+  getTeamLifecycleActions,
 } from './teamUtils';
 
 describe('isTeamArchived / isTeamActive', () => {
@@ -83,5 +84,59 @@ describe('formatArchivedOn', () => {
 
   it('returns null for a garbage string', () => {
     expect(formatArchivedOn('not-a-date')).toBeNull();
+  });
+});
+
+// M1 -- the full owner/non-owner/active/archived authorization matrix, at
+// the unit level, per the plan's instruction to put the full matrix on this
+// helper itself (not only on the components that render its output).
+describe('getTeamLifecycleActions', () => {
+  it('(owner, active) -- only archive is available', () => {
+    const team = { ownerId: 'coach-a', coaches: ['coach-a', 'coach-b'], status: 'active' as const };
+    expect(getTeamLifecycleActions(team, 'coach-a')).toEqual({
+      archive: true, restore: false, assignOwner: false, deletePermanently: false,
+    });
+  });
+
+  it('(non-owner coach, active) -- nothing available', () => {
+    const team = { ownerId: 'coach-a', coaches: ['coach-a', 'coach-b'], status: 'active' as const };
+    expect(getTeamLifecycleActions(team, 'coach-b')).toEqual({
+      archive: false, restore: false, assignOwner: false, deletePermanently: false,
+    });
+  });
+
+  it('(owner, archived) -- restore and deletePermanently are available', () => {
+    const team = { ownerId: 'coach-a', coaches: ['coach-a', 'coach-b'], status: 'archived' as const };
+    expect(getTeamLifecycleActions(team, 'coach-a')).toEqual({
+      archive: false, restore: true, assignOwner: false, deletePermanently: true,
+    });
+  });
+
+  it('(non-owner coach, archived) -- deletePermanently stays available (deliberately asymmetric, Design decision 8) but restore does not', () => {
+    const team = { ownerId: 'coach-a', coaches: ['coach-a', 'coach-b'], status: 'archived' as const };
+    expect(getTeamLifecycleActions(team, 'coach-b')).toEqual({
+      archive: false, restore: false, assignOwner: false, deletePermanently: true,
+    });
+  });
+
+  it('(owner-unassigned, any role, active) -- assignOwner is available regardless of caller identity', () => {
+    const team = { ownerId: null, coaches: ['coach-a', 'coach-b'], status: 'active' as const };
+    expect(getTeamLifecycleActions(team, 'coach-b').assignOwner).toBe(true);
+    expect(getTeamLifecycleActions(team, 'someone-else').assignOwner).toBe(true);
+  });
+
+  it('(owner-unassigned, archived) -- assignOwner is available, and so is deletePermanently (no owner check)', () => {
+    const team = { ownerId: null, coaches: ['coach-a'], status: 'archived' as const };
+    const actions = getTeamLifecycleActions(team, 'coach-a');
+    expect(actions.assignOwner).toBe(true);
+    expect(actions.deletePermanently).toBe(true);
+    expect(actions.restore).toBe(false);
+  });
+
+  it('a logged-out/unknown caller never sees archive/restore', () => {
+    const team = { ownerId: 'coach-a', coaches: ['coach-a'], status: 'active' as const };
+    expect(getTeamLifecycleActions(team, null)).toEqual({
+      archive: false, restore: false, assignOwner: false, deletePermanently: false,
+    });
   });
 });
