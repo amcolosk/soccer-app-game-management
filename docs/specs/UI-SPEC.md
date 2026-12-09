@@ -25,6 +25,7 @@
    - [Game Planner](#77-game-planner)
    - [Season Reports](#78-season-reports)
    - [Manage (Teams, Players, Formations)](#79-manage)
+   - [My Team Hub ('new' only)](#792-my-team-hub-new-only)
    - [Profile](#710-profile)
    - [Pre-Game Notes & Attribution](#711-pre-game-notes--attribution)
    - [Onboarding](#712-onboarding)
@@ -223,7 +224,7 @@ Inline pill badges on game cards:
 
 #### `'new'`
 - Three tabs: **Today** (⚽, `/`), **My Team** (🛡, `/manage` — reuses the exact icon `Management.tsx`'s own primary "🛡 Teams" sub-tab already uses), **Stats** (📊, `/reports`). Profile is dropped from the tab bar entirely and moves to the top-right avatar below.
-- "My Team" currently points at unchanged `Management.tsx` content (still internally titled/structured around "Teams/Formations/Players/Sharing/App") — an accepted, temporary label/content mismatch until the Phase 3 Item 2 "My Team hub" consolidation lands.
+- "My Team" (`/manage`) now renders the Phase 3 Item 2 "My Team hub" (`TeamList.tsx` at the index route) — see "My Team Hub" below for the full route tree and composition. `'classic'`'s `/manage` is unchanged, still `Management.tsx`.
 - **Avatar + profile slide-over:** a top-right `<button aria-label="Profile">` (👤) in `app-header`, hidden whenever chrome is hidden (same suppression `app-header`/`.bottom-nav` get mid-game). On click, navigates to `/profile` with `{ state: { backgroundLocation: location } }` — the standard React Router "background location" pattern, not local `useState` or a naive route watch. `App.tsx` renders `<Routes location={backgroundLocation ?? location}>` (both computed in, and gated on, `version === 'new'`), so the background route (e.g. Today, My Team, Stats) stays mounted underneath while the real browser URL becomes `/profile`. `App.tsx` — the one component in this tree whose own `useLocation()` reliably sees the real, un-overridden URL — also computes an `isProfileOverlayOpen` boolean and forwards it as a prop through `AppLayout` to `ProfileSlideOver`; neither of those two components derives this boolean itself via `useLocation()`, since both render *inside* the overridden `<Routes>` and would otherwise see the background location instead of `/profile`. `ProfileSlideOver` is a thin wrapper (edge-anchored side panel — see §8 cross-reference below) around unchanged `UserProfile.tsx` content; it renders `null` when closed (no data fetch) and `role="dialog" aria-modal="true" aria-label="Profile"` when open. Close (`×` button, Escape, or backdrop click) calls `navigate(-1)`. A direct deep link or hard refresh to `/profile`, or any visit under `'classic'`, always falls through to the ordinary full-page `<UserProfile />` route — both `backgroundLocation` and `isProfileOverlayOpen` are gated on `version === 'new'`, so toggling the Interface Mode toggle (inside `UserProfile.tsx`, reachable from either mount point) from `'new'` to `'classic'` while the slide-over is open immediately flips both to falsy on the next render, closing the overlay and resolving `/profile` to the full-page route with no stale-background window.
   - Focus-trap contract mirrors `Management.tsx`'s documented roster-add-modal pattern (Escape closes, focus returns to the triggering element on every dismiss path, full Tab/Shift+Tab cycle) with **one acknowledged, deliberate deviation**: initial focus lands on the panel container itself (`tabIndex={-1}` div), not a heading element as the cited precedent does — a legitimate, common ARIA-dialog pattern in its own right, not a defect.
   - At most one `.user-profile` DOM node ever exists at a time (full-page route XOR slide-over, never both) — the specific hazard the background-location pattern (rather than a naive `useLocation()`-watching modal) was designed to avoid.
@@ -729,6 +730,8 @@ A save is attributed to exactly one player: `calculateSavesByKeeper`'s single te
 
 ### 7.9 Manage
 
+**`'classic'` only.** Under Interface Mode `'new'`, `/manage` renders the "My Team Hub" described below instead — this section (§7.9–§7.9.1) describes `'classic'`'s unchanged `Management.tsx`.
+
 **Route:** `/manage`
 **File:** `src/components/Management.tsx`
 
@@ -761,6 +764,7 @@ cross-link below its roster count; tapping it jumps straight to that formation i
 - Reversible; shows the existing "Archive Team" confirm dialog before calling `archiveTeam`.
 - Archiving from inside the edit form closes the form automatically (the team leaves Active Teams, so there's nothing left open to edit).
 - Archived team card: unchanged — Restore Team / Assign Owner / Delete Permanently, no Edit affordance at all (see Calendar Feed Settings below, which already states this).
+- **`'new'` addendum:** the claim above ("no Edit affordance at all") describes `'classic'` only. Under `'new'`, an archived team's `TeamPage` (reached by archiving from it, or a direct URL) remains visible and read-only rather than disappearing: `ArchivedTeamBanner` at the top, Formation/Roster write controls still rendered but `aria-disabled="true"` plus visible opacity-reduced styling plus a `title="Unavailable — this team is archived"` reason (both a CSS `pointer-events: none` block and a handler-level guard, not styling alone), `InvitationManagement`/`CalendarFeedSettings` not mounted at all (one-line explanatory note instead), and the `⋯` overflow menu still exposes Restore / Assign Owner / Delete Permanently per the gating rules below.
 
 #### Add Player to Roster (Manage > Teams > expanded team card)
 **File:** `src/components/Management.tsx`
@@ -768,7 +772,7 @@ cross-link below its roster count; tapping it jumps straight to that formation i
 - Opens as a modal overlay (`.modal-overlay`/`.modal-content`, standard dismiss pattern) rather than inline in the expanded team card — ships for everyone, not gated by Interface Mode. Keyboard contract — see §8.
 
 ### 7.9.1 Team Creation Form (Manage > Teams > Create New Team)
-**File:** `src/components/Management.tsx`
+**File:** `src/components/Management.tsx` (`'classic'`); `src/components/MyTeam/TeamList.tsx` (`'new'`, same fields/logic via the shared `src/services/management/teamActions.ts`)
 
 - **`'classic'` (Interface Mode toggle, §7.10):** unchanged from today — always-visible Team Name*, Max Players on Field*, Half Length (minutes)*, Sport, Game Format, Formation fields, in that order, no age-group select, no disclosure.
 - **`'new'`:** always-visible fields are Team Name* and a new "Age group / format" `<select>`. Picking an age group fills `maxPlayersOnField`/`halfLengthMinutes` from the fixed lookup table below and writes them into the same draft fields the (now-hidden-by-default) Advanced inputs read from/write to — there is exactly one source of truth regardless of whether the coach ever opens Advanced. A one-line hint under the select reads "Auto-filled from age group — tap Advanced to adjust." for a coach whose league doesn't match any row.
@@ -787,6 +791,23 @@ cross-link below its roster count; tapping it jumps straight to that formation i
 
   - **Preselection:** a returning coach (at least one other active team) opens the create form with the age-group select preselected to whichever preset is the closest match (`maxPlayersOnField` first, ties broken by closest `halfLengthMinutes`) to their most-recently-created active team. A first-time coach's select opens blank — `maxPlayers`/`halfLength` stay at the existing `DEFAULT_FORM_VALUES` baseline (7 players / 25 min) until the coach picks an age group or opens Advanced, so "team name only, tap Create" still produces exactly what it produces today.
   - **Formation/maxPlayers mismatch guard:** picking a new age group clears a `selectedFormation` whose player count no longer matches (covers both built-in templates and a coach's own saved "My Formations" entries); a submit-time guard independently blocks Create/Update with an error toast if a selected formation's player count still doesn't match Max Players on Field at submit time.
+
+---
+
+### 7.9.2 My Team Hub (`'new'` only)
+
+**Routes:** `/manage` (`TeamList`), `/manage/:teamId` (`TeamPage`), `/manage/players` (`AllPlayersView`), `/manage/formations` (`FormationsLibrary`) — a single `Outlet`-based layout tree (`ManageRoute.tsx` → `MyTeamHub.tsx`), not query params. `'classic'`'s `?section=` convention on `/manage` is untouched (§7.9).
+**Files:** `src/components/routes/ManageRoute.tsx`, `src/components/MyTeam/{MyTeamHub,TeamList,TeamPage,TeamOverflowMenu,AllPlayersView,FormationsLibrary}.tsx`
+
+- **`TeamList` (`/manage`):** active/archived toggle (same two-state convention as `'classic'`'s Teams tab); active team cards are full-row `<Link>`s into `/manage/:teamId`; archived team cards are not links — they keep today's inline action row (Restore / Assign Owner / Delete Permanently, each gated per the rules below) since reaching an archived team's own page happens only by archiving *from* it or a direct URL. Create-team form is the same fields/age-group presets as `'classic'`'s (§7.9.1), calling the same `src/services/management/teamActions.ts`. Links to `/manage/players` and `/manage/formations`.
+- **`TeamPage` (`/manage/:teamId`):** one scrolling composite page per team — header (`◀ Teams` back-link to `/manage`, team name as an `<h1 id="team-page-heading">`, `⋯` overflow-menu trigger shown only when at least one lifecycle action is available for this coach) — followed by a sticky mini-nav jump-link row ("Formation · Roster · Sharing · Calendar", active team only) and four `<h2>`-headed sections: **Formation** (current formation, "Edit layout"/"Change formation" exactly as `'classic'`'s Teams tab, now via `teamActions.updateTeamFormation`; "Used by N teams" text shown only when the formation is shared by more than one team), **Roster** (add/remove/edit players on this team, links to `/manage/players` for player creation), **Sharing** (mounts `InvitationManagement` unconditionally for an active team — no "select a team" step, since the team is already fixed by the route), **Calendar Feed Settings** (mounts `CalendarFeedSettings` unconditionally for an active team), plus an **Edit team details** section (name/max players/half length/sport/format, same `teamActions.updateTeam` mismatch guard as `'classic'`). The whole page is a `<main role="main" aria-labelledby="team-page-heading">` landmark — headings plus the mini-nav are the primary accessibility mechanism (no skip-link; a skip-link is for repeated chrome across pages, not within one page's own sections).
+  - **Archived-team rendering:** see the `'new'` addendum under "Team Lifecycle Actions" in §7.9 above — banner, disabled-with-reason write controls (`aria-disabled` + `pointer-events: none` + `title`, backed by a handler-level guard against keyboard Enter/Space activation too), Sharing/Calendar not mounted.
+  - **Cold-load / not-found handling:** gated on `isSynced` (from `useTeamManagementData`) so a bookmark or onboarding-redirect landing on `/manage/:teamId` before data has loaded shows a loading state, never a premature "not found." Only once synced and the team genuinely isn't in `teamsForDisplay` does it toast "Team not found or no longer accessible" and redirect to `/manage`. A coach who deletes their own team from its own `TeamPage` instead navigates to `/manage` with a success toast before the refresh fires, so a self-initiated delete never falls through the generic not-found path.
+- **`⋯` overflow menu (`TeamOverflowMenu`):** reuses `ProfileSlideOver`'s overlay contract (§8) — focus-trap, Escape, return-focus-to-trigger. Per-action gating is sourced from the single `getTeamLifecycleActions(team, currentUserId)` helper (not reimplemented per surface): **Archive** (active teams only) and **Restore** (archived teams only) require the current coach to be the team's `ownerId`; **Assign Owner** shows only when the team has no owner currently in `coaches`; **Delete Permanently** (archived teams only) has **no owner gate** — any coach in the team's `coaches[]` can trigger it, matching the actual server-side `delete-team-safe` Lambda, which checks only `coaches[]` membership, not ownership. This asymmetry is deliberate and preserved exactly as `'classic'` already behaves, not harmonized to uniform owner-gating.
+- **`AllPlayersView` (`/manage/players`):** reproduces `'classic'`'s Players-tab behavior exactly — every accessible player, assigned or not, full create/edit/delete, impact-aware delete confirmation — not a narrower "unassigned-only" filter. Reached directly from `TeamList`/`TeamPage`, and as the onboarding-nudge/checklist redirect target for step 3 (see "Onboarding Nudge"/"Quick Start Checklist" above).
+- **`FormationsLibrary` (`/manage/formations`):** lists every formation accessible to the coach (shared-across-teams per `CLAUDE.md`'s data model), each annotated "Used by: Team A, Team B" or "Not used by any team," with edit, delete (`cascadeDeleteService.deleteFormationCascade`), and create-from-scratch. This is the resolved destination for `GameManagement.tsx`'s two "Go to Formation Editor" links under `'new'` (`'classic'` keeps its existing `/manage?section=formations` target).
+- **Shared list-row structure:** `TeamList`, `AllPlayersView`, and `FormationsLibrary` all use one common `.manage-list-item` base class for their list rows (name, meta-line slot, action-row slot); only the meta-line content and actions differ per view.
+- **Stale `'classic'` URLs under `'new'`:** a direct visit to `/manage?section=...` while Interface Mode is `'new'` redirects to the equivalent new-shape route (`ManageRoute.tsx`).
 
 ---
 
@@ -1018,6 +1039,8 @@ Example: Two coaches both named Alex on same team rendered as Alex (Coach 1) and
 | 6 | Plan your rotations | >= 1 game plan created | Tap 📋 Plan Game on your game card | /game/:id/plan |
 | 7 | Manage a live game | >= 1 game with status `in-progress` or `completed` | On game day, tap Start Game | /game/:id |
 
+**Screen column, `'new'` addendum:** the "Screen" column above describes `'classic'`'s `Management.tsx` sections. Under `'new'`, step 1 ("Create your team") and step 4 ("Set your formation") land on `/manage` (`TeamList`, the My Team hub's index route — formation assignment then happens by tapping into the team's own `TeamPage`); step 3 ("Add players to your roster") lands on `/manage/players` (`AllPlayersView`), per M3's resolved redirect — not a team-specific roster-focus deep link, since player creation itself (not just roster assignment) is what this step's destination needs to support.
+
 **Layout:**
 - Card background: `--card-background` with `1px solid --border-color`
 - Title: h2, `--primary-green`
@@ -1064,7 +1087,8 @@ pair, so a profile save (which swaps which alert banner renders below) can't rem
 un-dismissed `OnboardingNudge` instance and silently undo the coach's dismissal.
 
 **Mount points (same component/style on every screen):**
-- `Management.tsx`: directly below the tab nav, above whichever section panel is active — visible regardless of which of the 5 tabs the coach is on
+- `Management.tsx` (`'classic'` only): directly below the tab nav, above whichever section panel is active — visible regardless of which of the 5 tabs the coach is on
+- `MyTeamHub.tsx` (`'new'` only, the My Team hub's `/manage` layout — see "My Team Hub" below): directly below its header, above the `<Outlet>` rendering `TeamList`/`TeamPage`/`AllPlayersView`/`FormationsLibrary` — visible regardless of which child route is active, mirroring `Management.tsx`'s classic placement. Dismiss state is local to `MyTeamHub` itself (per M4), the same pattern as `Management.tsx`'s own local dismiss state.
 - `UserProfile.tsx`: a single mount, directly below the `👤 User Profile` heading and above the
   `.profile-section` wrapper — always in the same structural position regardless of whether a
   `profile-conflict`/`profileMessage` alert banner is also showing (both render inside
@@ -1247,7 +1271,7 @@ All modals share:
 - Dismiss: tap backdrop or explicit close button
 - No scroll lock required (modals are small; page behind doesn't scroll)
 
-This section covers centered-card and bottom-sheet overlays. `ProfileSlideOver` (Interface Mode `'new'` only) is a third overlay shape — an edge-anchored side panel, reached via the route-driven "background location" pattern rather than local state — see §6 "Bottom Navigation > 'new'" for its full description.
+This section covers centered-card and bottom-sheet overlays. `ProfileSlideOver` (Interface Mode `'new'` only) is a third overlay shape — an edge-anchored side panel, reached via the route-driven "background location" pattern rather than local state — see §6 "Bottom Navigation > 'new'" for its full description. `TeamOverflowMenu` (the My Team hub's per-team `⋯` menu, `'new'` only — see "My Team Hub" below) reuses `ProfileSlideOver`'s overlay contract (focus-trap, Escape, return-focus-to-trigger) rather than introducing a fourth overlay shape.
 
 ### Live Note Modal (Shared Controller)
 - One always-mounted shared live-note modal controller is owned by `GameManagement`.

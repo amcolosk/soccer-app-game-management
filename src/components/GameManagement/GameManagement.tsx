@@ -2783,7 +2783,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                       an assigned role. Assign a role (Goalkeeper, Defender, Midfielder, or Forward) to every position
                       before planning rotations.
                     </p>
-                    <Link to="/manage?section=formations" className="btn-primary">
+                    <Link to={uiVersion === 'new' ? '/manage/formations' : '/manage?section=formations'} className="btn-primary">
                       Go to Formation Editor
                     </Link>
                   </div>
@@ -2940,7 +2940,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                       an assigned role. Assign a role (Goalkeeper, Defender, Midfielder, or Forward) to every position
                       before planning rotations.
                     </p>
-                    <Link to="/manage?section=formations" className="btn-primary">
+                    <Link to={uiVersion === 'new' ? '/manage/formations' : '/manage?section=formations'} className="btn-primary">
                       Go to Formation Editor
                     </Link>
                   </div>
