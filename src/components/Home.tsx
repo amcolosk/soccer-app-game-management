@@ -1211,18 +1211,25 @@ export function Home() {
       {gamesTeamFilterOptions.length > 1 && (
         <div className="games-team-filter">
           <label htmlFor="games-team-filter-select">Team</label>
-          <select
-            id="games-team-filter-select"
-            value={gamesTeamFilterId}
-            onChange={(e) => setGamesTeamFilterId(e.target.value)}
-          >
-            <option value="">All Teams</option>
-            {gamesTeamFilterOptions.map((team) => (
-              <option key={team.id} value={team.id}>
-                {team.name}{isTeamActive(team) ? '' : ' (Archived)'}
-              </option>
-            ))}
-          </select>
+          {/* Wrapper carries the flex-shrink role instead of the <select>
+              itself — on WebKit/iOS a native <select>'s intrinsic width can
+              be sized off its widest <option> (a long team name) and ignore
+              `flex: 1; min-width: 0` on the control itself, pushing the
+              whole row (and the page) wider than the viewport. */}
+          <div className="games-team-filter__select-wrap">
+            <select
+              id="games-team-filter-select"
+              value={gamesTeamFilterId}
+              onChange={(e) => setGamesTeamFilterId(e.target.value)}
+            >
+              <option value="">All Teams</option>
+              {gamesTeamFilterOptions.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}{isTeamActive(team) ? '' : ' (Archived)'}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       )}
 

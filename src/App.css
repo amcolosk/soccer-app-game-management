@@ -10,6 +10,19 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  /* Defensive clip: index.html's `viewport-fit=cover` lets a flex child's
+     intrinsic min-content width (e.g. a native <select> sized off its
+     widest <option>, a long unbroken string) bubble up and widen this
+     flex-column container past 100vw on WebKit. `clip`, not `hidden` —
+     `hidden` makes the other axis compute to `auto`, turning this
+     `min-height: 100vh` box into a scroll container, which breaks every
+     `position: sticky` descendant (.command-band, the game tab nav,
+     .reports-filter-pane, sticky table headers) by giving them a stuck-in-
+     place scrollport that never scrolls instead of the viewport. `clip`
+     clips the same way without creating a scroll container. Nothing here
+     relies on horizontal scroll of the page itself; an inner element that
+     wants its own horizontal scroll region keeps that independently. */
+  overflow-x: clip;
 }
 
 .app-header {
@@ -19,6 +32,13 @@
   padding: 0.5rem 0;
   margin-bottom: 1rem;
   border-bottom: 1px solid var(--border-color);
+  /* index.html sets `apple-mobile-web-app-status-bar-style: black-translucent`
+     + `viewport-fit=cover`, so page content draws edge-to-edge under the
+     iOS status bar. Nothing in the app previously added top safe-area
+     padding, so this (the first thing in normal flow) rendered directly
+     behind the status bar, hidden — including the 'new' UI's profile
+     avatar button. */
+  padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
 }
 
 .app-branding {
@@ -5954,7 +5974,11 @@
 /* ── Command Band ── */
 .command-band {
   position: sticky;
-  top: 0;
+  /* Same gap this fix closes for .app-header: in the 'new' UI's chrome-hidden
+     in-game state, this is the first visible content at the top of the
+     screen, and index.html's black-translucent status bar draws over it
+     unless it sticks below the inset instead of true 0. */
+  top: env(safe-area-inset-top, 0px);
   z-index: 200;
   background: var(--primary-green);
   color: white;
@@ -6365,7 +6389,9 @@
   border-bottom: 2px solid var(--border-color);
   background: var(--card-background);
   position: sticky;
-  top: 56px;
+  /* Stays flush below .command-band now that its sticking point moved down
+     by the same safe-area inset. */
+  top: calc(56px + env(safe-area-inset-top, 0px));
   z-index: 190;
   scrollbar-gutter: stable both-edges;
 }
@@ -6453,7 +6479,7 @@
 
 /* ── Game Tab Content ── */
 .game-tab-content {
-  max-height: calc(100dvh - 56px - 44px);
+  max-height: calc(100dvh - 56px - 44px - env(safe-area-inset-top, 0px));
   overflow-y: auto;
   overflow-x: hidden;
   /* Clear the fixed .bottom-nav so the last items (e.g. Goals/Notes/Plan) aren't hidden behind it (#183) */
@@ -6467,7 +6493,7 @@
 
 @supports not (height: 100dvh) {
   .game-tab-content {
-    max-height: calc(100vh - 56px - 44px);
+    max-height: calc(100vh - 56px - 44px - env(safe-area-inset-top, 0px));
   }
 }
 
@@ -9199,8 +9225,14 @@
   white-space: nowrap;
 }
 
-.games-team-filter select {
+.games-team-filter__select-wrap {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.games-team-filter select {
+  width: 100%;
   min-width: 0;
   padding: 0.5rem 0.75rem;
   border: 2px solid var(--border-color);
