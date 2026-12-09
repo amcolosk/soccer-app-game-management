@@ -9923,7 +9923,6 @@
   flex-shrink: 0;
 }
 
-
 /* Past Games list: compact score-first row (replaces the old badge +
    two-line title + repeated-team-names score line). */
 .past-game-result-chip {
@@ -9977,4 +9976,155 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+   Phase 3 Item 2 -- My Team hub ('new' Interface Mode only).
+   Step A: shared list-row base class + the archived-team disabled-control
+   convention, used by both the new hub components (Step B) and reused
+   wherever a list-of-cards-with-a-meta-line shape recurs.
+   --------------------------------------------------------------------------- */
+
+/* Shared base for TeamList/AllPlayersView/FormationsLibrary list rows --
+   name, a meta-line slot, and an action-row slot. Each view supplies only
+   its own meta-line content and actions; this class just keeps the three
+   independent list implementations from drifting into subtly different
+   card treatments. */
+.manage-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  margin-bottom: 0.5rem;
+}
+
+.manage-list-item__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.manage-list-item__meta {
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+.manage-list-item__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Revision 4 (Major finding 1)/Revision 5 -- an archived TeamPage's write
+   controls stay visible (not hidden) but get this treatment: the same
+   opacity-based ":disabled" look already used elsewhere in this file (e.g.
+   .btn-danger:disabled/.nav-item:disabled above), PLUS pointer-events: none
+   so the browser itself blocks pointer activation, not just the visual cue.
+   This is paired with a handler-level guard (each control's own click/
+   activation handler also checks archived state and no-ops) to cover
+   keyboard activation (Enter/Space), which pointer-events: none does not --
+   see TeamPage.tsx. First use of this convention anywhere in src/ -- not a
+   reuse of docs/plans/TEAM-ARCHIVE-STEP9-REPORTS-READONLY-BANNERS.md, which
+   explicitly deferred it. */
+[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* My Team hub layout shells. */
+.my-team-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.team-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.team-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.team-page__section--highlight {
+  /* Reuses the existing .formation-row-highlight flash treatment,
+     generalized from "one formation row" to "one named TeamPage section". */
+  animation: formation-row-flash 1.5s ease-out;
+}
+
+/* Revision 4 -- slim sticky jump-link row below TeamPage's header, serving
+   sighted/motor-impaired scrollers (heading-based AT navigation is the
+   primary accessibility fix; this is the secondary, visible one). Reuses
+   CommandBand's sticky-header positioning convention. */
+.team-page__mini-nav {
+  position: sticky;
+  top: 0;
+  z-index: 190;
+  display: flex;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--card-background);
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+}
+
+.team-page__mini-nav a,
+.team-page__mini-nav button {
+  background: none;
+  border: none;
+  color: var(--primary-green);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.team-overflow-menu__backdrop {
+  /* Reuses .modal-overlay's dim/z-index convention -- not a new overlay
+     shape, see UI-SPEC.md §8. */
+}
+
+.team-overflow-menu {
+  background: var(--card-background);
+  border-radius: 8px;
+  padding: 0.5rem;
+  min-width: 220px;
+}
+
+.team-overflow-menu__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.team-overflow-menu__item:hover {
+  background: var(--hover-background);
+}
+
+.all-players-view,
+.formations-library {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }

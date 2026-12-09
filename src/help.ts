@@ -36,12 +36,19 @@ export type HelpScreenKey =
   | 'game-completed'
   // Season Reports
   | 'season-reports'
-  // Management - five sub-sections matching activeSection values
+  // Management - five sub-sections matching activeSection values ('classic' only)
   | 'manage-teams'
   | 'manage-players'
   | 'manage-formations'
   | 'manage-sharing'
   | 'manage-app'
+  // My Team hub -- 'new'-only surfaces (Phase 3 Item 2). Each is a distinct
+  // context with its own flow, not a reuse of the manage-* keys above,
+  // which describe Management.tsx's tab/expand-collapse interaction model.
+  | 'manage-team-list'
+  | 'manage-team-page'
+  | 'manage-players-new'
+  | 'manage-formations-library'
   // User Profile
   | 'profile'
   // Formation Visual Editor (modal, sub-context of manage-formations)
@@ -474,6 +481,167 @@ export const HELP_CONTENT: HelpContentRegistry = {
       { text: 'Built-in formation templates are available to start from common configurations.' },
     ],
     relatedScreens: ['manage-teams'],
+  },
+
+  // @help-content: manage-team-list
+  'manage-team-list': {
+    screenTitle: 'My Team',
+    overview: 'Create new teams and switch between your active teams. Tap a team to open its page, where you configure formation, roster, sharing, and calendar sync.',
+    tasks: [
+      {
+        title: 'Create a new team',
+        steps: [
+          'Tap "+ Create New Team".',
+          'Fill in the name, half length, max players, and formation.',
+          'Tap "Create" to save the team.',
+        ],
+      },
+      {
+        title: 'Open a team to edit it',
+        steps: [
+          'Tap the team\'s card.',
+          'Its page opens with formation, roster, sharing, and calendar sections.',
+          'There is no inline expand on this list -- all editing happens on the team\'s own page.',
+        ],
+      },
+      {
+        title: 'Switch between active and archived teams',
+        steps: [
+          'Use the Active/Archived toggle near the top of the list.',
+        ],
+      },
+      {
+        title: 'Restore or permanently delete an archived team',
+        steps: [
+          'Switch to the Archived Teams view.',
+          'Use the action row shown directly on the archived team\'s card.',
+        ],
+      },
+    ],
+    tips: [
+      { text: 'Half length and max players affect the rotation planner\'s calculations.' },
+    ],
+    relatedScreens: ['manage-team-page', 'manage-formations-library'],
+  },
+
+  // @help-content: manage-team-page
+  'manage-team-page': {
+    screenTitle: 'Team Page',
+    overview: 'Manage everything about one team from a single page: its formation, roster, co-coach sharing, and calendar sync.',
+    tasks: [
+      {
+        title: 'Change or edit a team\'s formation',
+        steps: [
+          'Use the "Change formation" dropdown in the Formation section to switch to a different formation.',
+          'Or tap "Edit layout" to rearrange this formation\'s positions.',
+        ],
+      },
+      {
+        title: 'Add or remove a player from this team\'s roster',
+        steps: [
+          'Use "+ Add Player to Roster" to add an existing player.',
+          'Use the remove action on a roster row to take a player off this team.',
+        ],
+      },
+      {
+        title: 'Invite a co-coach, or turn on calendar sync',
+        steps: [
+          'Use the Sharing card directly on this page -- there is no separate tab to switch to first.',
+          'Use the Calendar Feed Settings card to link an .ics calendar feed.',
+        ],
+      },
+      {
+        title: 'Edit team details',
+        steps: [
+          'Use the "Edit team details" section to change the name, max players, or half length.',
+          'Archive, Restore, Assign Owner, and Delete Permanently live in the "⋯" menu at the top of the page instead.',
+        ],
+      },
+    ],
+    tips: [
+      { text: 'An archived team\'s page is read-only except for the "⋯" menu\'s lifecycle actions.' },
+    ],
+    relatedScreens: ['manage-team-list', 'manage-formations-library'],
+  },
+
+  // @help-content: manage-players-new
+  'manage-players-new': {
+    screenTitle: 'All Players',
+    overview: 'Manage every player you coach, across all your teams, from one list -- create new players, edit their details, and see which team each is rostered to.',
+    tasks: [
+      {
+        title: 'Add a new player',
+        steps: [
+          'Tap "+ Add Player".',
+          'Enter the player\'s first and last name, and optionally a birth year.',
+          'Tap "Add" to save the player.',
+        ],
+      },
+      {
+        title: 'Edit a player\'s name or birth year',
+        steps: [
+          'Tap the edit icon on the player\'s row.',
+          'Update the fields and save.',
+        ],
+      },
+      {
+        title: 'See which team a player is assigned to',
+        steps: [
+          'Each player\'s card shows the team(s) and jersey number they\'re rostered under.',
+          '"Not assigned to any team" means they aren\'t on any roster yet -- add them from that team\'s page.',
+        ],
+      },
+      {
+        title: 'Delete a player',
+        steps: [
+          'Tap the delete action on the player\'s row.',
+          'An impact warning appears if they\'re on a roster or have game history.',
+        ],
+      },
+    ],
+    tips: [
+      { text: 'Player creation and roster assignment are two separate steps -- create here, then add to a team\'s roster from its page.' },
+    ],
+    relatedScreens: ['manage-team-page'],
+  },
+
+  // @help-content: manage-formations-library
+  'manage-formations-library': {
+    screenTitle: 'Formations Library',
+    overview: 'See every formation you\'ve created, which teams use each one, and create, edit, or delete formations independent of any one team.',
+    tasks: [
+      {
+        title: 'Create a formation from scratch',
+        steps: [
+          'Tap "+ Create Formation".',
+          'This formation is not tied to any team until you assign it from a team\'s page.',
+        ],
+      },
+      {
+        title: 'See which teams use a formation',
+        steps: [
+          'Each formation\'s card shows a "Used by" line listing the teams using it.',
+          'Editing a formation used by more than one team changes the layout for all of them.',
+        ],
+      },
+      {
+        title: 'Edit a formation\'s layout or details',
+        steps: [
+          'Tap "Edit layout" to rearrange positions, or the edit icon to rename or resize.',
+        ],
+      },
+      {
+        title: 'Delete an unused formation',
+        steps: [
+          'Deleting is only possible when no team currently uses the formation.',
+          'Remove or reassign it from any using teams first.',
+        ],
+      },
+    ],
+    tips: [
+      { text: 'A formation shared across teams edits once for all of them -- check "Used by" before changing a shared layout.' },
+    ],
+    relatedScreens: ['manage-team-page', 'manage-team-list'],
   },
 
   // @help-content: manage-sharing

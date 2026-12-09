@@ -46,3 +46,35 @@ export function formatArchivedOn(archivedAt: string | null | undefined): string 
   if (Number.isNaN(date.getTime())) return null;
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
+
+/**
+ * M1 -- the single source of truth for which of the four team-lifecycle
+ * actions (Archive/Restore/Assign-Owner/Delete-Permanently) are *available*
+ * to show for a given team + caller, matching today's current gating
+ * exactly (not harmonized to a uniform rule):
+ * - `archive`: owner-only, active teams only.
+ * - `restore`: owner-only, archived teams only.
+ * - `assignOwner`: available whenever ownership isn't assigned, regardless
+ *   of the caller's own role or the team's active/archived status -- by
+ *   definition no owner exists yet, so there's no owner to gate against.
+ * - `deletePermanently`: archived teams only, deliberately with NO owner
+ *   check -- preserves today's asymmetric gating (Design decision 8). The
+ *   real (and only verified) enforcement is server-side `coaches[]`
+ *   membership in `delete-team-safe`'s Lambda, not ownership -- do not
+ *   "tighten" this helper, or that Lambda, to match Archive/Restore's
+ *   owner gating.
+ */
+export function getTeamLifecycleActions(
+  team: Pick<Team, 'ownerId' | 'coaches' | 'status'>,
+  currentUserId: string | null | undefined,
+): { archive: boolean; restore: boolean; assignOwner: boolean; deletePermanently: boolean } {
+  const owner = isTeamOwner(team, currentUserId);
+  const active = isTeamActive(team);
+  const archived = isTeamArchived(team);
+  return {
+    archive: owner && active,
+    restore: owner && archived,
+    assignOwner: !isTeamOwnershipAssigned(team),
+    deletePermanently: archived,
+  };
+}

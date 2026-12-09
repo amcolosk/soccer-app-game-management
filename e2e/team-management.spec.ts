@@ -9,6 +9,7 @@ import {
   navigateToApp,
   navigateToManagement,
   openTeamFormAdvancedSettingsIfPresent,
+  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -55,8 +56,12 @@ async function pollScheduleDropdownForTeam(page: Page, teamName: string, expecte
 test.describe('Team Management Smoke', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
+    // These specs drive Management.tsx's own tab/card selectors directly —
+    // only present under 'classic' now that /manage renders the My Team hub
+    // under the stored default ('new'). See pinClassicUIVersion.
+    await pinClassicUIVersion(page);
   });
 
   test('creates a team and verifies archive + delete permanently cancel/confirm', async ({ page }) => {

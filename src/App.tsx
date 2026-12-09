@@ -13,17 +13,27 @@ import { GameManagementRoute } from "./components/routes/GameManagementRoute";
 import { GamePlanRedirect } from "./components/routes/GamePlanRedirect";
 import { InvitationRoute } from "./components/routes/InvitationRoute";
 import { LazyUserProfile } from "./components/lazyUserProfile";
+import { ManageRoute } from "./components/routes/ManageRoute";
 import { useUIVersion } from "./contexts/UIVersionContext";
 import "./App.css";
 
 // Lazy-loaded routes (large components, only loaded when navigated to)
-const Management = lazy(() =>
-  import("./components/Management").then((m) => ({ default: m.Management }))
-);
 const SeasonReportRoute = lazy(() =>
   import("./components/routes/SeasonReportRoute").then((m) => ({
     default: m.SeasonReportRoute,
   }))
+);
+const TeamList = lazy(() =>
+  import("./components/MyTeam/TeamList").then((m) => ({ default: m.TeamList }))
+);
+const TeamPage = lazy(() =>
+  import("./components/MyTeam/TeamPage").then((m) => ({ default: m.TeamPage }))
+);
+const AllPlayersView = lazy(() =>
+  import("./components/MyTeam/AllPlayersView").then((m) => ({ default: m.AllPlayersView }))
+);
+const FormationsLibrary = lazy(() =>
+  import("./components/MyTeam/FormationsLibrary").then((m) => ({ default: m.FormationsLibrary }))
 );
 
 function App() {
@@ -59,7 +69,12 @@ function App() {
         <Route path="game/:gameId/plan" element={<GamePlanRedirect />} />
         <Route path="reports" element={<SeasonReportRoute />} />
         <Route path="reports/:teamId" element={<SeasonReportRoute />} />
-        <Route path="manage" element={<Management />} />
+        <Route path="manage" element={<ManageRoute />}>
+          <Route index element={<TeamList />} />
+          <Route path="players" element={<AllPlayersView />} />
+          <Route path="formations" element={<FormationsLibrary />} />
+          <Route path=":teamId" element={<TeamPage />} />
+        </Route>
         <Route path="profile" element={<LazyUserProfile />} />
       </Route>
 

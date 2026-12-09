@@ -20,6 +20,9 @@ import { isCoachProfileComplete } from '../utils/onboardingSignals';
 import { OnboardingNudge } from './Onboarding/OnboardingNudge';
 import { buildFlatDebugSnapshot } from '../utils/debugUtils';
 import type { UserProfileDebugContext } from '../types/debug';
+import { removeDemoData } from '../services/demoDataService';
+import { showError } from '../utils/toast';
+import { AppInfoCard } from './shared/AppInfoCard';
 
 const client = generateClient<Schema>();
 
@@ -47,6 +50,30 @@ export function UserProfile() {
   const { setHelpContext, setDebugContext } = useHelpFab();
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const { version: uiVersion, setVersion: setUiVersion } = useUIVersion();
+
+  // Step C (Phase 3 Item 2) -- App Info card, relocated here from
+  // Management.tsx's "App" tab, 'new'-only (Design decision 6). 'classic'
+  // keeps that tab exactly as-is; this is additive, not a removal.
+  const [demoTeamId] = useState(() =>
+    typeof window !== 'undefined' ? localStorage.getItem('onboarding:demoTeamId') : null
+  );
+
+  const handleRemoveDemoData = async () => {
+    if (!demoTeamId) return;
+    const confirmed = await confirm({
+      title: 'Remove Demo Data',
+      message: 'This will delete the demo team and all related data (players, games, etc.). Are you sure?',
+      confirmText: 'Remove',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+    try {
+      await removeDemoData(demoTeamId);
+    } catch (error) {
+      console.error('Failed to remove demo data', error);
+      showError(error instanceof Error ? error.message : 'Failed to remove demo data');
+    }
+  };
 
   // Register 'profile' help context while this screen is mounted.
   // @help-content: profile
@@ -626,6 +653,13 @@ export function UserProfile() {
           {isDeletingAccount ? 'Deleting...' : 'Delete Account'}
         </button>
       </div>
+
+      {uiVersion === 'new' && (
+        <div className="profile-section">
+          <h3>App Info</h3>
+          <AppInfoCard demoTeamId={demoTeamId} onRemoveDemoData={() => { void handleRemoveDemoData(); }} />
+        </div>
+      )}
 
       <div className="profile-section">
         <button onClick={signOut} className="btn-signout-profile">

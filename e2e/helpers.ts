@@ -24,6 +24,28 @@ export async function fillInput(page: Page, selector: string, value: string) {
 }
 
 /**
+ * Pin Interface Mode to 'classic' for a fresh browser context, *before* the
+ * first navigation. The stored default for a context with nothing saved is
+ * 'new' (`UIVersionContext`'s own `readStoredVersion()`), under which
+ * `/manage` now renders the Phase 3 Item 2 "My Team hub"
+ * (`MyTeamHub`/`TeamList`/`TeamPage`) instead of `Management.tsx`'s
+ * tab-based UI.
+ *
+ * Call this in `test.beforeEach` (before `navigateToApp`/`cleanupTestData`)
+ * in any spec that drives `Management.tsx`'s own selectors directly
+ * (`.management`, `clickManagementTab`, `.item-card`, `.team-card-wrapper`,
+ * etc.) — those selectors only exist under 'classic' now. 'new'-mode
+ * coverage of the equivalent flows lives in `e2e/my-team-hub.spec.ts` and
+ * `e2e/formations-library.spec.ts`; `e2e/my-team-hub-classic-regression.spec.ts`
+ * confirms 'classic' stays byte-identical to what these pinned specs exercise.
+ */
+export async function pinClassicUIVersion(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('teamtrack-ui-version', 'classic');
+  });
+}
+
+/**
  * Click button and wait for action to complete
  */
 export async function clickButton(page: Page, text: string) {

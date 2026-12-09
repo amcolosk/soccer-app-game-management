@@ -10,6 +10,7 @@ import {
   openTeamFormAdvancedSettingsIfPresent,
   loginUser,
   navigateToManagement,
+  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -52,6 +53,9 @@ test.describe.serial('Team archive ownership edge cases', () => {
 
   test('Coach A creates and shares a team; Coach B sees correct active/archived visibility; a pending invitation expires on archive', async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
+    // Management.tsx-specific selectors below only exist under 'classic'
+    // now that the stored default ('new') renders the My Team hub at /manage.
+    await pinClassicUIVersion(page);
 
     // --- Coach A: create + invite ---
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
@@ -165,6 +169,9 @@ test.describe.serial('Team archive ownership edge cases', () => {
 
   test('Coach A restores; Coach B revokes Coach A, reclaims ownership, and completes an archive/restore round trip', async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
+    // Management.tsx-specific selectors below only exist under 'classic'
+    // now that the stored default ('new') renders the My Team hub at /manage.
+    await pinClassicUIVersion(page);
 
     // Sharing & Permissions only lists active teams — Coach A must restore
     // before Coach B can reach "Manage Sharing" to revoke at all.

@@ -1,32 +1,21 @@
 import { useState, useEffect, useReducer, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { generateClient } from 'aws-amplify/data';
-import { getCurrentUser } from 'aws-amplify/auth';
 import { InvitationManagement } from './InvitationManagement';
-import type { Schema } from '../../amplify/data/resource';
-import type { Team, Player, TeamRoster, Formation, FormationPositionRole } from '../types/schema';
+import type { Team, Player, TeamRoster, Formation } from '../types/schema';
 import { FORMATION_TEMPLATES } from '../../amplify/data/formation-templates';
 import { trackEvent, AnalyticsEvents } from '../utils/analytics';
 import { showError, showWarning } from '../utils/toast';
-import { handleApiError, logError } from '../utils/errorHandler';
-import { togglePreferredPosition } from '../utils/gameCalculations';
+import { handleApiError } from '../utils/errorHandler';
 import {
   BIRTH_YEAR_MIN,
   BIRTH_YEAR_MAX_FN,
-  parseBirthYear,
-  validateTeamFormData,
-  validateFormationFormData,
 } from '../utils/validation';
 import { useConfirm } from './ConfirmModal';
-import { deleteTeamCascade, deletePlayerCascade, deleteFormationCascade, getPlayerImpact } from '../services/cascadeDeleteService';
+import { deletePlayerCascade, deleteFormationCascade, getPlayerImpact } from '../services/cascadeDeleteService';
 import { removeDemoData } from '../services/demoDataService';
-import { archiveTeam, restoreTeam, assignTeamOwner } from '../services/teamLifecycleService';
-import { isTeamArchived, isTeamActive, isTeamOwner, isTeamOwnershipAssigned, formatArchivedOn } from '../utils/teamUtils';
-import { useOnboardingOptional } from '../contexts/OnboardingContext';
-import { computeOnboardingSignals } from '../utils/onboardingSignals';
+import { isTeamOwner, isTeamOwnershipAssigned, formatArchivedOn } from '../utils/teamUtils';
 import { OnboardingNudge } from './Onboarding/OnboardingNudge';
 import { DEFAULT_FORM_VALUES } from '../constants/gameConfig';
-import { computeFormationPositionDiff, scrubDeletedPositionPreferences } from '../utils/formationUtils';
 import { useSwipeDelete } from '../hooks/useSwipeDelete';
 import {
   playerFormReducer, initialPlayerForm,
@@ -35,7 +24,8 @@ import {
   rosterFormReducer, initialRosterForm,
 } from './managementReducers';
 import type { TeamFormState } from './managementReducers';
-import { useAmplifyQuery } from '../hooks/useAmplifyQuery';
+import { useTeamManagementData } from '../hooks/useTeamManagementData';
+import { useTeamLifecycleActions } from '../hooks/useTeamLifecycleActions';
 import { getAvailableBirthYears } from '../utils/rosterFilterUtils';
 import { useHelpFab } from '../contexts/HelpFabContext';
 import { useUIVersion } from '../contexts/UIVersionContext';
@@ -50,8 +40,24 @@ import type { ManagementDebugContext } from '../types/debug';
 import { FormationVisualEditor } from './FormationVisualEditor';
 import { CalendarFeedSettings } from './CalendarFeedSettings';
 import type { DraftPosition } from './FormationVisualEditor';
-
-const client = generateClient<Schema>();
+import { AppInfoCard } from './shared/AppInfoCard';
+import {
+  createTeam, updateTeam,
+  TeamValidationError,
+} from '../services/management/teamActions';
+import {
+  addPlayerToRoster, removePlayerFromRoster, updateRosterEntry,
+  togglePlayerPreferredPosition, createPlayer, updatePlayer,
+  RosterPlayerValidationError,
+} from '../services/management/rosterPlayerActions';
+import {
+  createFormation, updateFormationWithPositions,
+  FormationValidationError,
+} from '../services/management/formationActions';
+import {
+  FormationMismatchError,
+  resolveSelectedFormationPlayerCount as resolveSelectedFormationPlayerCountShared,
+} from '../services/management/formationMismatch';
 
 async function confirmAndDelete(
   confirmFn: ReturnType<typeof useConfirm>,
@@ -92,87 +98,25 @@ function isTeamFormDirty(form: TeamFormState): boolean {
   );
 }
 
-function validateTeamForm(form: { name: string; maxPlayers: string; halfLength: string }) {
-  const result = validateTeamFormData(form);
-  if ('error' in result) { showWarning(result.error); return null; }
-  return result;
-}
-
-async function resolveFormationId(selectedFormation: string, currentUserId: string, coaches: string[] = [currentUserId]) {
-  if (selectedFormation.startsWith('template-')) {
-    const templateIndex = parseInt(selectedFormation.replace('template-', ''));
-    const template = FORMATION_TEMPLATES[templateIndex];
-    if (template) {
-      const newFormation = await client.models.Formation.create({
-        name: template.name,
-        playerCount: template.playerCount,
-        sport: 'Soccer',
-        coaches,
-      });
-      if (newFormation.data) {
-        for (let i = 0; i < template.positions.length; i++) {
-          const pos = template.positions[i];
-          await client.models.FormationPosition.create({
-            formationId: newFormation.data.id,
-            positionName: pos.name,
-            abbreviation: pos.abbr,
-            role: pos.role as FormationPositionRole,
-            sortOrder: i + 1,
-            coaches,
-          });
-        }
-        return newFormation.data.id;
-      }
-    }
-  }
-  return selectedFormation || undefined;
-}
-
-function validateFormationForm(form: { name: string; playerCount: string; positions: { positionName: string; abbreviation: string; role?: string | null }[] }) {
-  const result = validateFormationFormData(form);
-  if ('error' in result) { showWarning(result.error); return null; }
-  return result;
-}
-
-async function createFormationPositions(
-  formationId: string,
-  positions: { positionName: string; abbreviation: string; role?: string | null }[],
-  coaches: string[],
-) {
-  for (let i = 0; i < positions.length; i++) {
-    const pos = positions[i];
-    await client.models.FormationPosition.create({
-      formationId,
-      positionName: pos.positionName,
-      abbreviation: pos.abbreviation,
-      role: pos.role as FormationPositionRole,
-      sortOrder: i + 1,
-      coaches,
-    });
-  }
-}
-
 export function Management() {
   const confirm = useConfirm();
   const [searchParams] = useSearchParams();
-  const [teamRefreshKey, setTeamRefreshKey] = useState(0);
-  const [playerRefreshKey, setPlayerRefreshKey] = useState(0);
-  const [formationRefreshKey, setFormationRefreshKey] = useState(0);
-  const { data: teams } = useAmplifyQuery('Team', undefined, [teamRefreshKey]);
-  const { data: players } = useAmplifyQuery('Player', undefined, [playerRefreshKey]);
-  const { data: teamRosters } = useAmplifyQuery('TeamRoster', undefined, [teamRefreshKey]);
-  const { data: formations } = useAmplifyQuery('Formation', undefined, [formationRefreshKey]);
-  const { data: formationPositions } = useAmplifyQuery('FormationPosition', undefined, [formationRefreshKey]);
-  
+  const {
+    teams, players, teamRosters, formations, formationPositions,
+    currentUserId,
+    teamsForDisplay, activeTeams, archivedTeams,
+    accessibleFormations, accessiblePlayers,
+    applyLifecycleOverride,
+    setTeamRefreshKey, setPlayerRefreshKey, setFormationRefreshKey,
+  } = useTeamManagementData();
+
   // Initialize activeSection from query param (read-only, one-way entry point)
   const [activeSection, setActiveSection] = useState<'teams' | 'formations' | 'players' | 'sharing' | 'app'>(() => {
     const section = searchParams.get('section');
     const valid = ['teams', 'players', 'formations', 'sharing', 'app'];
     return (valid.includes(section ?? '') ? section : 'teams') as 'teams' | 'formations' | 'players' | 'sharing' | 'app';
   });
-  
-  const [currentUserId, setCurrentUserId] = useState<string>('');
-  
+
   // Read demo team ID from localStorage
   const [demoTeamId] = useState(() => 
     typeof window !== 'undefined' ? localStorage.getItem('onboarding:demoTeamId') : null
@@ -224,7 +168,6 @@ export function Management() {
   const [birthYearFilters, setBirthYearFilters] = useState<string[]>([]);
 
   const [teamsView, setTeamsView] = useState<'active' | 'archived'>('active');
-  const [pendingTeamActionId, setPendingTeamActionId] = useState<string | null>(null);
 
   // Teams -> Formations cross-link: which formation row to scroll to and
   // briefly highlight after the coach follows the "Edit →" link on a team
@@ -247,10 +190,6 @@ export function Management() {
     return () => clearTimeout(timer);
   }, [activeSection, highlightedFormationId]);
 
-  type TeamLifecycleFields = Pick<Team, 'status' | 'ownerId' | 'archivedAt' | 'archivedBy'>;
-  const [teamLifecycleOverrides, setTeamLifecycleOverrides] =
-    useState<Record<string, TeamLifecycleFields>>({});
-
   // Sharing state
   const [sharingResourceType, setSharingResourceType] = useState<'team' | null>(null);
   const [sharingResourceId, setSharingResourceId] = useState<string>('');
@@ -271,53 +210,6 @@ export function Management() {
   // Swipe-to-delete
   const { getSwipeProps, getSwipeStyle, close: closeSwipe, swipedItemId } = useSwipeDelete();
 
-  // Team lifecycle (archive/restore/assign-owner) override mechanism.
-  // archiveTeam/restoreTeam/assignTeamOwner write via the DynamoDB SDK directly
-  // and do NOT trigger AppSync subscriptions, so `teams` (from useAmplifyQuery)
-  // can lag behind a just-completed mutation. `teamLifecycleOverrides` layers
-  // each mutation's own returned Team on top of `teams` until the raw list
-  // converges. See docs/plans/TEAM-ARCHIVE-STEP5-FRONTEND-UX.md, Decision
-  // (round 2, Major 1).
-  function applyLifecycleOverride(updated: { id: string } & Partial<TeamLifecycleFields>) {
-    setTeamLifecycleOverrides(prev => ({
-      ...prev,
-      [updated.id]: {
-        status: updated.status ?? null,
-        ownerId: updated.ownerId ?? null,
-        archivedAt: updated.archivedAt ?? null,
-        archivedBy: updated.archivedBy ?? null,
-      },
-    }));
-  }
-
-  // Reconciler: once the raw `teams` list (from useAmplifyQuery, refreshed by the
-  // existing teamRefreshKey bump) agrees with an override, drop the override —
-  // raw `teams` resumes being authoritative for that id. Runs whenever `teams`
-  // changes, so it self-heals with no further user action once the eventually-
-  // consistent list catches up.
-  useEffect(() => {
-    setTeamLifecycleOverrides(prev => {
-      if (Object.keys(prev).length === 0) return prev;
-      let changed = false;
-      const next: typeof prev = {};
-      for (const [id, override] of Object.entries(prev)) {
-        const raw = teams.find(t => t.id === id);
-        const converged =
-          !!raw &&
-          raw.status === override.status &&
-          raw.ownerId === override.ownerId &&
-          raw.archivedAt === override.archivedAt &&
-          raw.archivedBy === override.archivedBy;
-        if (converged) {
-          changed = true;
-        } else {
-          next[id] = override;
-        }
-      }
-      return changed ? next : prev;
-    });
-  }, [teams]);
-
   // Keeps the team edit panel's `editing` snapshot fresh as `teams` refetches
   // (e.g. after CalendarFeedSettings' onTeamDataChanged bumps teamRefreshKey
   // once syncTeamCalendar's SDK write — which bypasses AppSync subscriptions,
@@ -334,43 +226,6 @@ export function Management() {
       teamDispatch({ type: 'REFRESH_EDITING', team: fresh });
     }
   }, [teams, teamForm.editing]);
-
-  // Merged list used for all lifecycle-dependent rendering.
-  const teamsForDisplay = useMemo(
-    () => teams.map(t => {
-      const override = teamLifecycleOverrides[t.id];
-      return override ? { ...t, ...override } : t;
-    }),
-    [teams, teamLifecycleOverrides]
-  );
-  const activeTeams = teamsForDisplay.filter(isTeamActive);
-
-  // Onboarding nudge support: Management already has Team/TeamRoster data
-  // (not Game/GamePlan, so those indices are left alone) and can supply
-  // signals 1 (team created), 3 (roster has players), 4 (formation
-  // assigned) locally, so the nudge doesn't go stale when the coach
-  // completes a step here without a round-trip through Home. Patched onto
-  // whatever baseline Home already set in context; no-ops if there's no
-  // baseline yet (see OnboardingContext.patchSignals).
-  const onboardingCtx = useOnboardingOptional();
-  const managementOnboardingSignals = useMemo(
-    () => computeOnboardingSignals({
-      teams: activeTeams,
-      games: [],
-      teamRosters,
-      gamePlans: [],
-      profileComplete: false,
-    }),
-    [activeTeams, teamRosters]
-  );
-  const patchOnboardingSignals = onboardingCtx?.patchSignals;
-  useEffect(() => {
-    patchOnboardingSignals?.(
-      [0, 2, 3],
-      [managementOnboardingSignals[0], managementOnboardingSignals[2], managementOnboardingSignals[3]]
-    );
-  }, [patchOnboardingSignals, managementOnboardingSignals]);
-  const archivedTeams = teamsForDisplay.filter(isTeamArchived);
 
   // Override-merged lookup for the team currently being edited. `teamForm.editing`
   // is only ever set from EDIT_TEAM/REFRESH_EDITING, both of which read the raw
@@ -411,53 +266,39 @@ export function Management() {
     return () => setDebugContext(null);
   }, [managementDebugSnapshot, setDebugContext]);
 
-  useEffect(() => {
-    void loadCurrentUser();
-  }, []);
-
-
-  async function loadCurrentUser() {
-    try {
-      const user = await getCurrentUser();
-      setCurrentUserId(user.userId);
-    } catch (error) {
-      logError('getCurrentUser', error);
-    }
-  }
+  // M1 -- single shared lifecycle-orchestration hook (Archive/Restore/
+  // Assign-Owner/Delete-Permanently), also used by the new 'new'-only
+  // surfaces. `onTeamMutated` closes this component's own open edit form
+  // if it's for the team just archived/deleted (today's RESET_IF_EDITING
+  // dispatch) -- a no-op for consumers with no such form (e.g. TeamPage).
+  const { archiveTeam: runArchiveTeam, restoreTeam: runRestoreTeam, assignTeamOwner: runAssignTeamOwner, deleteTeam: runDeleteTeam, pendingTeamActionId } =
+    useTeamLifecycleActions({
+      applyLifecycleOverride,
+      bumpTeamRefreshKey: () => setTeamRefreshKey(k => k + 1),
+      onTeamMutated: (teamId) => teamDispatch({ type: 'RESET_IF_EDITING', teamId }),
+    });
 
   const handleCreateTeam = async () => {
-    const validated = validateTeamForm(teamForm);
-    if (!validated) return;
     if (!currentUserId) { showError('User not authenticated'); return; }
 
-    // [architect-confirm, Major -- fixed] Submit-time guard, as an
-    // unconditional backstop regardless of the reducer-level
-    // APPLY_AGE_GROUP_PRESET clear. Catches every mismatch path including a
-    // coach hand-editing maxPlayers directly in Advanced after already
-    // picking a formation.
-    if (teamForm.selectedFormation) {
-      const resolvedCount = resolveSelectedFormationPlayerCount(teamForm.selectedFormation);
-      if (resolvedCount !== undefined && resolvedCount !== validated.maxPlayersNum) {
-        showError(`Selected formation has ${resolvedCount} players, but Max Players on Field is set to ${validated.maxPlayersNum}. Please update one to match.`);
-        return;
-      }
-    }
-
     try {
-      const formationId = await resolveFormationId(teamForm.selectedFormation, currentUserId, [currentUserId]);
-      await client.models.Team.create({
-        name: teamForm.name,
-        coaches: [currentUserId],
-        ownerId: currentUserId,
-        formationId,
-        maxPlayersOnField: validated.maxPlayersNum,
-        halfLengthMinutes: validated.halfLengthNum,
-        sport: teamForm.sport,
-        gameFormat: teamForm.gameFormat,
-      });
+      await createTeam(
+        {
+          name: teamForm.name,
+          maxPlayers: teamForm.maxPlayers,
+          halfLength: teamForm.halfLength,
+          sport: teamForm.sport,
+          gameFormat: teamForm.gameFormat,
+          selectedFormation: teamForm.selectedFormation,
+        },
+        currentUserId,
+        accessibleFormations,
+      );
       teamDispatch({ type: 'RESET' });
       trackEvent(AnalyticsEvents.TEAM_CREATED.category, AnalyticsEvents.TEAM_CREATED.action);
     } catch (error) {
+      if (error instanceof TeamValidationError) { showWarning(error.message); return; }
+      if (error instanceof FormationMismatchError) { showError(error.message); return; }
       handleApiError(error, 'Failed to create team');
     }
   };
@@ -470,36 +311,25 @@ export function Management() {
 
   const handleUpdateTeam = async () => {
     if (!teamForm.editing) return;
-    const validated = validateTeamForm(teamForm);
-    if (!validated) return;
-
-    // Same submit-time guard as handleCreateTeam -- the Edit Team form
-    // shares the identical formation-select-plus-maxPlayers combination, so
-    // the same mismatch is possible there too.
-    if (teamForm.selectedFormation) {
-      const resolvedCount = resolveSelectedFormationPlayerCount(teamForm.selectedFormation);
-      if (resolvedCount !== undefined && resolvedCount !== validated.maxPlayersNum) {
-        showError(`Selected formation has ${resolvedCount} players, but Max Players on Field is set to ${validated.maxPlayersNum}. Please update one to match.`);
-        return;
-      }
-    }
 
     try {
-      const teamCoaches = teamForm.editing.coaches && teamForm.editing.coaches.length > 0
-        ? teamForm.editing.coaches
-        : [currentUserId];
-      const formationId = await resolveFormationId(teamForm.selectedFormation, currentUserId, teamCoaches);
-      await client.models.Team.update({
-        id: teamForm.editing.id,
-        name: teamForm.name,
-        formationId,
-        maxPlayersOnField: validated.maxPlayersNum,
-        halfLengthMinutes: validated.halfLengthNum,
-        sport: teamForm.sport,
-        gameFormat: teamForm.gameFormat,
-      });
+      await updateTeam(
+        teamForm.editing,
+        {
+          name: teamForm.name,
+          maxPlayers: teamForm.maxPlayers,
+          halfLength: teamForm.halfLength,
+          sport: teamForm.sport,
+          gameFormat: teamForm.gameFormat,
+          selectedFormation: teamForm.selectedFormation,
+        },
+        currentUserId,
+        accessibleFormations,
+      );
       teamDispatch({ type: 'RESET' });
     } catch (error) {
+      if (error instanceof TeamValidationError) { showWarning(error.message); return; }
+      if (error instanceof FormationMismatchError) { showError(error.message); return; }
       handleApiError(error, 'Failed to update team');
     }
   };
@@ -526,99 +356,13 @@ export function Management() {
     setTeamsView(nextView);
   };
 
-  const handleArchiveTeam = async (team: Team) => {
-    const confirmed = await confirm({
-      title: 'Archive Team',
-      message: 'Archiving is reversible — you can restore this team anytime from the Archived Teams view. All players, games, and other data are preserved. Any pending team invitations will be expired.',
-      confirmText: 'Archive Team',
-      variant: 'warning',
-    });
-    if (!confirmed) return;
-    setPendingTeamActionId(team.id);
-    try {
-      const updated = await archiveTeam(team.id);
-      applyLifecycleOverride(updated);
-      trackEvent(AnalyticsEvents.TEAM_ARCHIVED.category, AnalyticsEvents.TEAM_ARCHIVED.action);
-      // Close the edit form once the team being edited is the one just archived
-      // (it leaves activeTeams, so there's nothing left to edit). RESET_IF_EDITING
-      // re-checks against the reducer's current state at dispatch time rather than
-      // a `teamForm.editing` value closed over before the two awaits above (confirm
-      // dialog, then the archive call) — otherwise a coach who cancels this form and
-      // opens a different team's edit while the archive call is still in flight
-      // would have that unrelated form closed out from under them once this resolves.
-      // Dispatched here (success path only, before `finally` clears
-      // pendingTeamActionId) so the form unmounts slightly before the disabled state
-      // would otherwise clear — a non-issue since no re-render ever shows an
-      // enabled-but-stale button.
-      teamDispatch({ type: 'RESET_IF_EDITING', teamId: team.id });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to archive team';
-      showError(message);
-    } finally {
-      setPendingTeamActionId(null);
-      setTeamRefreshKey(k => k + 1);
-    }
-  };
+  const handleArchiveTeam = (team: Team) => runArchiveTeam(team);
 
-  const handleRestoreTeam = async (team: Team) => {
-    const confirmed = await confirm({
-      title: 'Restore Team',
-      message: 'This team will become active again. Invitations that expired while archived are not automatically revived — re-send them if needed.',
-      confirmText: 'Restore Team',
-      variant: 'default',
-    });
-    if (!confirmed) return;
-    setPendingTeamActionId(team.id);
-    try {
-      const updated = await restoreTeam(team.id);
-      applyLifecycleOverride(updated);
-      trackEvent(AnalyticsEvents.TEAM_RESTORED.category, AnalyticsEvents.TEAM_RESTORED.action);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to restore team';
-      showError(message);
-    } finally {
-      setPendingTeamActionId(null);
-      setTeamRefreshKey(k => k + 1);
-    }
-  };
+  const handleRestoreTeam = (team: Team) => runRestoreTeam(team);
 
-  const handleAssignTeamOwner = async (team: Team) => {
-    const confirmed = await confirm({
-      title: 'Assign Team Owner',
-      message: "You will become the owner of this team. Ownership cannot be transferred directly — it can only change later if the owner is removed from the team's coaches.",
-      confirmText: 'Assign Owner',
-      variant: 'warning',
-    });
-    if (!confirmed) return;
-    setPendingTeamActionId(team.id);
-    try {
-      const updated = await assignTeamOwner(team.id);
-      applyLifecycleOverride(updated);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to assign team owner';
-      showError(message);
-    } finally {
-      setPendingTeamActionId(null);
-      setTeamRefreshKey(k => k + 1);
-    }
-  };
+  const handleAssignTeamOwner = (team: Team) => runAssignTeamOwner(team);
 
-  const handleDeleteTeam = (id: string) => confirmAndDelete(confirm, {
-    title: 'Delete Team',
-    message: 'Are you sure you want to delete this team? This will also delete all players, positions, and games.',
-    confirmText: 'Delete Permanently',
-    deleteFn: async () => {
-      setPendingTeamActionId(id);
-      try {
-        await deleteTeamCascade(id);
-        trackEvent(AnalyticsEvents.TEAM_DELETED.category, AnalyticsEvents.TEAM_DELETED.action);
-      } finally {
-        setPendingTeamActionId(null);
-        setTeamRefreshKey(k => k + 1);
-      }
-    },
-    entityName: 'team',
-  });
+  const handleDeleteTeam = (id: string) => runDeleteTeam(id);
 
   const toggleBirthYearFilter = (year: string) => {
     setBirthYearFilters(prev => {
@@ -640,76 +384,14 @@ export function Management() {
   };
 
   const handleAddPlayerToRoster = async (teamId: string) => {
-    if (!rosterForm.selectedPlayer || !rosterForm.playerNumber.trim()) {
-      showWarning('Please select a player and enter a player number');
-      return;
-    }
-
-    const num = parseInt(rosterForm.playerNumber);
-    if (isNaN(num) || num < 1 || num > 99) {
-      showWarning('Please enter a valid player number (1-99)');
-      return;
-    }
-
-    // Check if player is already on this team's roster
-    if (teamRosters.some(r => r.teamId === teamId && r.playerId === rosterForm.selectedPlayer)) {
-      showWarning('This player is already on the team roster');
-      return;
-    }
-
-    // Check if number is already in use on this team
-    if (teamRosters.some(r => r.teamId === teamId && r.playerNumber === num)) {
-      showWarning('This player number is already in use on this team');
-      return;
-    }
-
-    const team = teams.find(t => t.id === teamId);
-    if (!team) {
-      showError('Team not found');
-      return;
-    }
-
     try {
-      const selectedPlayer = players.find(p => p.id === rosterForm.selectedPlayer);
-      const createRosterResponse = await client.models.TeamRoster.create({
-        teamId,
-        playerId: rosterForm.selectedPlayer,
-        playerNumber: num,
-        preferredPositions: rosterForm.preferredPositions.length > 0
-          ? rosterForm.preferredPositions.join(', ')
-          : undefined,
-        coaches: team.coaches, // Copy coaches array from team
-      });
-
-      const mergedPlayerCoaches = Array.from(new Set([
-        ...(selectedPlayer?.coaches ?? []),
-        ...(team.coaches ?? []),
-      ]));
-
-      if (selectedPlayer && mergedPlayerCoaches.length !== (selectedPlayer.coaches?.length ?? 0)) {
-        try {
-          await client.models.Player.update({
-            id: selectedPlayer.id,
-            coaches: mergedPlayerCoaches,
-          });
-        } catch (playerUpdateError) {
-          // Compensate for partial success so roster/player permissions stay consistent.
-          const createdRosterId = createRosterResponse.data?.id;
-          if (createdRosterId) {
-            try {
-              await client.models.TeamRoster.delete({ id: createdRosterId });
-            } catch (rollbackError) {
-              logError('TeamRoster.delete rollback after Player.update failure', rollbackError);
-            }
-          }
-          throw playerUpdateError;
-        }
-      }
-
+      await addPlayerToRoster(teamId, rosterForm, { players, teamRosters, teams });
       rosterDispatch({ type: 'RESET' });
       setBirthYearFilters([]);
       trackEvent(AnalyticsEvents.PLAYER_ADDED_TO_ROSTER.category, AnalyticsEvents.PLAYER_ADDED_TO_ROSTER.action);
     } catch (error) {
+      if (error instanceof RosterPlayerValidationError) { showWarning(error.message); return; }
+      if (error instanceof Error && error.message === 'Team not found') { showError(error.message); return; }
       handleApiError(error, 'Failed to add player to roster');
     }
   };
@@ -718,7 +400,7 @@ export function Management() {
     title: 'Remove from Roster',
     message: 'Are you sure you want to remove this player from the team roster?',
     confirmText: 'Remove',
-    deleteFn: () => client.models.TeamRoster.delete({ id: rosterId }),
+    deleteFn: () => removePlayerFromRoster(rosterId),
     entityName: 'player from roster',
   });
 
@@ -735,47 +417,11 @@ export function Management() {
   const handleUpdateRoster = async () => {
     if (!rosterForm.editing) return;
 
-    if (!rosterForm.playerNumber.trim()) {
-      showWarning('Please enter a player number');
-      return;
-    }
-
-    const num = parseInt(rosterForm.playerNumber);
-    if (isNaN(num) || num < 1 || num > 99) {
-      showWarning('Player number must be between 1 and 99');
-      return;
-    }
-
-    // Check if number is already in use by another player on this team
-    if (teamRosters.some(r => r.teamId === rosterForm.editing!.teamId && r.playerNumber === num && r.id !== rosterForm.editing!.id)) {
-      showWarning('This player number is already in use on this team');
-      return;
-    }
-
-    if (!rosterForm.editFirstName.trim() || !rosterForm.editLastName.trim()) {
-      showWarning('Please enter first name and last name');
-      return;
-    }
-
     try {
-      // Update player name
-      await client.models.Player.update({
-        id: rosterForm.editing.playerId,
-        firstName: rosterForm.editFirstName,
-        lastName: rosterForm.editLastName,
-      });
-
-      // Update roster entry
-      await client.models.TeamRoster.update({
-        id: rosterForm.editing.id,
-        playerNumber: num,
-        preferredPositions: rosterForm.preferredPositions.length > 0
-          ? rosterForm.preferredPositions.join(', ')
-          : undefined,
-      });
-
+      await updateRosterEntry(rosterForm.editing, rosterForm, teamRosters);
       rosterDispatch({ type: 'RESET' });
     } catch (error) {
+      if (error instanceof RosterPlayerValidationError) { showWarning(error.message); return; }
       handleApiError(error, 'Failed to update roster');
     }
   };
@@ -903,10 +549,7 @@ export function Management() {
     if (!roster) return;
 
     try {
-      await client.models.TeamRoster.update({
-        id: rosterId,
-        preferredPositions: togglePreferredPosition(roster.preferredPositions, positionId, add),
-      });
+      await togglePlayerPreferredPosition(roster, positionId, add);
     } catch (error) {
       handleApiError(error, 'Failed to update position assignment');
     }
@@ -920,33 +563,17 @@ export function Management() {
 
 
   const handleCreatePlayer = async () => {
-    if (!playerForm.firstName.trim() || !playerForm.lastName.trim()) {
-      showWarning('Please enter first name and last name');
-      return;
-    }
-
-    const birthYear = parseBirthYear(playerForm.birthYear);
-    if (birthYear === null) {
-      showWarning(`Birth year must be between ${BIRTH_YEAR_MIN} and ${BIRTH_YEAR_MAX}`);
-      return;
-    }
-
     if (!currentUserId) {
       showError('User not authenticated');
       return;
     }
 
     try {
-      await client.models.Player.create({
-        firstName: playerForm.firstName,
-        lastName: playerForm.lastName,
-        birthYear,
-        coaches: [currentUserId],
-      });
-
+      await createPlayer(playerForm, currentUserId);
       trackEvent(AnalyticsEvents.PLAYER_ADDED.category, AnalyticsEvents.PLAYER_ADDED.action);
       playerDispatch({ type: 'RESET' });
     } catch (error) {
+      if (error instanceof RosterPlayerValidationError) { showWarning(error.message); return; }
       handleApiError(error, 'Failed to create player');
     }
   };
@@ -958,27 +585,11 @@ export function Management() {
   const handleUpdatePlayer = async () => {
     if (!playerForm.editing) return;
 
-    if (!playerForm.firstName.trim() || !playerForm.lastName.trim()) {
-      showWarning('Please enter first name and last name');
-      return;
-    }
-
-    const birthYear = parseBirthYear(playerForm.birthYear);
-    if (birthYear === null) {
-      showWarning(`Birth year must be between ${BIRTH_YEAR_MIN} and ${BIRTH_YEAR_MAX}`);
-      return;
-    }
-
     try {
-      await client.models.Player.update({
-        id: playerForm.editing.id,
-        firstName: playerForm.firstName,
-        lastName: playerForm.lastName,
-        birthYear,
-      });
-
+      await updatePlayer(playerForm.editing, playerForm);
       playerDispatch({ type: 'RESET' });
     } catch (error) {
+      if (error instanceof RosterPlayerValidationError) { showWarning(error.message); return; }
       handleApiError(error, 'Failed to update player');
     }
   };
@@ -988,23 +599,14 @@ export function Management() {
   };
 
   const handleCreateFormation = async () => {
-    const validated = validateFormationForm(formationForm);
-    if (!validated) return;
     if (!currentUserId) { showError('User not authenticated'); return; }
 
     try {
-      const formation = await client.models.Formation.create({
-        name: formationForm.name,
-        playerCount: validated.count,
-        sport: formationForm.sport,
-        coaches: [currentUserId],
-      });
-      if (formation.data) {
-        await createFormationPositions(formation.data.id, formationForm.positions, [currentUserId]);
-      }
+      await createFormation(formationForm, currentUserId);
       formationDispatch({ type: 'RESET' });
       trackEvent(AnalyticsEvents.FORMATION_CREATED.category, AnalyticsEvents.FORMATION_CREATED.action);
     } catch (error) {
+      if (error instanceof FormationValidationError) { showWarning(error.message); return; }
       handleApiError(error, 'Failed to create formation');
     }
   };
@@ -1021,92 +623,17 @@ export function Management() {
 
   const handleUpdateFormation = async () => {
     if (!formationForm.editing) return;
-    const validated = validateFormationForm(formationForm);
-    if (!validated) return;
 
     try {
-      await client.models.Formation.update({
-        id: formationForm.editing.id,
-        name: formationForm.name,
-        playerCount: validated.count,
-        sport: formationForm.sport,
-      });
-
-      // Use in-place updates to preserve FormationPosition IDs.
-      // TeamRoster.preferredPositions stores comma-separated position IDs, so
-      // deleting + recreating positions would silently invalidate all player prefs.
       const existingPositions = formationPositions
         .filter(p => p.formationId === formationForm.editing!.id);
-
-      const { toUpdate, toCreate, toDeleteIds } = computeFormationPositionDiff(
-        existingPositions,
-        formationForm.positions,
+      const teamIdsUsingFormation = new Set(
+        teams.filter(t => t.formationId === formationForm.editing!.id).map(t => t.id),
       );
-
-      // 1. Update existing positions in-place (IDs preserved) - parallelized
-      await Promise.all(toUpdate.map(pos =>
-        client.models.FormationPosition.update({
-          id: pos.id,
-          positionName: pos.positionName,
-          abbreviation: pos.abbreviation,
-          role: pos.role as FormationPositionRole,
-          sortOrder: pos.sortOrder,
-          xPct: pos.xPct ?? null,
-          yPct: pos.yPct ?? null,
-        })
-      ));
-
-      // 2. Create new positions if the count increased - parallelized
-      await Promise.all(toCreate.map(pos =>
-        client.models.FormationPosition.create({
-          formationId: formationForm.editing!.id,
-          positionName: pos.positionName,
-          abbreviation: pos.abbreviation,
-          role: pos.role as FormationPositionRole,
-          sortOrder: pos.sortOrder,
-          xPct: pos.xPct ?? null,
-          yPct: pos.yPct ?? null,
-          coaches: formationForm.editing!.coaches || [],
-        })
-      ));
-
-      // 3. Delete excess positions and scrub their IDs from TeamRoster.preferredPositions.
-      //    Re-fetch live roster data so we don't miss entries added by co-coaches
-      //    after this component loaded (M-1: stale component state race condition).
-      //    Scrub and delete are interleaved per-position so a partial failure does
-      //    not leave scrubbed roster entries pointing at still-existing positions.
-      if (toDeleteIds.length > 0) {
-        const affectedTeamIds = new Set(
-          teams.filter(t => t.formationId === formationForm.editing!.id).map(t => t.id),
-        );
-        // Live-fetch roster entries for all affected teams in parallel
-        const liveRosterPages = await Promise.all(
-          [...affectedTeamIds].map(teamId =>
-            client.models.TeamRoster.list({ filter: { teamId: { eq: teamId } }, limit: 1000 })
-          )
-        );
-        const liveRosters = liveRosterPages.flatMap(r => r.data);
-
-        // For each position being deleted: scrub roster entries first, then delete position
-        for (const posId of toDeleteIds) {
-          const deletedSet = new Set([posId]);
-          await Promise.all(
-            liveRosters
-              .map(entry => ({ entry, cleaned: scrubDeletedPositionPreferences(entry.preferredPositions, deletedSet) }))
-              .filter(({ entry, cleaned }) => cleaned !== entry.preferredPositions)
-              .map(({ entry, cleaned }) =>
-                client.models.TeamRoster.update({
-                  id: entry.id,
-                  preferredPositions: cleaned ?? undefined,
-                })
-              )
-          );
-          await client.models.FormationPosition.delete({ id: posId });
-        }
-      }
-
+      await updateFormationWithPositions(formationForm.editing, formationForm, existingPositions, teamIdsUsingFormation);
       formationDispatch({ type: 'RESET' });
     } catch (error) {
+      if (error instanceof FormationValidationError) { showWarning(error.message); return; }
       handleApiError(error, 'Failed to update formation');
     }
   };
@@ -1178,23 +705,6 @@ export function Management() {
   };
 
 
-  // Filter formations to only show those where user is a coach OR used by teams the user has access to
-  const accessibleFormations = formations.filter(formation => 
-    formation.coaches?.includes(currentUserId) || 
-    teams.some(team => team.formationId === formation.id)
-  );
-
-  // Filter players to show those on rosters for accessible teams OR where user is a coach
-  const teamIds = new Set(teams.map(t => t.id));
-  const accessiblePlayerIds = new Set(
-    teamRosters
-      .filter(roster => teamIds.has(roster.teamId))
-      .map(roster => roster.playerId)
-  );
-  const accessiblePlayers = players.filter(player => 
-    player.coaches?.includes(currentUserId) || accessiblePlayerIds.has(player.id)
-  );
-
   // Filter templates based on max players on field, preserving global index
   const getFilteredTemplates = () => {
     const maxPlayersNum = parseInt(teamForm.maxPlayers);
@@ -1211,14 +721,8 @@ export function Management() {
   // covers both a template-N synthetic key (global index into
   // FORMATION_TEMPLATES, unfiltered -- same indexing getFilteredTemplates()
   // preserves) and a coach's own real Formation.id from accessibleFormations.
-  const resolveSelectedFormationPlayerCount = (selectedFormation: string): number | undefined => {
-    if (!selectedFormation) return undefined;
-    if (selectedFormation.startsWith('template-')) {
-      const templateIndex = parseInt(selectedFormation.replace('template-', ''));
-      return FORMATION_TEMPLATES[templateIndex]?.playerCount;
-    }
-    return accessibleFormations.find(f => f.id === selectedFormation)?.playerCount;
-  };
+  const resolveSelectedFormationPlayerCount = (selectedFormation: string): number | undefined =>
+    resolveSelectedFormationPlayerCountShared(selectedFormation, accessibleFormations);
 
   return (
     <div className="management">
@@ -2548,53 +2052,7 @@ export function Management() {
 
       {activeSection === 'app' && (
         <div className="management-section">
-          <div className="app-info-section">
-            <div className="app-info-card">
-              <h3>App Information</h3>
-              <div className="app-info-item">
-                <span className="info-label">Version:</span>
-                <span className="info-value">{import.meta.env.VITE_APP_VERSION || '1.0.0'}</span>
-              </div>
-              <div className="app-info-item">
-                <span className="info-label">Build Date:</span>
-                <span className="info-value">
-                  {import.meta.env.VITE_BUILD_TIMESTAMP 
-                    ? new Date(import.meta.env.VITE_BUILD_TIMESTAMP).toLocaleString()
-                    : 'Unknown'}
-                </span>
-              </div>
-              <div className="app-info-item">
-                <span className="info-label">Source Code:</span>
-                <span className="info-value">
-                  <a 
-                    href="https://github.com/amcolosk/soccer-app-game-management" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    style={{ color: 'var(--primary-green)', textDecoration: 'underline' }}
-                  >
-                    GitHub Repository
-                  </a>
-                </span>
-              </div>
-            </div>
-
-            {demoTeamId && (
-              <div className="app-info-card" style={{ marginTop: '16px' }}>
-                <h3>Demo Data</h3>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-                  You have a demo team active. This is sample data for exploring the app.
-                </p>
-                <button
-                  onClick={handleRemoveDemoData}
-                  className="btn-delete"
-                  style={{ width: 'auto' }}
-                >
-                  Remove Demo Data
-                </button>
-              </div>
-            )}
-
-          </div>
+          <AppInfoCard demoTeamId={demoTeamId} onRemoveDemoData={handleRemoveDemoData} />
         </div>
       )}
 

@@ -254,4 +254,23 @@ test.describe('User Profile', () => {
     await expect(page.locator('.home')).not.toBeVisible();
     console.log('✓ Protected routes require authentication');
   });
+
+  test('App Info section shows under Interface Mode "new" and is absent under "classic"', async ({ page }) => {
+    // 'new' (the stored default for a fresh context): Step C relocates the
+    // App Info card (version, build date, GitHub link, demo-data removal)
+    // into UserProfile.tsx, gated on version === 'new'. Under 'classic' it
+    // stays exactly where it already is today, inside Management.tsx's own
+    // "App" tab — UserProfile.tsx must not duplicate it there.
+    await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
+    await navigateToProfile(page);
+    await expect(page.getByRole('heading', { name: 'App Info' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /github/i })).toBeVisible();
+
+    await page.evaluate(() => {
+      window.localStorage.setItem('teamtrack-ui-version', 'classic');
+    });
+    await page.reload();
+    await navigateToProfile(page);
+    await expect(page.getByRole('heading', { name: 'App Info' })).not.toBeVisible();
+  });
 });

@@ -3769,6 +3769,13 @@ describe("GameManagement – planner blocked until all positions have a role", (
       ...defaultSubscription,
       gameState: { ...defaultSubscription.gameState, status: 'scheduled' },
     });
+    // Phase 3 Item 2 -- these tests assert a hard-coded 'classic' href for
+    // the "Go to Formation Editor" link; pin the version explicitly rather
+    // than relying on `vi.clearAllMocks()` to reset `mockUseUIVersion`'s
+    // `mockReturnValue` (it doesn't -- only `mock.calls`/`mock.results` are
+    // cleared), since an earlier describe block in this file leaves it set
+    // to 'new' with no cleanup of its own.
+    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
   });
 
   it("shows the role-assignment banner and hides PlanTab when a position is missing a role", async () => {
@@ -3789,6 +3796,25 @@ describe("GameManagement – planner blocked until all positions have a role", (
       '/manage?section=formations'
     );
     expect(screen.queryByTestId('plan-tab')).not.toBeInTheDocument();
+  });
+
+  it("M6 -- the 'Go to Formation Editor' link points at the Formations library under version 'new'", async () => {
+    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+    mockUseTeamData.mockReturnValue({
+      players: [],
+      positions: [
+        { id: 'pos-gk', abbreviation: 'GK', role: 'GOALKEEPER' },
+        { id: 'pos-fw', abbreviation: 'FW' }, // missing role
+      ],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('link', { name: /go to formation editor/i })).toHaveAttribute(
+      'href',
+      '/manage/formations'
+    );
   });
 
   it("renders PlanTab normally once every position has a role", async () => {
