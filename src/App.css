@@ -10,19 +10,17 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  /* Defensive clip: index.html's `viewport-fit=cover` lets a flex child's
-     intrinsic min-content width (e.g. a native <select> sized off its
-     widest <option>, a long unbroken string) bubble up and widen this
-     flex-column container past 100vw on WebKit. `clip`, not `hidden` —
-     `hidden` makes the other axis compute to `auto`, turning this
-     `min-height: 100vh` box into a scroll container, which breaks every
-     `position: sticky` descendant (.command-band, the game tab nav,
-     .reports-filter-pane, sticky table headers) by giving them a stuck-in-
-     place scrollport that never scrolls instead of the viewport. `clip`
-     clips the same way without creating a scroll container. Nothing here
-     relies on horizontal scroll of the page itself; an inner element that
-     wants its own horizontal scroll region keeps that independently. */
-  overflow-x: clip;
+  /* No overflow-x here (tried `clip` in an earlier pass; reverted — this
+     element's own box was never actually the one growing past the
+     viewport, so clipping here did nothing for the bug it was meant to
+     fix; it's also one more place to get the overflow-x/overflow-y
+     interaction wrong for no benefit). The real bug is fixed at the
+     source below: each top-level page wrapper that's a flex item here
+     with `margin: 0 auto` (.home, .user-profile, .management) now also
+     gets its own `width: 100%` + `overflow-x: hidden`, so the auto
+     margins can't opt it out of being stretched to this container's
+     width. Verified with a Playwright repro at a 390px viewport, not
+     just reasoned about — see PR history. */
 }
 
 .app-header {
@@ -527,8 +525,13 @@
 /* User Profile */
 .user-profile {
   max-width: 600px;
+  /* Same fix as `.home` (see its comment): without an explicit width, auto
+     margins opt this flex item out of stretch, letting it size off its
+     own content and grow past the viewport. */
+  width: 100%;
   margin: 0 auto;
   padding: 1rem 0;
+  overflow-x: hidden;
 }
 
 .user-profile h2 {
@@ -1178,8 +1181,24 @@
 /* Home */
 .home {
   max-width: 800px;
+  /* Without an explicit width, this flex item (`.app-container` is
+     `flex-direction: column`) isn't stretched to the container's width:
+     `margin: 0 auto`'s auto margins opt it out of the default stretch
+     alignment, so it falls back to sizing off its own content instead.
+     Any sufficiently wide, non-wrapping descendant (a <select> sized off
+     its widest <option> on WebKit, a long unbroken string, etc.) could
+     then grow this whole page wider than the viewport with nothing to
+     stop it — this is what was cutting off the team filter, the Open Game
+     button, and Past Games cards on the right on iPhone. `width: 100%`
+     restores the intended stretch regardless of the auto margins;
+     `overflow-x: hidden` then clips anything that still doesn't shrink,
+     now that this box has a definite (not content-based) width to clip
+     against. Verified with a Playwright repro at a 390px viewport, not
+     just reasoned about — see PR history. */
+  width: 100%;
   margin: 0 auto;
   padding-bottom: 5rem; /* Buffer for bottom navigation */
+  overflow-x: hidden;
 }
 
 .home h2 {
@@ -9879,7 +9898,20 @@
   max-width: 420px;
   height: 100%;
   overflow-y: auto;
+  /* Matches .help-modal-body/.welcome-modal's existing convention: without
+     this, scrolling to the end of the panel's own content hands the
+     gesture off to the page behind it (or the reverse), which can read as
+     the page "periodically" not scrolling. */
+  overscroll-behavior: contain;
   padding: 1rem;
+  /* Same gap this fix closes for .app-header/.command-band: this panel
+     sits inside a `position: fixed; inset: 0` backdrop, so it draws from
+     the true top of the screen — under the iOS status bar — unless its
+     own top padding accounts for the inset. Without this, the close
+     button (the first thing in the panel) renders hidden behind the
+     status bar. */
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
   box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
 }
 
