@@ -342,7 +342,7 @@ async function runGame(page: Page, gameNumber: number = 1) {
   const activeCard = page.locator('.game-card.active-game', { hasText: opponent });
   await expect(completedCard).toBeVisible({ timeout: 10000 });
   await expect(activeCard).not.toBeVisible();
-  await expect(completedCard.locator('.game-status')).toContainText('Completed');
+  await expect(completedCard.locator('.past-game-result-chip')).toBeVisible();
   console.log(`✓ Home screen shows game vs ${opponent} as completed (not in-progress)`);
 
   // Reload the page to simulate the coach closing and reopening the app
@@ -356,7 +356,7 @@ async function runGame(page: Page, gameNumber: number = 1) {
   const activeCardAfterReload = page.locator('.game-card.active-game', { hasText: opponent });
   await expect(completedCardAfterReload).toBeVisible({ timeout: 10000 });
   await expect(activeCardAfterReload).not.toBeVisible();
-  await expect(completedCardAfterReload.locator('.game-status')).toContainText('Completed');
+  await expect(completedCardAfterReload.locator('.past-game-result-chip')).toBeVisible();
   console.log(`✓ After reload: game vs ${opponent} still shown as completed`);
 
   // Return game statistics

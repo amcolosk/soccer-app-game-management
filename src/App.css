@@ -1254,7 +1254,11 @@
 }
 
 .game-card.completed-game {
-  opacity: 0.7;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.875rem;
+  cursor: pointer;
 }
 
 .game-status {
@@ -9919,6 +9923,61 @@
   flex-shrink: 0;
 }
 
+/* Past Games list: compact score-first row (replaces the old badge +
+   two-line title + repeated-team-names score line). */
+.past-game-result-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.past-game-result-chip--win {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.past-game-result-chip--loss {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+
+.past-game-result-chip--draw {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+.past-game-score {
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 2.75rem;
+  text-align: center;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.past-game-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.past-game-opponent {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ---------------------------------------------------------------------------
    Phase 3 Item 2 -- My Team hub ('new' Interface Mode only).
    Step A: shared list-row base class + the archived-team disabled-control
@@ -10069,4 +10128,3 @@
   flex-direction: column;
   gap: 0.5rem;
 }
-

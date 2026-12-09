@@ -592,7 +592,8 @@ describe('Home — game status grouping (regression guard)', () => {
 
     render(<Home />);
 
-    expect(screen.getByText('Eagles 3 – Rivals FC 1')).toBeInTheDocument();
+    expect(screen.getByText('3–1')).toBeInTheDocument();
+    expect(screen.getByText('Rivals FC')).toBeInTheDocument();
   });
 
   it('shows an in-progress game in "Active Games", not "Past Games"', () => {
@@ -731,7 +732,7 @@ describe('Home — archived team filtering (Team Archive Step 5)', () => {
     render(<Home />);
 
     expect(screen.queryByText('Past Games')).not.toBeInTheDocument();
-    expect(screen.queryByText('Archived Hawks vs Rivals FC')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rivals FC')).not.toBeInTheDocument();
   });
 
   it('keeps a completed game for an active team visible in "Past Games" alongside a hidden archived-team game', () => {
@@ -749,8 +750,8 @@ describe('Home — archived team filtering (Team Archive Step 5)', () => {
     render(<Home />);
 
     expect(screen.getByText('Past Games')).toBeInTheDocument();
-    expect(screen.getByText('Active Eagles vs Rivals FC')).toBeInTheDocument();
-    expect(screen.queryByText('Archived Hawks vs Other FC')).not.toBeInTheDocument();
+    expect(screen.getByText('Rivals FC')).toBeInTheDocument();
+    expect(screen.queryByText('Other FC')).not.toBeInTheDocument();
   });
 
   it('lists only the active team in the Schedule Game team dropdown, excluding the archived one', () => {
