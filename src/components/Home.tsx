@@ -1395,24 +1395,29 @@ export function Home() {
           {completedGames.map((game) => {
             const team = getTeam(game.teamId);
             if (!team) return null;
-            
+
+            const ourScore = game.ourScore ?? 0;
+            const opponentScore = game.opponentScore ?? 0;
+            const result = ourScore > opponentScore ? 'win' : ourScore < opponentScore ? 'loss' : 'draw';
+            const resultLetter = result === 'win' ? 'W' : result === 'loss' ? 'L' : 'D';
+
             return (
-              <div 
-                key={game.id} 
+              <div
+                key={game.id}
                 className="game-card completed-game"
                 onClick={() => handleGameClick(game)}
               >
-                <div className="game-status">
-                  {getStatusBadge(game.status)}
+                <div className={`past-game-result-chip past-game-result-chip--${result}`}>
+                  {resultLetter}
                 </div>
-                <div className="game-info">
-                  <h4>{team.name} vs {game.opponent}</h4>
+                <div className="past-game-score">
+                  {ourScore}–{opponentScore}
+                </div>
+                <div className="past-game-info">
+                  <h4 className="past-game-opponent">{game.opponent}</h4>
                   <p className="game-meta">
                     {game.isHome ? '🏠 Home' : '✈️ Away'}
                     {game.gameDate && ` • ${formatDate(game.gameDate)}`}
-                  </p>
-                  <p className="game-score">
-                    {team.name} {game.ourScore ?? 0} – {game.opponent} {game.opponentScore ?? 0}
                   </p>
                 </div>
               </div>
