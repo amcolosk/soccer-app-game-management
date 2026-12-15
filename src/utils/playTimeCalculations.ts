@@ -6,7 +6,7 @@
  * consistent calculations across the application.
  */
 
-import type { Goal, PlayTimeRecord } from "../types/schema";
+import type { Game, Goal, PlayTimeRecord } from "../types/schema";
 
 /**
  * Row shape for goals / assists attributed to a field position.
@@ -602,6 +602,240 @@ export function calculateGoalsAssistsByPosition(
       return nameA.localeCompare(nameB);
     })
     .map(([position, data]) => ({ position, goals: data.goals, assists: data.assists }));
+}
+
+/** Minimum distinct games a player must have logged play time at a given
+ * FormationPosition before that position counts as "learned" for them.
+ * Named/exported so product can tune it without hunting for a magic number;
+ * 2 was chosen because a single game is indistinguishable from "coach just
+ * tried them there once" — the whole point of this feature is to reinforce
+ * an established habit, not a one-off experiment. */
+export const MIN_LEARNED_POSITION_GAMES = 2;
+
+/** Maximum number of learned positions returned per player, after the
+ * minimum-sample filter. Without a cap, a true utility player who has
+ * logged qualifying minutes at four or five positions would surface as
+ * "preferred" everywhere at once, which dilutes the whole point of the hint
+ * (reinforcing a player's *main* habit, not listing everywhere they've ever
+ * played). 2 mirrors MIN_LEARNED_POSITION_GAMES's own reasoning: a short,
+ * confident list is more useful than an exhaustive one. */
+export const MAX_LEARNED_POSITIONS = 2;
+
+/** Half-life, in games-ago rank (not calendar days), used to decay older
+ * games' influence on the learned-position score. Games-ago rather than
+ * calendar-day decay is deliberate: game cadence varies wildly (weekly in
+ * season, months during a break), and a calendar-day half-life would make a
+ * team's very first recent game after an off-season count for almost
+ * nothing, which is exactly backwards for "what does this player usually
+ * play." Ranking by gameDate descending and decaying by that rank keeps the
+ * signal tied to "how many games has it been," which matches how coaches
+ * actually think about a player's recent habit. */
+export const LEARNED_POSITION_HALF_LIFE_GAMES = 7;
+
+/** Floor applied to the decay multiplier so a player's very old games still
+ * count a little rather than rounding to exactly zero -- e.g. a player with
+ * heavy early-season minutes at RB who hasn't played there in the last ~15
+ * games should still show some residual signal rather than exactly zero.
+ * Teams are scoped to one season (a new team is created each season, so
+ * there is no cross-season history to decay against), so with a 7-game
+ * half-life this floor is effectively inert for most within-season spans --
+ * most players' games-ago rank within a single season won't get far enough
+ * out for the floor to matter. That's fine and expected: the floor exists
+ * for the long tail, not as the main lever. */
+const LEARNED_POSITION_DECAY_FLOOR = 0.05;
+
+export interface LearnedPositionScore {
+  positionId: string;
+  score: number;
+}
+
+/**
+ * Derive each player's learned FormationPosition ranking from PlayTimeRecord
+ * history already provided by the caller, weighted by (minutes played) *
+ * (recency decay).
+ *
+ * Scope is entirely caller-controlled: this function ranks exactly the
+ * `games` it is given and nothing else. The caller is responsible for
+ * passing only completed games (and for excluding the currently in-progress
+ * game) -- see GameManagement.tsx's wiring (Item 12) for where that
+ * filtering happens. There is no `asOfDate`/date-boundary parameter here;
+ * "what's in scope" is entirely defined by which games the caller includes.
+ *
+ * Normalization is also the caller's responsibility: `records` must already
+ * be run through the existing `normalizeCompletedGamesRecords(records,
+ * completedGameEndSecondsMap)` helper (the same one `SeasonReport.tsx`
+ * already uses) before being passed in here, so a PlayTimeRecord that was
+ * still open at game-end (e.g. a keeper who played the full match without
+ * an explicit substitution-out record) is converted to a closed record with
+ * the game's actual end time first. This function itself never special-cases
+ * "this record happens to still be open" -- a record that is still open
+ * after normalization (which, given completed-games-only input, should only
+ * happen for a genuinely live/in-progress game's record slipping through) is
+ * simply skipped, same as today.
+ *
+ * Dual-id tolerance: PlayTimeRecord.positionId is schema-typed as
+ * belongsTo('FieldPosition', ...) but every current-era write path actually
+ * stores FormationPosition ids there (see getCurrentGoalkeeperId's comment
+ * block above, and formationUtils.ts). `formationPositionIds` is the
+ * caller's current team's FormationPosition id set; any record whose
+ * positionId isn't in that set is silently skipped rather than crashing --
+ * this is what lets old teams' stale FieldPosition ids (and, deliberately,
+ * last season's now-defunct FormationPosition ids after a formation change)
+ * fall out of the ranking instead of polluting it. This is also the
+ * mechanism by which a formation change (e.g. 7v7 -> 9v9 next season) cold-
+ * starts learned positions: old positionIds simply never match the new set.
+ * This is an accepted tradeoff (teams are scoped to one season), not a bug
+ * -- do not add cross-formation/role-level fallback to work around it.
+ *
+ * Recency: games are ranked by gameDate descending (most recent = rank 0);
+ * a null gameDate sorts as oldest (same convention used elsewhere in this
+ * file), with ties broken by `id` for determinism. Each record's weight is
+ * multiplied by
+ * max(LEARNED_POSITION_DECAY_FLOOR, 0.5 ^ (rank / LEARNED_POSITION_HALF_LIFE_GAMES)).
+ * A record whose gameId isn't found among the passed-in `games` is skipped
+ * (can't rank it).
+ *
+ * Minutes: (endGameSeconds - startGameSeconds) / 60, computed only after the
+ * caller's normalization step above has resolved any open records.
+ *
+ * Minimum-sample threshold: a (player, position) pair only appears in the
+ * returned ranking once it has play time from at least
+ * MIN_LEARNED_POSITION_GAMES distinct games at that position (counted
+ * before any decay weighting is applied -- decay affects score/ordering,
+ * not whether the sample qualifies at all).
+ *
+ * Top-N cap: after the minimum-sample filter, each player's array is
+ * truncated to the top MAX_LEARNED_POSITIONS entries by score (see constant
+ * doc above) -- a player's returned array is never longer than that.
+ *
+ * Deliberately NOT implemented: nothing here ever prefers a position
+ * because a player hasn't played it recently, or penalizes a position
+ * because the player HAS played it recently elsewhere -- there is no
+ * variety-seeking signal anywhere in this function. Each position's score
+ * depends only on that position's own records; recency decay never causes
+ * one position's score to move because of a different position's records.
+ * Recency only ever increases confidence in what a player already does
+ * most; it never redirects them toward something else. See the dedicated
+ * guard test in playTimeCalculations.test.ts, which pins exact numeric
+ * output rather than a comparative assertion.
+ *
+ * @returns Map of playerId -> array of {positionId, score}, sorted score
+ * descending, length at most MAX_LEARNED_POSITIONS. Players with no
+ * qualifying history get no entry (cold start; callers must handle an
+ * absent key, not assume an empty array).
+ */
+export function getLearnedPositions(
+  records: PlayTimeRecord[],
+  games: Array<Pick<Game, 'id' | 'gameDate'>>,
+  formationPositionIds: Set<string>,
+): Map<string, LearnedPositionScore[]> {
+  // Rank games by gameDate descending (null sorts oldest); ties broken by id
+  // for determinism. Build gameId -> decayMultiplier once, up front.
+  const sortedGames = [...games].sort((a, b) => {
+    const aTime = a.gameDate ? new Date(a.gameDate).getTime() : -Infinity;
+    const bTime = b.gameDate ? new Date(b.gameDate).getTime() : -Infinity;
+    if (aTime !== bTime) return bTime - aTime;
+    return a.id.localeCompare(b.id);
+  });
+
+  const decayByGameId = new Map<string, number>();
+  sortedGames.forEach((game, rank) => {
+    const decay = Math.max(
+      LEARNED_POSITION_DECAY_FLOOR,
+      Math.pow(0.5, rank / LEARNED_POSITION_HALF_LIFE_GAMES)
+    );
+    decayByGameId.set(game.id, decay);
+  });
+
+  // Accumulate per (playerId, positionId): distinct-game set (for the
+  // minimum-sample threshold) and decayed score sum.
+  interface Accumulator {
+    gameIds: Set<string>;
+    scoreSum: number;
+  }
+  const accumulators = new Map<string, Accumulator>();
+  const keyFor = (playerId: string, positionId: string) => `${playerId}\u0000${positionId}`;
+
+  for (const record of records) {
+    if (record.positionId == null || !formationPositionIds.has(record.positionId)) continue;
+    if (record.endGameSeconds == null) continue;
+    const decay = decayByGameId.get(record.gameId);
+    if (decay === undefined) continue;
+
+    const minutes = (record.endGameSeconds - record.startGameSeconds) / 60;
+    const key = keyFor(record.playerId, record.positionId);
+    let acc = accumulators.get(key);
+    if (!acc) {
+      acc = { gameIds: new Set(), scoreSum: 0 };
+      accumulators.set(key, acc);
+    }
+    acc.gameIds.add(record.gameId);
+    acc.scoreSum += minutes * decay;
+  }
+
+  // Drop pairs below the minimum-sample threshold, then group by player.
+  const byPlayer = new Map<string, LearnedPositionScore[]>();
+  for (const [key, acc] of accumulators) {
+    if (acc.gameIds.size < MIN_LEARNED_POSITION_GAMES) continue;
+    const sep = key.indexOf('\u0000');
+    const playerId = key.slice(0, sep);
+    const positionId = key.slice(sep + 1);
+    const list = byPlayer.get(playerId) ?? [];
+    list.push({ positionId, score: acc.scoreSum });
+    byPlayer.set(playerId, list);
+  }
+
+  // Sort each player's list by score descending (tie-break by positionId),
+  // truncate to MAX_LEARNED_POSITIONS.
+  const result = new Map<string, LearnedPositionScore[]>();
+  for (const [playerId, list] of byPlayer) {
+    list.sort((a, b) => {
+      if (a.score !== b.score) return b.score - a.score;
+      return a.positionId.localeCompare(b.positionId);
+    });
+    result.set(playerId, list.slice(0, MAX_LEARNED_POSITIONS));
+  }
+
+  return result;
+}
+
+/**
+ * The single source of truth for "which FormationPosition ids should this
+ * player be treated as preferring" -- every current and future UI/algorithm
+ * call site should call this instead of reading TeamRoster.preferredPositions
+ * directly. Hand-set preference always wins, verbatim, when present: if
+ * `preferredPositions` is a non-empty string, it is parsed with
+ * `.split(',').map(s => s.trim()).filter(Boolean)` -- NOT filtered against
+ * the current FormationPosition id set -- and the resulting tokens are
+ * returned unmodified; `learnedPositionIds` is not consulted at all (not
+ * even as a tie-break). Returning hand-set tokens verbatim (including
+ * legacy name/abbreviation tokens, not just current-era FormationPosition
+ * ids) is required so existing callers that match hand-set preferences
+ * against a position's id, name, OR abbreviation (e.g.
+ * SubstitutionPanel.tsx) keep matching exactly as they do today -- filtering
+ * against the FormationPosition id set here would silently break that.
+ *
+ * Only when a player has NO hand-set preference does this fall back to
+ * `learnedPositionIds` (already resolved to a plain string[] by the caller,
+ * in score-descending order, capped at MAX_LEARNED_POSITIONS -- see
+ * getLearnedPositions). Returns an empty array for a player with neither.
+ */
+export function getEffectivePreferredPositions(
+  preferredPositions: string | null | undefined,
+  learnedPositionIds: string[] | undefined,
+): { positionIds: string[]; source: 'hand-set' | 'learned' | 'none' } {
+  if (preferredPositions) {
+    const tokens = preferredPositions.split(',').map(s => s.trim()).filter(Boolean);
+    if (tokens.length > 0) {
+      return { positionIds: tokens, source: 'hand-set' };
+    }
+  }
+
+  if (learnedPositionIds && learnedPositionIds.length > 0) {
+    return { positionIds: learnedPositionIds, source: 'learned' };
+  }
+
+  return { positionIds: [], source: 'none' };
 }
 
 export interface GoalsByPositionRow {

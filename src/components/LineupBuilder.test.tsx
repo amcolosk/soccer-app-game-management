@@ -149,9 +149,35 @@ describe("LineupBuilder", () => {
       const selects = screen.getAllByRole("combobox");
       // GK (pos1) dropdown - p1 and p4 have pos1 as preferred
       const gkOptions = Array.from(selects[0].querySelectorAll("option")).slice(1);
-      expect(gkOptions[0].textContent).toMatch(/^⭐/); // Diana preferred for GK
-      expect(gkOptions[1].textContent).toMatch(/^⭐/); // Alice preferred for GK
-      expect(gkOptions[2].textContent).not.toMatch(/^⭐/); // Bob not preferred for GK
+      expect(gkOptions[0].textContent).toMatch(/^★/); // Diana preferred for GK
+      expect(gkOptions[1].textContent).toMatch(/^★/); // Alice preferred for GK
+      expect(gkOptions[2].textContent).not.toMatch(/^★/); // Bob not preferred for GK
+    });
+
+    it("renders a learned-only player's option as hollow star with '(usual ABBR)' and a title, and a hand-set player's as filled star with no title (Finding A)", () => {
+      const playersWithLearned = [
+        ...players,
+        { id: "p5", firstName: "Erin", lastName: "Wu", playerNumber: 5, preferredPositions: "", learnedPositionIds: ["pos1"] },
+      ];
+      render(
+        <LineupBuilder
+          positions={positions}
+          availablePlayers={playersWithLearned}
+          lineup={emptyLineup}
+          onLineupChange={() => {}}
+        />
+      );
+      const selects = screen.getAllByRole("combobox");
+      const gkOptions = Array.from(selects[0].querySelectorAll("option")).slice(1);
+      const erinOption = gkOptions.find((o) => o.textContent?.includes("Erin"));
+      expect(erinOption?.textContent).toMatch(/^☆/);
+      expect(erinOption?.textContent).toContain("(usual GK)");
+      expect(erinOption?.getAttribute("title")).toBe("Based on recent play history, not a set preference");
+
+      const dianaOption = gkOptions.find((o) => o.textContent?.includes("Diana"));
+      expect(dianaOption?.textContent).toMatch(/^★/);
+      expect(dianaOption?.textContent).toContain("(GK)");
+      expect(dianaOption?.getAttribute("title")).toBeNull();
     });
 
     it("shows preferred position abbreviations in parentheses", () => {
@@ -296,7 +322,7 @@ describe("LineupBuilder", () => {
       // DEF (pos2) dropdown — Bob has "pos2, pos3"
       const defOptions = Array.from(selects[1].querySelectorAll("option")).slice(1);
       const bobOption = defOptions.find((o) => o.textContent?.includes("Bob"));
-      expect(bobOption?.textContent).toMatch(/^⭐/);
+      expect(bobOption?.textContent).toMatch(/^★/);
     });
 
     it("shows preferred position abbreviations when delimiter includes a space", () => {

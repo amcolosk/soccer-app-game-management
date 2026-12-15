@@ -2462,6 +2462,154 @@ describe('rotationPlannerService', () => {
         expect(minutes.get(pid)).toBe(40);
       }
     });
+
+    it('(E2 regression-pin) learnedPositionIds absent on a realistic fixture reproduces byte-identical output to today\'s behavior', () => {
+      const withoutLearnedField = calculateFairRotations(
+        basePlayers, baseStartingLineup, 6, 3, 5, 'pos-gk', undefined, opts,
+      );
+      const playersWithExplicitUndefined: SimpleRoster[] = basePlayers.map(p => ({ ...p, learnedPositionIds: undefined }));
+      const withExplicitUndefined = calculateFairRotations(
+        playersWithExplicitUndefined, baseStartingLineup, 6, 3, 5, 'pos-gk', undefined, opts,
+      );
+
+      expect(JSON.stringify(withExplicitUndefined)).toBe(JSON.stringify(withoutLearnedField));
+    });
+  });
+
+  describe('Learned Player Positions', () => {
+    const opts = { rotationIntervalMinutes: 5, halfLengthMinutes: 20 };
+    const startingLineup = [
+      { playerId: 'p1', positionId: 'pos-gk' },
+      { playerId: 'p2', positionId: 'pos-out' },
+    ];
+
+    it('a learned-only preference changes which equally-rested bench player fills an open outfield slot', () => {
+      // p7 is earlier in the roster than p6, so with no preference signal at all the
+      // backtracking search's priorityScore tie-break favors p7 (lower candidate index).
+      const basePlayers: SimpleRoster[] = [
+        { id: 'r1', playerId: 'p1', playerNumber: 1, preferredPositions: 'pos-gk' },
+        { id: 'r2', playerId: 'p2', playerNumber: 2, preferredPositions: '' },
+        { id: 'r7', playerId: 'p7', playerNumber: 7, preferredPositions: '' },
+        { id: 'r6', playerId: 'p6', playerNumber: 6, preferredPositions: '' },
+      ];
+
+      const baseline = calculateFairRotations(
+        basePlayers, startingLineup, 1, 1, 2, 'pos-gk', undefined, opts,
+      );
+      const baselineSub = baseline.rotations[0].substitutions.find(s => s.positionId === 'pos-out');
+      expect(baselineSub?.playerInId).toBe('p7');
+
+      // Now give ONLY p6 a learned fallback for pos-out (no hand-set preference for either).
+      const withLearned: SimpleRoster[] = basePlayers.map(p =>
+        p.playerId === 'p6' ? { ...p, learnedPositionIds: ['pos-out'] } : p,
+      );
+      const result = calculateFairRotations(
+        withLearned, startingLineup, 1, 1, 2, 'pos-gk', undefined, opts,
+      );
+      const sub = result.rotations[0].substitutions.find(s => s.positionId === 'pos-out');
+      expect(sub?.playerInId).toBe('p6');
+    });
+
+    it('hand-set preferredPositions is never overridden by contradicting learned history', () => {
+      const basePlayers: SimpleRoster[] = [
+        { id: 'r1', playerId: 'p1', playerNumber: 1, preferredPositions: 'pos-gk' },
+        { id: 'r2', playerId: 'p2', playerNumber: 2, preferredPositions: '' },
+        { id: 'r7', playerId: 'p7', playerNumber: 7, preferredPositions: 'pos-out' },
+        // p6 hand-set prefers nothing (explicitly NOT pos-out), but has strong learned
+        // history at pos-out that disagrees with... nothing, since it has no hand-set
+        // preference at all. To actually test "hand-set wins over contradicting learned
+        // data", give p6 a hand-set preference for a position that is NOT pos-out, plus
+        // learned data that falsely suggests pos-out.
+        { id: 'r6', playerId: 'p6', playerNumber: 6, preferredPositions: 'pos-gk', learnedPositionIds: ['pos-out'] },
+      ];
+
+      const result = calculateFairRotations(
+        basePlayers, startingLineup, 1, 1, 2, 'pos-gk', undefined, opts,
+      );
+      const sub = result.rotations[0].substitutions.find(s => s.positionId === 'pos-out');
+      // p6's hand-set preference (pos-gk, not pos-out) wins verbatim -- p6 must not be
+      // treated as preferring pos-out just because its learned data says so.
+      expect(sub?.playerInId).toBe('p7');
+    });
+
+    it('(E4, GK-safety #1) learned-only GK history never satisfies TC-09 or auto-fills the goalkeeper slot at halftime', () => {
+      const livePositions = [
+        { id: 'pos-gk', abbreviation: 'GK', role: 'GOALKEEPER' },
+        { id: 'pos-def1', abbreviation: 'DF', role: 'DEFENDER' },
+        { id: 'pos-def2', abbreviation: 'DF', role: 'DEFENDER' },
+        { id: 'pos-fwd1', abbreviation: 'FW', role: 'FORWARD' },
+        { id: 'pos-fwd2', abbreviation: 'FW', role: 'FORWARD' },
+      ];
+      const liveOpts = { rotationIntervalMinutes: 5, halfLengthMinutes: 20, positions: livePositions };
+      const liveStartingLineup = [
+        { playerId: 'p1', positionId: 'pos-gk' },
+        { playerId: 'p2', positionId: 'pos-def1' },
+        { playerId: 'p3', positionId: 'pos-def2' },
+        { playerId: 'p4', positionId: 'pos-fwd1' },
+        { playerId: 'p5', positionId: 'pos-fwd2' },
+      ];
+      // No player has a hand-set GK preference; p6/p7 (bench) carry only learned GK history.
+      const players: SimpleRoster[] = [
+        { id: 'r1', playerId: 'p1', playerNumber: 1, preferredPositions: '' },
+        { id: 'r2', playerId: 'p2', playerNumber: 2, preferredPositions: '' },
+        { id: 'r3', playerId: 'p3', playerNumber: 3, preferredPositions: '' },
+        { id: 'r4', playerId: 'p4', playerNumber: 4, preferredPositions: '' },
+        { id: 'r5', playerId: 'p5', playerNumber: 5, preferredPositions: '' },
+        { id: 'r6', playerId: 'p6', playerNumber: 6, preferredPositions: '', learnedPositionIds: ['pos-gk'] },
+        { id: 'r7', playerId: 'p7', playerNumber: 7, preferredPositions: '', learnedPositionIds: ['pos-gk'] },
+      ];
+
+      const { rotations, warnings } = calculateFairRotations(
+        players, liveStartingLineup, 6, 3, 5, 'pos-gk', undefined, liveOpts,
+      );
+
+      // TC-09 still fires: learned-only GK history doesn't satisfy the hand-set-only check.
+      expect(warnings.some(w => w.includes('No eligible goalies available'))).toBe(true);
+
+      // The GK slot is never auto-filled/swapped from learned data alone, at any point.
+      const anyGkSub = rotations.flatMap(r => r.substitutions).some(s => s.positionId === 'pos-gk');
+      expect(anyGkSub).toBe(false);
+    });
+
+    it('(E4, GK-safety #2) a player whose only signal is learned GK history is never treated as GK-only', () => {
+      const livePositions = [
+        { id: 'pos-gk', abbreviation: 'GK', role: 'GOALKEEPER' },
+        { id: 'pos-def1', abbreviation: 'DF', role: 'DEFENDER' },
+        { id: 'pos-def2', abbreviation: 'DF', role: 'DEFENDER' },
+        { id: 'pos-fwd1', abbreviation: 'FW', role: 'FORWARD' },
+        { id: 'pos-fwd2', abbreviation: 'FW', role: 'FORWARD' },
+      ];
+      const liveOpts = { rotationIntervalMinutes: 5, halfLengthMinutes: 20, positions: livePositions };
+      const liveStartingLineup = [
+        { playerId: 'p1', positionId: 'pos-gk' },
+        { playerId: 'p2', positionId: 'pos-def1' },
+        { playerId: 'p3', positionId: 'pos-def2' },
+        { playerId: 'p4', positionId: 'pos-fwd1' },
+        { playerId: 'p5', positionId: 'pos-fwd2' },
+      ];
+      // p1 (current GK) is hand-set GK-ONLY (isGkOnlyPlayer=true) -> the halftime
+      // auto-compute's gkBenchChecker becomes isGkOnlyPlayer, which must read
+      // hand-set data only. p6's ONLY signal for pos-gk is learned data -- if that
+      // were (incorrectly) treated as GK-only, p6 would become eligible to replace
+      // p1 at halftime; it must not.
+      const players: SimpleRoster[] = [
+        { id: 'r1', playerId: 'p1', playerNumber: 1, preferredPositions: 'pos-gk' },
+        { id: 'r2', playerId: 'p2', playerNumber: 2, preferredPositions: '' },
+        { id: 'r3', playerId: 'p3', playerNumber: 3, preferredPositions: '' },
+        { id: 'r4', playerId: 'p4', playerNumber: 4, preferredPositions: '' },
+        { id: 'r5', playerId: 'p5', playerNumber: 5, preferredPositions: '' },
+        { id: 'r6', playerId: 'p6', playerNumber: 6, preferredPositions: '', learnedPositionIds: ['pos-gk'] },
+        { id: 'r7', playerId: 'p7', playerNumber: 7, preferredPositions: '' },
+      ];
+
+      const { rotations } = calculateFairRotations(
+        players, liveStartingLineup, 6, 3, 5, 'pos-gk', undefined, liveOpts,
+      );
+
+      // p1 is never subbed out of the GK slot, and p6 never fills it, at any point.
+      const gkSubs = rotations.flatMap(r => r.substitutions).filter(s => s.positionId === 'pos-gk');
+      expect(gkSubs).toHaveLength(0);
+    });
   });
 
   describe('In-Game Rotation Generation', () => {

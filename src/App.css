@@ -5066,6 +5066,12 @@ a:visited {
   font-weight: 600;
   color: var(--text-primary);
   font-size: 0.9rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.bench-player .planner-lineup-view__preferred-positions {
+  flex-shrink: 0;
 }
 
 .bench-player.unavailable {
@@ -10226,4 +10232,25 @@ a:visited {
   background: var(--card-background);
   border: 1px solid var(--border-color);
   border-radius: 8px;
+}
+
+/* Learned Player Positions (docs/specs/UI-SPEC.md §5.8): shared hand-set
+   (★) vs. learned (☆) preferred-position badge, backing
+   src/components/shared/PreferredPositionBadge.tsx. Each consuming file
+   keeps its own existing wrapper class around/alongside this badge rather
+   than replacing it -- this only supplies the inner badge markup/color. */
+.preferred-position-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-weight: inherit;
+}
+
+.preferred-position-badge--hand-set {
+  /* Default (full-strength) text color/weight -- matches today's existing
+     hand-set styling at each call site, so no override is needed here. */
+}
+
+.preferred-position-badge--learned {
+  color: var(--text-secondary);
 }

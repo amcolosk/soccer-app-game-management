@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createLineupInteractionAdapter,
+  getPreferredPositionFit,
   playerHasPreferredPositions,
   playerPreferredForPosition,
   sortBenchPlayersByPriority,
@@ -146,6 +147,57 @@ describe("lineupInteractionAdapter", () => {
     expect(playerHasPreferredPositions(player)).toBe(true);
     expect(playerPreferredForPosition(player, "pos-rb")).toBe(true);
     expect(playerPreferredForPosition(player, "pos-gk")).toBe(false);
+  });
+
+  it("playerPreferredForPosition/bench comparator are unaffected when learnedPositionIds is absent", () => {
+    const player = makePlayer("p1", 1, "pos-rb");
+    expect(playerPreferredForPosition(player, "pos-rb")).toBe(true);
+
+    const players = [
+      makePlayer("p1", 11, "pos-cm"),
+      makePlayer("p2", 7, "pos-rb"),
+      makePlayer("p3", 4, ""),
+    ];
+    const sorted = sortBenchPlayersByPriority({
+      benchPlayers: players,
+      currentPositionId: "pos-rb",
+      getPlayTimeSeconds: () => 300,
+    });
+    expect(sorted.map((player) => player.id)).toEqual(["p2", "p3", "p1"]);
+  });
+
+  describe("getPreferredPositionFit", () => {
+    it("returns 'hand-set' when the hand-set preferredPositions covers the position", () => {
+      const player = { preferredPositions: "pos-rb", learnedPositionIds: ["pos-cm"] } as Pick<
+        PlayerWithRoster,
+        "preferredPositions" | "learnedPositionIds"
+      >;
+      expect(getPreferredPositionFit(player, "pos-rb")).toBe("hand-set");
+    });
+
+    it("returns 'learned' when only learned data covers the position (no hand-set preference)", () => {
+      const player = { preferredPositions: "", learnedPositionIds: ["pos-cm"] } as Pick<
+        PlayerWithRoster,
+        "preferredPositions" | "learnedPositionIds"
+      >;
+      expect(getPreferredPositionFit(player, "pos-cm")).toBe("learned");
+    });
+
+    it("returns null when neither hand-set nor learned data covers the position", () => {
+      const player = { preferredPositions: "pos-rb", learnedPositionIds: ["pos-cm"] } as Pick<
+        PlayerWithRoster,
+        "preferredPositions" | "learnedPositionIds"
+      >;
+      expect(getPreferredPositionFit(player, "pos-gk")).toBeNull();
+    });
+
+    it("returns null when hand-set is present but doesn't cover the position, even if learned does (hand-set wins verbatim)", () => {
+      const player = { preferredPositions: "pos-rb", learnedPositionIds: ["pos-gk"] } as Pick<
+        PlayerWithRoster,
+        "preferredPositions" | "learnedPositionIds"
+      >;
+      expect(getPreferredPositionFit(player, "pos-gk")).toBeNull();
+    });
   });
   it("flags a locked empty position and keeps the halftime tap routed to substitution", () => {
     const onSubstitute = vi.fn();

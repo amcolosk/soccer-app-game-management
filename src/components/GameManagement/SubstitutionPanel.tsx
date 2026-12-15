@@ -5,7 +5,9 @@ import { handleApiError } from "../../utils/errorHandler";
 import { useConfirm } from "../ConfirmModal";
 import {
   calculatePlayerPlayTime,
+  getEffectivePreferredPositions,
 } from "../../utils/playTimeCalculations";
+import { PreferredPositionBadge } from "../shared/PreferredPositionBadge";
 import {
   isPlayerInLineup,
 } from "../../utils/lineupUtils";
@@ -513,10 +515,17 @@ export function SubstitutionPanel({
                         && availablePlayers.length === 0
                         && candidatePlayers.every((candidatePlayer) => getPlayerAvailability(candidatePlayer.id) === 'injured');
 
+                      // Source of positionIds changed from a raw `, `-split read to the
+                      // shared getEffectivePreferredPositions resolver (verbatim hand-set
+                      // pass-through, falling back to learned data only when hand-set is
+                      // absent); the three-way id/name/abbreviation predicate itself is
+                      // unchanged. Documented, benign side effect: this resolver splits on
+                      // `,` then trims (vs. today's `, ` comma+space split), so a hand-set
+                      // string stored without a space after a comma now matches correctly
+                      // here, which it previously would not have.
                       const recommendedPlayers = availablePlayers.filter(p => {
-                        if (!p.preferredPositions) return false;
-                        const preferredPositions = p.preferredPositions.split(', ');
-                        return preferredPositions.some((pref: string) =>
+                        const { positionIds } = getEffectivePreferredPositions(p.preferredPositions, p.learnedPositionIds);
+                        return positionIds.some((pref: string) =>
                           pref === substitutionPosition.id ||
                           pref === positionName ||
                           pref === positionAbbr
@@ -540,10 +549,22 @@ export function SubstitutionPanel({
                               </div>
                               {sortedRecommendedPlayers.map((player: PlayerWithRoster) => {
                                 const playTimeSeconds = getPlayerPlayTimeSeconds(player.id);
+                                // Finding B: each row needs its own resolved source so a
+                                // learned-only recommendation is visually distinguished from a
+                                // hand-set one within the single shared list.
+                                const { source: recommendedSource } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
                                 return (
                                   <div key={player.id} className="sub-player-item recommended">
                                     <div className="sub-player-info">
-                                      <span>#{player.playerNumber} {player.firstName} {player.lastName}</span>
+                                      <span>
+                                        #{player.playerNumber} {player.firstName} {player.lastName}
+                                        {recommendedSource !== 'none' && (
+                                          <>
+                                            {' '}
+                                            <PreferredPositionBadge abbr={positionAbbr || positionName} source={recommendedSource} />
+                                          </>
+                                        )}
+                                      </span>
                                       <span className="player-play-time">
                                         {formatMinutesSeconds(playTimeSeconds)}
                                       </span>

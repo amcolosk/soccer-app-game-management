@@ -3,6 +3,7 @@ import type { Schema } from "../../amplify/data/resource";
 import { GAME_CONFIG } from "../constants/gameConfig";
 import type { GamePlan, PlannedRotation, PlannedSubstitution } from "../types/schema";
 import { isPlayerInjured } from "../utils/availabilityUtils";
+import { getEffectivePreferredPositions } from "../utils/playTimeCalculations";
 import { listAll } from "../utils/listAll";
 
 export type { PlannedSubstitution } from "../types/schema";
@@ -14,6 +15,12 @@ export interface SimpleRoster {
   playerId: string;
   playerNumber: number;
   preferredPositions?: string;
+  /** Learned-position fallback ids (already resolved + capped by the
+   * caller via getLearnedPositions/effectivePlayers), used only when this
+   * player has no hand-set preferredPositions. Optional -- omitting it
+   * reproduces today's hand-set-only behavior exactly, no special-casing
+   * needed. */
+  learnedPositionIds?: string[];
   availableFromMinute?: number;   // null/undefined = available from game start (0)
   availableUntilMinute?: number;  // null/undefined = available until game end
 }
@@ -127,12 +134,29 @@ export function calculateFairRotations(
   const playerIds = filteredAvailablePlayers.map(p => p.playerId);
   const playerById = new Map<string, SimpleRoster>(filteredAvailablePlayers.map(p => [p.playerId, p]));
 
-  // Build preferred positions lookup: playerId -> Set of positionIds
+  // Build preferred positions lookup: playerId -> Set of positionIds.
+  // Each player's set is the EFFECTIVE preference (hand-set wins verbatim;
+  // learned data fills in only when hand-set is absent) via
+  // getEffectivePreferredPositions -- this feeds ONLY the general outfield
+  // `prefersPosition` scoring used by the backtracking search below.
   const preferredPositionsMap = new Map<string, Set<string>>();
+  // Hand-set-only lookup, kept separate and NEVER fed by learned data --
+  // goalkeeper locking/auto-fill decisions (isGkPreferred/isGkOnlyPlayer)
+  // read this one directly. See design decision E4: goalkeeper assignment
+  // is safety- and fairness-sensitive in a way outfield rotation slots are
+  // not, so a learned GK habit must never auto-swap who plays keeper or
+  // suppress the "no eligible goalies" warning.
+  const handSetPositionsMap = new Map<string, Set<string>>();
   for (const player of filteredAvailablePlayers) {
+    const { positionIds } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
+    if (positionIds.length > 0) {
+      preferredPositionsMap.set(player.playerId, new Set(positionIds));
+    }
     if (player.preferredPositions) {
-      const prefs = player.preferredPositions.split(',').map(s => s.trim()).filter(Boolean);
-      preferredPositionsMap.set(player.playerId, new Set(prefs));
+      const handSet = player.preferredPositions.split(',').map(s => s.trim()).filter(Boolean);
+      if (handSet.length > 0) {
+        handSetPositionsMap.set(player.playerId, new Set(handSet));
+      }
     }
   }
 
@@ -141,16 +165,21 @@ export function calculateFairRotations(
     return prefs ? prefs.has(positionId) : false;
   };
 
-  // GK preference: player has goaliePositionId in their preferredPositions
+  // GK preference: player has goaliePositionId in their HAND-SET
+  // preferredPositions. Never consults learned data (E4).
   const isGkPreferred = (playerId: string): boolean => {
     if (!goaliePositionId) return false;
-    return prefersPosition(playerId, goaliePositionId);
+    const prefs = handSetPositionsMap.get(playerId);
+    return prefs ? prefs.has(goaliePositionId) : false;
   };
 
-  // GK-only: player's SOLE preferred position is the GK slot (not an outfield player listing GK as one of many)
+  // GK-only: player's SOLE hand-set preferred position is the GK slot (not
+  // an outfield player listing GK as one of many). Never consults learned
+  // data (E4) -- a player whose only signal is learned-GK history must
+  // never be treated as GK-only.
   const isGkOnlyPlayer = (playerId: string): boolean => {
     if (!goaliePositionId) return false;
-    const prefs = preferredPositionsMap.get(playerId);
+    const prefs = handSetPositionsMap.get(playerId);
     if (!prefs) return false;
     return prefs.size === 1 && prefs.has(goaliePositionId);
   };

@@ -96,7 +96,7 @@ describe("PlannerLineupView", () => {
     const select = screen.getByRole("combobox", { name: "Player for FW" });
     const options = Array.from(select.querySelectorAll("option")).map((option) => option.textContent);
 
-    expect(options[1]).toBe("⭐ #8 Sam Kerr");
+    expect(options[1]).toBe("★ #8 Sam Kerr");
     expect(options).toContain("#10 Alex Morgan");
     expect(options).toContain("#9 Mia Hamm");
   });
@@ -141,7 +141,35 @@ describe("PlannerLineupView", () => {
     expect(bench).not.toBeNull();
     expect(within(bench as HTMLElement).getByText("#8")).toBeInTheDocument();
     expect(within(bench as HTMLElement).getByText(/Sam Kerr/)).toBeInTheDocument();
-    expect(within(bench as HTMLElement).getByText("(FW)")).toBeInTheDocument();
+    const badge = within(bench as HTMLElement).getByText("(FW)").closest(".preferred-position-badge");
+    expect(badge).toHaveClass("preferred-position-badge--hand-set");
+    expect(badge?.getAttribute("aria-label")).toBeNull();
+  });
+
+  it("renders a learned-only bench player's label with the hollow-star badge, source='learned'", () => {
+    renderPlanner(
+      <PlannerLineupView
+        displayLineup={new Map([["pos-1", "player-1"]])}
+        positions={positions}
+        players={[
+          { id: "player-1", firstName: "Alex", lastName: "Morgan", playerNumber: 10 } as PlayerWithRoster,
+          {
+            id: "player-2",
+            firstName: "Sam",
+            lastName: "Kerr",
+            playerNumber: 8,
+            preferredPositions: "",
+            learnedPositionIds: ["pos-1"],
+          } as PlayerWithRoster,
+        ]}
+        isReadOnly={false}
+      />,
+    );
+
+    const bench = screen.getByRole("heading", { name: "Bench" }).closest(".bench-area");
+    const badge = within(bench as HTMLElement).getByText("(usual FW)").closest(".preferred-position-badge");
+    expect(badge).toHaveClass("preferred-position-badge--learned");
+    expect(badge?.getAttribute("aria-label")).toBe("Usual position, based on recent games");
   });
 
   it("clears an assigned slot when remove is clicked", () => {
@@ -311,7 +339,7 @@ describe("GK position — any player can be assigned (Rule 1.5 preference displa
     const fieldOption = options.find((o) => o.value === "p-field");
     expect(gkOption).not.toBeDisabled();
     expect(fieldOption).not.toBeDisabled();
-    expect(gkOption?.textContent).toContain("⭐");
+    expect(gkOption?.textContent).toContain("★");
     expect(fieldOption?.textContent).not.toContain("(Not eligible for GK)");
   });
 
@@ -507,7 +535,7 @@ describe("PlannerLineupView – dropdown filtering: excludes assigned-elsewhere 
     expect(p3Option).not.toBeDisabled();
     expect(p1Option).not.toBeDisabled();
     expect(p2Option).not.toBeDisabled();
-    expect(p3Option?.textContent).toContain("⭐");
+    expect(p3Option?.textContent).toContain("★");
     expect(p1Option?.textContent).not.toContain("(Not eligible for GK)");
     expect(p2Option?.textContent).not.toContain("(Not eligible for GK)");
   });

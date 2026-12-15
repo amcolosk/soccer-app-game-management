@@ -25,7 +25,12 @@ import {
 import { planHalftimeLineupChanges } from "../../utils/halftimeSubstitutionUtils";
 import { deleteGameCascade } from "../../services/cascadeDeleteService";
 import { calculateFairRotations, copyGamePlan, type PlannedSubstitution } from "../../services/rotationPlannerService";
-import { calculatePlayerPlayTime } from "../../utils/playTimeCalculations";
+import {
+  calculatePlayerPlayTime,
+  getLearnedPositions,
+  normalizeCompletedGamesRecords,
+} from "../../utils/playTimeCalculations";
+import { useTeamPlayTimeHistory } from "../../hooks/useTeamPlayTimeHistory";
 import { buildDeterministicStartPlayTimeRecordId } from "../../utils/playTimeRecordId";
 import { getMissingRolePositions } from "../../utils/formationUtils";
 import { computeScoreFromGoals } from "../../utils/gameCalculations";
@@ -347,6 +352,101 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
   // Load team roster and formation positions with real-time updates
   const { players, positions } = useTeamData(team.id, team.formationId);
   const missingRolePositions = useMemo(() => getMissingRolePositions(positions), [positions]);
+
+  // Learned Player Positions: season-derived position fallback, computed
+  // purely from existing PlayTimeRecord history, used only when a player
+  // has no hand-set preferredPositions. See playTimeCalculations.ts's
+  // getLearnedPositions/getEffectivePreferredPositions doc comments for the
+  // full contract. One-shot fetch of this team's completed games via the
+  // listGamesByTeamId GSI (not a Game.list({filter}) full scan), keyed on
+  // team.id only -- never refetched on a per-second timer tick.
+  const [teamGamesForHistory, setTeamGamesForHistory] = useState<
+    Array<Pick<Game, 'id' | 'gameDate' | 'elapsedSeconds' | 'status'>>
+  >([]);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadTeamGamesForHistory() {
+      try {
+        const items: Array<Pick<Game, 'id' | 'gameDate' | 'elapsedSeconds' | 'status'>> = [];
+        let nextToken: string | null | undefined;
+        do {
+          const page: { data?: Array<Pick<Game, 'id' | 'gameDate' | 'elapsedSeconds' | 'status'>>; nextToken?: string | null } =
+            await client.models.Game.listGamesByTeamId({
+              teamId: team.id,
+              ...(nextToken ? { nextToken } : {}),
+            });
+          if (page.data) items.push(...page.data);
+          nextToken = page.nextToken;
+        } while (nextToken);
+        if (!cancelled) setTeamGamesForHistory(items);
+      } catch (error) {
+        // Degradation contract (E3): learned-position data is a nice-to-have
+        // hint, never a blocking requirement. Swallow and leave empty --
+        // every downstream consumer already treats an empty/absent
+        // learnedPositionIds as "no hint", same as cold start. Still log so
+        // a real failure (e.g. missing coaches[] authorization) is visible
+        // in dev tools instead of looking identical to "no history yet."
+        console.error('Failed to load team games for learned-position history:', error);
+        if (!cancelled) setTeamGamesForHistory([]);
+      }
+    }
+
+    void loadTeamGamesForHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [team.id]);
+
+  // Completed games only, excluding the game currently being managed --
+  // stable across renders that don't actually change teamGamesForHistory or
+  // game.id (Risk 1/E8: must NOT recompute on every per-second game-clock
+  // tick or useGameSubscriptions emission).
+  const completedGamesForHistory = useMemo(
+    () =>
+      teamGamesForHistory
+        .filter((g) => g.status === 'completed' && g.id !== game.id)
+        .map((g) => ({ id: g.id, gameDate: g.gameDate ?? null, elapsedSeconds: g.elapsedSeconds ?? 0 })),
+    [teamGamesForHistory, game.id],
+  );
+  const completedGameIdsForHistory = useMemo(
+    () => completedGamesForHistory.map((g) => g.id),
+    [completedGamesForHistory],
+  );
+
+  const { playTimeRecords: historyPlayTimeRecords } = useTeamPlayTimeHistory(completedGameIdsForHistory);
+
+  const completedGameEndSecondsMap = useMemo(() => {
+    const map = new Map<string, number>();
+    completedGamesForHistory.forEach((g) => map.set(g.id, g.elapsedSeconds));
+    return map;
+  }, [completedGamesForHistory]);
+
+  const normalizedHistoryRecords = useMemo(
+    () => normalizeCompletedGamesRecords(historyPlayTimeRecords, completedGameEndSecondsMap),
+    [historyPlayTimeRecords, completedGameEndSecondsMap],
+  );
+
+  // Must be the team's CURRENT, live FormationPosition set (Risk 2) --
+  // derived from the already-memoized `positions` prop, not a cached/stale
+  // snapshot, so a formation change cold-starts learned positions correctly.
+  const formationPositionIds = useMemo(() => new Set(positions.map((p) => p.id)), [positions]);
+
+  const learnedPositionsByPlayer = useMemo(
+    () => getLearnedPositions(normalizedHistoryRecords, completedGamesForHistory, formationPositionIds),
+    [normalizedHistoryRecords, completedGamesForHistory, formationPositionIds],
+  );
+
+  // Computed once here and threaded to every descendant via this object --
+  // never as a separately-threaded `learnedPositionsByPlayer` prop.
+  const effectivePlayers = useMemo(
+    () =>
+      players.map((p) => ({
+        ...p,
+        learnedPositionIds: learnedPositionsByPlayer.get(p.id)?.map((s) => s.positionId),
+      })),
+    [players, learnedPositionsByPlayer],
+  );
   const { profileMap, refetch: refetchCoachProfiles } = useTeamCoachProfiles({
     teamId: team.id,
     onFocusRefetch: true,
@@ -653,8 +753,8 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     [plannedRotations, lockedPositionIds, sentOffPlayerIds],
   );
   const eligiblePlayers = useMemo(
-    () => (sentOffPlayerIds.size === 0 ? players : players.filter((player) => !sentOffPlayerIds.has(player.id))),
-    [players, sentOffPlayerIds],
+    () => (sentOffPlayerIds.size === 0 ? effectivePlayers : effectivePlayers.filter((player) => !sentOffPlayerIds.has(player.id))),
+    [effectivePlayers, sentOffPlayerIds],
   );
 
   // Merged substitution queue: backend records (FIFO) plus optimistic adds, minus optimistic removes
@@ -1139,7 +1239,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
       setIsRecalculating(true);
 
       // Build available roster from players who are available or late-arrival
-      const availableRoster = players
+      const availableRoster = effectivePlayers
         .filter(p => {
           if (sentOffPlayerIds.has(p.id)) return false;
           const status = getPlayerAvailability(p.id);
@@ -1150,6 +1250,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
           playerId: p.id,
           playerNumber: p.playerNumber || 0,
           preferredPositions: p.preferredPositions,
+          learnedPositionIds: p.learnedPositionIds,
         }));
 
       // Lineup seed priority: plannerSnapshot → saved gamePlan.startingLineup → live starters (compatibility fallback)
@@ -2554,7 +2655,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     gameState,
     game,
     team,
-    players: gameState.status === 'completed' ? players : eligiblePlayers,
+    players: gameState.status === 'completed' ? effectivePlayers : eligiblePlayers,
     lockedPositionIds,
     positions,
     lineup,
@@ -3014,7 +3115,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 tabIndex={0}
               >
                 <BenchTab
-                  players={players}
+                  players={effectivePlayers}
                   lineup={lineup}
                   playTimeRecords={playTimeRecords}
                   currentTime={currentTime}
@@ -3244,7 +3345,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 </p>
               </div>
               <BenchTab
-                players={players}
+                players={effectivePlayers}
                 lineup={lineup}
                 playTimeRecords={playTimeRecords}
                 currentTime={currentTime}
