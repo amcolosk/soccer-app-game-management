@@ -196,6 +196,8 @@ Inline pill badges on game cards:
 
 `ShotSaveTracker`'s per-row shot-outcome badge (Goal/Saved/Blocked/Wide, §7.4/§13.2) reuses this same inline-pill visual language (`.status-badge`-style sizing/shape) with its own color coding rather than introducing a new badge shape — green for Goal, blue for Saved, gray/neutral for Blocked and Wide.
 
+Pre-game Player Availability's exception pill (`.availability-exception-pill`, §7.3/§8 "Mark Unavailable" picker) likewise reuses this inline-pill visual language, with its own token-based color coding: absent -> error (red), injured -> warning (amber), late-arrival -> info (blue), using the `--status-error-*`/`--status-warning-*`/`--status-info-*` CSS custom property pairs rather than static hex. Unlike the shot-outcome badge, the exception pill is itself an interactive 44x44px tap target (tapping it reopens the status picker preselected to that player), so its hit-area is padded well beyond the compact `.status-badge` visual size.
+
 ### 5.8 Hand-set vs. learned position indicators
 
 Wherever the app shows a player's preferred position (planner lineup view, in-game lineup builder, substitution recommendations, lineup-shape "Fit" badge, bench ordering), a hand-set preference (`TeamRoster.preferredPositions` explicitly set by the coach) is always shown with a filled star (★) and full-strength text color. When no hand-set preference exists but the player has a qualifying season history at a position (≥2 distinct games, see `MIN_LEARNED_POSITION_GAMES`), the same slot shows a hollow star (☆), `--text-secondary` color, and the word "usual" inserted into the label (e.g. "(usual LB)" vs "(LB)") — hand-set and learned are never merged or shown together for the same player/position. The icon-shape difference plus the wording are both required (not color alone), for WCAG 1.4.1 compliance. Bench ordering (`BenchTab.tsx`) shows a compact version of the same hollow-star marker next to any player promoted by learned data, so a reordered bench is never silent. Shared implementation: `src/utils/preferredPositionDisplay.ts` + `src/components/shared/PreferredPositionBadge.tsx` — new surfaces adding a preferred-position hint should reuse these rather than inventing a new marker.
@@ -1321,6 +1323,14 @@ This section covers centered-card and bottom-sheet overlays. `ProfileSlideOver` 
 ### Confirm Modal
 - Centered overlay card
 - Title + message + `Confirm` (primary, sometimes danger red) + `Cancel` (secondary)
+
+### Mark Unavailable Picker (Pre-Game Player Availability)
+**File:** `src/components/PlayerAvailabilityGrid.tsx` — replaces the old always-rendered tap-to-cycle card grid with a summary banner ("All N players available" / "N of M available" / "0 of M available", `aria-live="polite"`) plus an exceptions list (name, `#number`, status pill, Undo button) for players already marked unavailable.
+- One `.modal-overlay`/`.modal-content` instance (`role="dialog"`, `aria-modal="true"`) with internal step state (`'player' | 'status'`) — not two stacked modals, and not `ConfirmModal`/`useConfirm()` (which can't return a list selection).
+- Step 1 ("player"), reached via the "+ Mark a player unavailable" trigger: lists only players currently `available` (existing exceptions already have their own "Undo" in the exceptions list). When no players are available, the trigger carries `aria-disabled={true}` + an explanatory `title` (matching the `TeamPage.tsx` disabled-with-reason convention) rather than native `disabled`, so it stays reachable and announces why.
+- Step 2 ("status"): options are built from `STATUS_CYCLE` excluding `available`, with `injured` additionally excluded when the picked player is in the current starting lineup. Tapping an exception row's pill in the main view jumps straight to step 2, preselected to that player, producing a single write/analytics event rather than "Undo then re-mark."
+- Escape and focus trap copy the existing pattern from `LineupShapeView.tsx` / the halftime injury modal in `GameManagement.tsx`. Initial focus lands on the step heading; focus returns to the control that opened the picker (the "+ Mark a player unavailable" trigger, or the tapped exception pill) on any close path.
+- A per-player in-flight pending guard disables that player's Undo/pill/picker-option controls while their write is in flight, preventing double-tap races now that Undo is single-tap.
 
 ### Import Preview Modal (Calendar Feed Import)
 - Slide-up sheet on phone (same `.modal-overlay`/`.modal-content` pair as Rotation Widget), centered card on larger screens

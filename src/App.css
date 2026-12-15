@@ -3055,24 +3055,6 @@ a:visited {
     text-align: center;
   }
 
-  /* Availability grid: 3 compact columns to reduce scrolling for large rosters */
-  .availability-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.4rem;
-  }
-
-  .availability-card {
-    padding: 0.4rem 0.5rem;
-    gap: 0.4rem;
-  }
-
-  .availability-status {
-    width: 26px;
-    height: 26px;
-    font-size: 0.85rem;
-    flex-shrink: 0;
-  }
-
   .position-lineup-grid,
   .rotation-lineup-grid {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -4323,23 +4305,6 @@ a:visited {
     display: none;
   }
 
-  /* Availability grid: 4 compact columns for small phones to reduce scrolling */
-  .availability-grid {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 0.25rem;
-  }
-
-  .availability-card {
-    padding: 0.25rem 0.3rem;
-    gap: 0.25rem;
-  }
-
-  .availability-status {
-    width: 22px;
-    height: 22px;
-    font-size: 0.75rem;
-  }
-
   .player-info {
     flex-direction: row;
     align-items: center;
@@ -4792,44 +4757,6 @@ a:visited {
   color: var(--text-primary);
 }
 
-/* Availability Grid */
-.availability-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 0.75rem;
-  margin-bottom: 1rem;
-}
-
-.availability-card {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border: 3px solid;
-  border-radius: 8px;
-  background: var(--card-background);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.availability-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-}
-
-.availability-status {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  color: white;
-  font-weight: bold;
-  flex-shrink: 0;
-}
-
 .player-info {
   display: flex;
   flex-direction: column;
@@ -4855,13 +4782,6 @@ a:visited {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
-}
-
-.availability-legend {
-  color: var(--text-secondary);
-  font-size: 0.85rem;
-  font-style: italic;
-  margin: 0;
 }
 
 /* Starting Lineup */
@@ -10253,4 +10173,137 @@ a:visited {
 
 .preferred-position-badge--learned {
   color: var(--text-secondary);
+}
+
+/* Pre-Game Player Availability — "Exceptions Only" redesign
+   (docs/plans/pregame-availability-exceptions-ui-plan.md).
+   Replaces the old always-rendered .availability-grid/.availability-card UI. */
+.availability-banner {
+  margin: 0.5rem 0 0.75rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.availability-banner__count {
+  font-size: 0.95rem;
+}
+
+.availability-exceptions-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.availability-exception-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-background);
+}
+
+.availability-exception-row .player-info {
+  flex: 1 1 auto;
+  min-width: 140px;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Status-to-token mapping (deliberate, see implementation plan Design Decision 5):
+   absent -> error, injured -> warning, late-arrival -> info. */
+.availability-exception-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.availability-exception-pill--absent {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.availability-exception-pill--injured {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border-color: var(--status-warning-border);
+}
+
+.availability-exception-pill--late-arrival {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+  border-color: var(--status-info-border);
+}
+
+.availability-exception-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.availability-exception-undo {
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--card-background);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.availability-exception-undo:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.availability-mark-unavailable-trigger {
+  margin-top: 0.25rem;
+}
+
+.availability-player-picker,
+.availability-status-picker {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.availability-player-picker button,
+.availability-status-picker button {
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.9rem;
+  min-height: 44px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-background);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.availability-player-picker button:disabled,
+.availability-status-picker button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
