@@ -1,3 +1,16 @@
+/* Bare <a>/<Link> elements (no class) otherwise fall back to the browser's
+   default blue/purple link colors, which have no contrast against the dark
+   theme's near-black --background -- e.g. "Manage Players →" / "Manage
+   Formations →" and "← Back to My Team". Give them the same green already
+   used by every explicitly-classed link in the app. */
+a {
+  color: var(--primary-green);
+}
+
+a:visited {
+  color: var(--primary-green);
+}
+
 .app-container {
   max-width: 900px;
   margin: 0 auto;
@@ -2990,7 +3003,13 @@
 @media (max-width: 768px) {
   .app-container {
     padding: 0.5rem;
-    padding-bottom: calc(0.5rem + var(--live-game-banner-height, 0px));
+    /* Must match the base rule's bottom-nav clearance (5rem) -- this
+       media query used to just reset padding-bottom to 0.5rem, which
+       left every phone-width page (this query covers all real phones)
+       with content clipped behind the fixed .bottom-nav once a page's
+       last element reached the bottom of its content, e.g. the
+       FormationsLibrary/AllPlayersView "← Back to My Team" link. */
+    padding-bottom: calc(5rem + var(--live-game-banner-height, 0px));
   }
 
   .season-list,
@@ -10197,6 +10216,22 @@
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.roster-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
 }
 
 /* Learned Player Positions (docs/specs/UI-SPEC.md §5.8): shared hand-set
