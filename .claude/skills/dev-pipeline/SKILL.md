@@ -72,7 +72,7 @@ If a Tier 1 change turns out to be more architecturally significant than it look
 - **Clarification questions**: bundle everything a blocked stage needs into one round. If you still don't have what's needed after one round of user answers, that's a sign the ask itself needs to change — say so instead of asking again.
 - **coding-agent self-correction**: `coding-agent` already caps itself at 3 attempts per failing check. Don't override that by re-prompting it to "just try again" a 4th time — treat a 3rd failure as a blocker for you to look at directly.
 
-Every cap exists because an isolated subagent has no sense of how many rounds have already happened — only you do. Track it explicitly (a short running note, or TodoWrite) rather than trusting a subagent to self-limit across calls it can't see. Revisit these caps and the Tier 2 high-risk path list periodically (e.g. quarterly) against how they actually played out, rather than treating them as permanent — see the review-effectiveness note described in `docs/COORDINATOR-WORKFLOW-EVALUATION.md` §6.
+Every cap exists because an isolated subagent has no sense of how many rounds have already happened — only you do. Track it explicitly (a short running note, or TodoWrite) rather than trusting a subagent to self-limit across calls it can't see. After any Tier 2 change (or a Tier 1 change escalated to Tier 2), add a row to `docs/REVIEW-EFFECTIVENESS-LOG.md` — reviewer round counts and Major/Critical findings. Revisit that log, these caps, and the Tier 2 high-risk path list together periodically (e.g. quarterly) against how they actually played out, rather than treating them as permanent.
 
 ## Review consistency
 
