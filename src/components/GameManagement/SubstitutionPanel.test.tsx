@@ -25,7 +25,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // ---------------------------------------------------------------------------
@@ -96,10 +96,14 @@ vi.mock('../ConfirmModal', () => ({
   useConfirm: vi.fn(() => mockConfirm),
 }));
 
-vi.mock('../../utils/playTimeCalculations', () => ({
-  calculatePlayerPlayTime: (...args: unknown[]) => mockCalculatePlayerPlayTime(...args),
-  isPlayerCurrentlyPlaying: (...args: unknown[]) => mockIsPlayerCurrentlyPlaying(...args),
-}));
+vi.mock('../../utils/playTimeCalculations', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../utils/playTimeCalculations')>();
+  return {
+    ...actual,
+    calculatePlayerPlayTime: (...args: unknown[]) => mockCalculatePlayerPlayTime(...args),
+    isPlayerCurrentlyPlaying: (...args: unknown[]) => mockIsPlayerCurrentlyPlaying(...args),
+  };
+});
 
 vi.mock('../../utils/lineupUtils', () => ({
   isPlayerInLineup: (...args: unknown[]) => mockIsPlayerInLineup(...args),
@@ -384,6 +388,86 @@ describe('SubstitutionPanel', () => {
         screen.getByRole('heading', { name: /assign player to position/i }),
       ).toBeInTheDocument(),
     );
+  });
+
+  // ── Learned Player Positions (Items 8/Finding B, E6/E9) ------------------
+
+  it('(Finding B) recommended-list row renders a hand-set badge for a hand-set player and a learned badge for a learned-only player, within the same single list', async () => {
+    const bob = { ...player2, preferredPositions: 'pos-1' };
+    const carol = {
+      id: 'player-3',
+      firstName: 'Carol',
+      lastName: 'Lee',
+      playerNumber: 5,
+      isActive: true,
+      preferredPositions: '',
+      learnedPositionIds: ['pos-1'],
+    } as unknown as PlayerWithRoster;
+
+    render(
+      <SubstitutionPanel
+        {...defaultProps}
+        players={[player1, bob, carol]}
+        substitutionRequest={pos1}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText(/Recommended Players/)).toBeInTheDocument());
+    const bobRow = screen.getByText(/Bob Jones/).closest('.sub-player-item');
+    const carolRow = screen.getByText(/Carol Lee/).closest('.sub-player-item');
+
+    const bobBadge = within(bobRow as HTMLElement).getByText('(GK)').closest('.preferred-position-badge');
+    expect(bobBadge).toHaveClass('preferred-position-badge--hand-set');
+
+    const carolBadge = within(carolRow as HTMLElement).getByText('(usual GK)').closest('.preferred-position-badge');
+    expect(carolBadge).toHaveClass('preferred-position-badge--learned');
+
+    // Both rows live in the same single list -- no sub-section split.
+    expect(bobRow?.parentElement).toBe(carolRow?.parentElement);
+  });
+
+  it('(E6) a hand-set preference stored as a legacy abbreviation token (not a current FormationPosition id) still appears in recommendedPlayers', async () => {
+    const dana = {
+      id: 'player-4',
+      firstName: 'Dana',
+      lastName: 'Park',
+      playerNumber: 6,
+      isActive: true,
+      preferredPositions: 'GK', // legacy abbreviation token, not pos-1's id
+    } as unknown as PlayerWithRoster;
+
+    render(
+      <SubstitutionPanel
+        {...defaultProps}
+        players={[player1, dana]}
+        substitutionRequest={pos1}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText(/Recommended Players/)).toBeInTheDocument());
+    expect(screen.getByText(/Dana Park/).closest('.sub-player-item')).toHaveClass('recommended');
+  });
+
+  it("(E9) a hand-set preference stored with no space after the comma ('a,b') now matches correctly (benign parse-equivalence fix)", async () => {
+    const eve = {
+      id: 'player-5',
+      firstName: 'Eve',
+      lastName: 'Chan',
+      playerNumber: 2,
+      isActive: true,
+      preferredPositions: 'pos-9,pos-1', // no space after the comma
+    } as unknown as PlayerWithRoster;
+
+    render(
+      <SubstitutionPanel
+        {...defaultProps}
+        players={[player1, eve]}
+        substitutionRequest={pos1}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText(/Recommended Players/)).toBeInTheDocument());
+    expect(screen.getByText(/Eve Chan/).closest('.sub-player-item')).toHaveClass('recommended');
   });
 
   // ── Player actions in modal ---------------------------------------------

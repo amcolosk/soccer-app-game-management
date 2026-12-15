@@ -192,6 +192,46 @@ describe("BenchTab", () => {
     expect(aliceIndex).toBeLessThan(bobIndex);
   });
 
+  it("(Finding C) renders the compact hollow-star marker only for a bench player promoted into sortPositionId by learned data", () => {
+    const players = [
+      makePlayer("p1", 9, "Alice"),
+      makePlayer("p2", 4, "Bob"),
+      makePlayer("p3", 2, "Carol"),
+    ];
+    (players[0] as any).preferredPositions = "";
+    (players[0] as any).learnedPositionIds = ["pos-target"]; // learned-only
+    (players[1] as any).preferredPositions = "pos-target"; // hand-set
+    (players[2] as any).preferredPositions = ""; // unrelated, no signal
+
+    const records = [
+      makeRecord("p1", 300),
+      makeRecord("p2", 300),
+      makeRecord("p3", 300),
+    ];
+
+    const { container } = render(
+      <BenchTab
+        {...defaultProps}
+        players={players as any}
+        playTimeRecords={records as any}
+        sortPositionId="pos-target"
+      />
+    );
+
+    const aliceRow = screen.getByText(/Alice/).closest(".bench-tab__player-label");
+    const bobRow = screen.getByText(/Bob/).closest(".bench-tab__player-label");
+    const carolRow = screen.getByText(/Carol/).closest(".bench-tab__player-label");
+
+    expect(aliceRow?.querySelector(".preferred-position-badge--learned")).not.toBeNull();
+    expect(aliceRow?.querySelector(".preferred-position-badge--learned")?.getAttribute("aria-label")).toBe(
+      "Usual position, based on recent games",
+    );
+    expect(bobRow?.querySelector(".preferred-position-badge")).toBeNull();
+    expect(carolRow?.querySelector(".preferred-position-badge")).toBeNull();
+    // Compact: no "(usual ...)" text rendered anywhere in this tab.
+    expect(container.textContent).not.toContain("usual");
+  });
+
   // ── Urgency color classes ────────────────────────────────────────────────
   const getProgressFill = (container: HTMLElement) =>
     container.querySelector(".bench-tab__progress-fill");

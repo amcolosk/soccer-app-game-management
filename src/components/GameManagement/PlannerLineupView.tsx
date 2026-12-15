@@ -9,6 +9,9 @@
 import { useMemo, useState } from "react";
 import { LineupShapeView } from "./shape/LineupShapeView";
 import { useAvailability } from "../../contexts/AvailabilityContext";
+import { getEffectivePreferredPositions } from "../../utils/playTimeCalculations";
+import { PREFERRED_POSITION_MARK } from "../../utils/preferredPositionDisplay";
+import { PreferredPositionBadge } from "../shared/PreferredPositionBadge";
 import type {
   FormationPosition,
   Game,
@@ -77,16 +80,6 @@ export function PlannerLineupView({
     playerId: string;
     sourcePositionId: string | null;
   } | null>(null);
-
-  const parsePreferredPositions = (preferredPositions?: string): Set<string> => {
-    if (!preferredPositions) return new Set<string>();
-    return new Set(
-      preferredPositions
-        .split(",")
-        .map((value) => value.trim())
-        .filter(Boolean),
-    );
-  };
 
   const getPlayerDisplayName = (player: PlayerWithRoster): string => {
     return `${player.firstName ?? ""} ${player.lastName ?? ""}`.trim() || player.id;
@@ -184,16 +177,16 @@ export function PlannerLineupView({
   const isUnavailableStatus = (status: string): boolean =>
     status === "absent" || status === "injured";
 
-  const getPreferredPositionLabels = (player: PlayerWithRoster): string => {
-    const preferredIds = Array.from(parsePreferredPositions(player.preferredPositions));
-    if (preferredIds.length === 0) return "";
+  const getPreferredPositionLabels = (player: PlayerWithRoster): { abbr: string; source: 'hand-set' | 'learned' } | null => {
+    const { positionIds, source } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
+    if (positionIds.length === 0 || source === 'none') return null;
 
     const labels = positions
-      .filter((position) => preferredIds.includes(position.id))
+      .filter((position) => positionIds.includes(position.id))
       .map((position) => position.abbreviation || position.positionName)
       .filter(Boolean);
 
-    return labels.length > 0 ? `(${labels.join(", ")})` : "";
+    return labels.length > 0 ? { abbr: labels.join(", "), source } : null;
   };
 
   const getSortedPlayersForPosition = (
@@ -210,8 +203,8 @@ export function PlannerLineupView({
         return !isUnavailableStatus(getPlayerAvailability(player.id));
       })
       .sort((a, b) => {
-        const aPreferred = parsePreferredPositions(a.preferredPositions).has(position.id);
-        const bPreferred = parsePreferredPositions(b.preferredPositions).has(position.id);
+        const aPreferred = getEffectivePreferredPositions(a.preferredPositions, a.learnedPositionIds).positionIds.includes(position.id);
+        const bPreferred = getEffectivePreferredPositions(b.preferredPositions, b.learnedPositionIds).positionIds.includes(position.id);
 
         if (aPreferred !== bPreferred) {
           return aPreferred ? -1 : 1;
@@ -360,10 +353,17 @@ export function PlannerLineupView({
                     >
                       <option value="">Unassigned</option>
                       {sortedPlayers.map((player) => {
-                        const isPreferred = parsePreferredPositions(player.preferredPositions).has(pos.id);
+                        const { positionIds: effectivePositionIds, source } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
+                        const isPreferred = effectivePositionIds.includes(pos.id);
                         const num = player.playerNumber != null ? `#${player.playerNumber} ` : "";
                         const displayName = `${num}${getPlayerDisplayName(player)}`;
-                        const optionLabel = isPreferred ? `⭐ ${displayName}` : displayName;
+                        // <option> elements can't carry CSS/ARIA, so both the icon-shape
+                        // mark and a word cue (for the learned case) must be plain text.
+                        // The position is already fixed by this select, so the full
+                        // "(ABBR)" suffix would be redundant -- only "usual" is needed.
+                        const optionLabel = isPreferred && source !== 'none'
+                          ? `${PREFERRED_POSITION_MARK[source]} ${displayName}${source === 'learned' ? ' (usual)' : ''}`
+                          : displayName;
 
                         return (
                           <option key={player.id} value={player.id}>
@@ -395,7 +395,7 @@ export function PlannerLineupView({
                 {benchPlayers.map((player) => {
                   const status = getPlayerAvailability(player.id);
                   const isUnavailable = isUnavailableStatus(status);
-                  const preferredPositions = getPreferredPositionLabels(player);
+                  const preferredPositionInfo = getPreferredPositionLabels(player);
 
                   return (
                     <div
@@ -406,12 +406,12 @@ export function PlannerLineupView({
                       onDragEnd={clearDragSource}
                     >
                       <span className="player-number">#{player.playerNumber || 0}</span>
-                      <span className="player-name">
-                        {getPlayerDisplayName(player)}
-                        {preferredPositions ? (
-                          <span className="planner-lineup-view__preferred-positions"> {preferredPositions}</span>
-                        ) : null}
-                      </span>
+                      <span className="player-name">{getPlayerDisplayName(player)}</span>
+                      {preferredPositionInfo ? (
+                        <span className="planner-lineup-view__preferred-positions">
+                          <PreferredPositionBadge abbr={preferredPositionInfo.abbr} source={preferredPositionInfo.source} />
+                        </span>
+                      ) : null}
                     </div>
                   );
                 })}

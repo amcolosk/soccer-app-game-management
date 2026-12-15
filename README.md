@@ -31,7 +31,7 @@ TeamTrack helps coaches organize their teams and manage games from the sideline.
 - **Player Availability**: Mark players as available, absent, or late before each game
 - **Game Planner**: Build a pre-game rotation plan with configurable rotation intervals
 - **Lineup Builder**: Drag-and-drop interface to assign players to positions for each rotation slot
-- **Fair Rotation Algorithm**: Automatically generate balanced rotation plans that distribute play time equitably based on player availability and preferred positions
+- **Fair Rotation Algorithm**: Automatically generate balanced rotation plans that distribute play time equitably based on player availability and preferred positions, falling back to each player's season-long learned position history (derived from past games) when no hand-set preference exists
 
 ### Game Day Management
 - **Game Timer**: Automatic timer with configurable half lengths

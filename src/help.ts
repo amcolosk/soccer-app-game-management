@@ -439,6 +439,7 @@ export const HELP_CONTENT: HelpContentRegistry = {
     tips: [
       { text: 'Jersey numbers are used to sort players in the bench and lineup views.' },
       { text: 'Preferred positions guide the rotation planner when assigning field spots.' },
+      { text: 'When a player has no preferred position set, the planner also considers their recent season history as a fallback hint.' },
     ],
     relatedScreens: ['manage-teams'],
   },

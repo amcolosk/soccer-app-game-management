@@ -16,11 +16,12 @@ import {
 } from "./lineupShapeDeterminism";
 import {
   createLineupInteractionAdapter,
-  playerPreferredForPosition,
+  getPreferredPositionFit,
   sortBenchPlayersByPriority,
 } from "./lineupInteractionAdapter";
 import { exportLineupShapeLocally, type ExportBenchPlayer } from "./exportLineupShape";
 import { SoccerPitchSurface } from "../../shared/SoccerPitchSurface";
+import { PreferredPositionBadge } from "../../shared/PreferredPositionBadge";
 
 interface LineupShapeViewProps {
   gameState: Game;
@@ -501,14 +502,19 @@ export function LineupShapeView({
         <ul className="lineup-shape-view__bench-list">
           {benchPlayers.map((player) => {
             const playTimeSeconds = calculatePlayerPlayTime(player.id, playTimeRecords, currentTime);
-            const preferred = selectedPositionId
-              ? playerPreferredForPosition(player, selectedPositionId)
-              : false;
+            const fit = selectedPositionId
+              ? getPreferredPositionFit(player, selectedPositionId)
+              : null;
+            const fitAbbr = selectedPositionId ? positionsById.get(selectedPositionId)?.abbreviation ?? "Fit" : "Fit";
             return (
               <li key={player.id} className="lineup-shape-view__bench-item">
                 <span>#{player.playerNumber ?? "?"} {player.firstName} {player.lastName}</span>
                 <span>{formatPlayTime(playTimeSeconds, "short")}</span>
-                {preferred && <span className="lineup-shape-view__bench-fit">Fit</span>}
+                {fit && (
+                  <span className="lineup-shape-view__bench-fit">
+                    <PreferredPositionBadge abbr={fitAbbr} source={fit} />
+                  </span>
+                )}
               </li>
             );
           })}
@@ -539,7 +545,8 @@ export function LineupShapeView({
             <ul className="lineup-shape-view__quick-replace-list" aria-label="Bench players sorted by replacement priority">
               {quickReplaceBenchPlayers.map((player) => {
                 const playTimeSeconds = calculatePlayerPlayTime(player.id, playTimeRecords, currentTime);
-                const preferred = playerPreferredForPosition(player, quickReplaceTarget.positionId);
+                const fit = getPreferredPositionFit(player, quickReplaceTarget.positionId);
+                const fitAbbr = positionsById.get(quickReplaceTarget.positionId)?.abbreviation ?? "Fit";
                 return (
                   <li key={player.id}>
                     <button
@@ -550,7 +557,11 @@ export function LineupShapeView({
                     >
                       <span className="lineup-shape-view__quick-replace-player">#{player.playerNumber ?? "?"} {player.firstName} {player.lastName}</span>
                       <span className="lineup-shape-view__quick-replace-meta">{formatPlayTime(playTimeSeconds, "short")}</span>
-                      {preferred && <span className="lineup-shape-view__bench-fit">Fit</span>}
+                      {fit && (
+                        <span className="lineup-shape-view__bench-fit">
+                          <PreferredPositionBadge abbr={fitAbbr} source={fit} />
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
