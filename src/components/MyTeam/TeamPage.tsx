@@ -603,7 +603,7 @@ export function TeamPage() {
               return (
                 <div key={roster.id} className="roster-item">
                   <span>#{roster.playerNumber} {player.firstName} {player.lastName}</span>
-                  <div>
+                  <div className="card-actions">
                     <button
                       className="btn-edit"
                       aria-label="Edit roster entry"
