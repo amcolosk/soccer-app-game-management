@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { getStatusColor, getStatusLabel } from './PlayerAvailabilityGrid';
 import { useAvailability } from '../contexts/AvailabilityContext';
+import { getEffectivePreferredPositions } from '../utils/playTimeCalculations';
+import { PREFERRED_POSITION_MARK, formatPreferredPositionLabel } from '../utils/preferredPositionDisplay';
 
 interface Player {
   id: string;
@@ -8,6 +10,7 @@ interface Player {
   lastName: string;
   playerNumber?: number;
   preferredPositions?: string;
+  learnedPositionIds?: string[];
 }
 
 interface Position {
@@ -67,16 +70,27 @@ export function LineupBuilder({
     }
   };
 
-  const getPreferredPositionsText = (player: Player) => {
-    if (!showPreferredPositions || !player.preferredPositions) return '';
+  // <option> elements can't carry a CSS class, color, or a reliably-honored
+  // aria-label/aria-hidden -- so the shared PreferredPositionBadge component
+  // (used by every other consumer of this feature) can't be used here (UI-
+  // review Finding A). Instead, this file uses only the plain-text half of
+  // the shared convention: formatPreferredPositionLabel/PREFERRED_POSITION_MARK.
+  const getPreferredPositionInfo = (
+    player: Player,
+  ): { text: string; source: 'hand-set' | 'learned' } | null => {
+    if (!showPreferredPositions) return null;
 
-    const preferredIds = player.preferredPositions.split(',').map(s => s.trim());
-    const preferredPos = positions
-      .filter((pos) => preferredIds.includes(pos.id))
+    const { positionIds, source } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
+    if (positionIds.length === 0 || source === 'none') return null;
+
+    const preferredAbbr = positions
+      .filter((pos) => positionIds.includes(pos.id))
       .map((pos) => pos.abbreviation)
       .join(', ');
 
-    return preferredPos ? ` (${preferredPos})` : '';
+    if (!preferredAbbr) return null;
+
+    return { text: formatPreferredPositionLabel(preferredAbbr, source), source };
   };
 
   return (
@@ -145,21 +159,29 @@ export function LineupBuilder({
                     .filter((p) => !Array.from(lineup.values()).includes(p.id))
                     .slice()
                     .sort((a, b) => {
-                      // Sort players with this position as preferred to the top
-                      const aPreferred = a.preferredPositions?.split(',').map(s => s.trim()).includes(position.id) || false;
-                      const bPreferred = b.preferredPositions?.split(',').map(s => s.trim()).includes(position.id) || false;
+                      // Sort players with this position as preferred (hand-set or learned) to the top
+                      const aPreferred = getEffectivePreferredPositions(a.preferredPositions, a.learnedPositionIds).positionIds.includes(position.id);
+                      const bPreferred = getEffectivePreferredPositions(b.preferredPositions, b.learnedPositionIds).positionIds.includes(position.id);
                       if (aPreferred && !bPreferred) return -1;
                       if (!aPreferred && bPreferred) return 1;
                       // Then sort by player number
                       return (a.playerNumber || 0) - (b.playerNumber || 0);
                     })
                     .map((player) => {
-                      const preferredPos = getPreferredPositionsText(player);
-                      const isPreferredForPosition = player.preferredPositions?.split(',').map(s => s.trim()).includes(position.id);
+                      const preferredInfo = getPreferredPositionInfo(player);
+                      const { positionIds: effectivePositionIds } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
+                      const isPreferredForPosition = effectivePositionIds.includes(position.id);
+                      const mark = isPreferredForPosition && preferredInfo
+                        ? PREFERRED_POSITION_MARK[preferredInfo.source]
+                        : null;
                       return (
-                        <option key={player.id} value={player.id}>
-                          {isPreferredForPosition ? '⭐ ' : ''}#{player.playerNumber || 0} {player.firstName} {player.lastName}
-                          {preferredPos}
+                        <option
+                          key={player.id}
+                          value={player.id}
+                          title={preferredInfo?.source === 'learned' ? 'Based on recent play history, not a set preference' : undefined}
+                        >
+                          {mark ? `${mark} ` : ''}#{player.playerNumber || 0} {player.firstName} {player.lastName}
+                          {preferredInfo ? ` ${preferredInfo.text}` : ''}
                         </option>
                       );
                     })}

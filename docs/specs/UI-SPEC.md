@@ -196,6 +196,14 @@ Inline pill badges on game cards:
 
 `ShotSaveTracker`'s per-row shot-outcome badge (Goal/Saved/Blocked/Wide, §7.4/§13.2) reuses this same inline-pill visual language (`.status-badge`-style sizing/shape) with its own color coding rather than introducing a new badge shape — green for Goal, blue for Saved, gray/neutral for Blocked and Wide.
 
+### 5.8 Hand-set vs. learned position indicators
+
+Wherever the app shows a player's preferred position (planner lineup view, in-game lineup builder, substitution recommendations, lineup-shape "Fit" badge, bench ordering), a hand-set preference (`TeamRoster.preferredPositions` explicitly set by the coach) is always shown with a filled star (★) and full-strength text color. When no hand-set preference exists but the player has a qualifying season history at a position (≥2 distinct games, see `MIN_LEARNED_POSITION_GAMES`), the same slot shows a hollow star (☆), `--text-secondary` color, and the word "usual" inserted into the label (e.g. "(usual LB)" vs "(LB)") — hand-set and learned are never merged or shown together for the same player/position. The icon-shape difference plus the wording are both required (not color alone), for WCAG 1.4.1 compliance. Bench ordering (`BenchTab.tsx`) shows a compact version of the same hollow-star marker next to any player promoted by learned data, so a reordered bench is never silent. Shared implementation: `src/utils/preferredPositionDisplay.ts` + `src/components/shared/PreferredPositionBadge.tsx` — new surfaces adding a preferred-position hint should reuse these rather than inventing a new marker.
+
+**Exception — `LineupBuilder.tsx`'s native `<select>` `<option>` elements:** `<option>` text cannot carry CSS classes, color, or reliable `aria-label`/`aria-hidden` support, so this one surface uses plain-text-only distinction instead of the shared badge component: `★ #12 Name (ABBR)` for hand-set vs `☆ #12 Name (usual ABBR)` for learned, using only `formatPreferredPositionLabel`/`PREFERRED_POSITION_MARK` from `src/utils/preferredPositionDisplay.ts` (not `PreferredPositionBadge`). A `title` attribute ("Based on recent play history, not a set preference") is added to the learned `<option>` as a low-cost, non-load-bearing bonus.
+
+`PlannerLineupView.tsx`'s per-position player-assignment `<select>` has the same `<option>` constraint and follows the same rule, with one difference: because the position is already fixed by the select itself, the full `(ABBR)` suffix would be redundant, so only the word "usual" is appended for the learned case — `★ #12 Name` for hand-set (no suffix, the unmarked/default case) vs `☆ #12 Name (usual)` for learned — using `PREFERRED_POSITION_MARK` directly (no `formatPreferredPositionLabel` call, since no abbreviation is shown).
+
 ---
 
 ## 6. Navigation Shell
