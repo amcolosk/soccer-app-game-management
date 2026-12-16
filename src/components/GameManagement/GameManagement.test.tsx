@@ -39,6 +39,7 @@ const {
   mockPlannedRotationUpdate,
   mockPlannedRotationDelete,
   mockPlannedRotationList,
+  mockGamePlanList,
 } = vi.hoisted(() => ({
   mockLineupDelete:      vi.fn().mockResolvedValue({}),
   mockLineupCreate:      vi.fn().mockResolvedValue({ data: { id: "la-new" } }),
@@ -61,6 +62,7 @@ const {
   mockPlannedRotationUpdate: vi.fn().mockResolvedValue({ data: {} }),
   mockPlannedRotationDelete: vi.fn().mockResolvedValue({ data: {} }),
   mockPlannedRotationList: vi.fn().mockResolvedValue({ data: [] }),
+  mockGamePlanList: vi.fn().mockResolvedValue({ data: [] }),
 }));
 
 const { mockConfirm } = vi.hoisted(() => ({
@@ -86,6 +88,9 @@ vi.mock("aws-amplify/data", () => ({
         update: mockPlannedRotationUpdate,
         delete: mockPlannedRotationDelete,
         list: mockPlannedRotationList,
+      },
+      GamePlan: {
+        list: mockGamePlanList,
       },
     },
   }),
@@ -2665,6 +2670,51 @@ describe("GameManagement – handleRecalculateRotations uses live lineup", () =>
     });
   });
 
+  // A5: normalizeAndCreateRotationSchedule's PlannedRotation.create calls must
+  // write coaches as the union of team.coaches and the resolved coach id, not
+  // a single-id array — the pre-existing CLAUDE.md coaches[] violation.
+  it("creates missing planned rotations with coaches as the union of team.coaches and the resolved coach id", async () => {
+    const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
+    const mockedFn = vi.mocked(mockedCalc);
+    mockedFn.mockReturnValue({
+      warnings: [],
+      rotations: [{ substitutions: [] }],
+    });
+
+    mockPlannedRotationCreate.mockImplementation(async (payload: any) => ({
+      data: {
+        id: `rot-${payload.rotationNumber}`,
+        rotationNumber: payload.rotationNumber,
+        gameMinute: payload.gameMinute,
+        half: payload.half,
+        plannedSubstitutions: payload.plannedSubstitutions,
+      },
+    }));
+
+    const multiCoachTeam = { ...mockTeam, coaches: ["coach-1", "coach-2"] };
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', elapsedSeconds: 0, halfLengthMinutes: 30 },
+      lineup: [
+        { id: 'la-1', gameId: 'game-1', playerId: 'p1', positionId: 'pos1', isStarter: true },
+      ],
+      gamePlan: { id: 'gp-1', rotationIntervalMinutes: 30, startingLineup: '[]' } as any,
+      plannedRotations: [],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled', elapsedSeconds: 0 }} team={multiCoachTeam} onBack={vi.fn()} />);
+
+    await act(async () => {
+      await mockCaptures.rotationWidgetProps?.onRecalculateRotations?.();
+    });
+
+    await waitFor(() => {
+      expect(mockPlannedRotationCreate).toHaveBeenCalled();
+    });
+    const payload = mockPlannedRotationCreate.mock.calls[0][0] as { coaches: string[] };
+    expect(new Set(payload.coaches)).toEqual(new Set(["coach-1", "coach-2"]));
+  });
+
   it("cleans duplicate and obsolete planned rotations before applying recalculation updates", async () => {
     const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
     const mockedFn = vi.mocked(mockedCalc);
@@ -3377,6 +3427,7 @@ describe("GameManagement – handleRecalculateRotations resolves Promise<boolean
   beforeEach(() => {
     vi.clearAllMocks();
     mockConfirm.mockResolvedValue(true);
+    mockGamePlanList.mockResolvedValue({ data: [] });
     mockUseTeamData.mockReturnValue({
       players: [
         { id: 'p1', playerNumber: 1, firstName: 'Alice', lastName: 'A', isActive: true, preferredPositions: 'pos1' },
@@ -3385,7 +3436,48 @@ describe("GameManagement – handleRecalculateRotations resolves Promise<boolean
     });
   });
 
-  it("resolves false when there is no gamePlan (no confirm shown)", async () => {
+  // Smoke assertion (A2/A4 wiring): the pregame (readOnly=false) PlanTab mount still
+  // receives onGenerateRotations={handleRecalculateRotations} unchanged, plus the three
+  // new synced props from useGameSubscriptions; the in-progress readOnly mount does not
+  // receive the synced props (the new effects are all gated on !readOnly in PlanTab, so
+  // passing them there would be inert).
+  it("pregame PlanTab mount receives the three new synced props; the readOnly in-progress mount does not", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      isGamePlanSynced: true,
+      isLineupSynced: true,
+      arePlannedRotationsLoaded: true,
+    });
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+    expect(mockCaptures.planTabProps?.readOnly).toBe(false);
+    expect(mockCaptures.planTabProps?.isGamePlanSynced).toBe(true);
+    expect(mockCaptures.planTabProps?.isLineupSynced).toBe(true);
+    expect(mockCaptures.planTabProps?.arePlannedRotationsLoaded).toBe(true);
+    expect(typeof mockCaptures.planTabProps?.onGenerateRotations).toBe('function');
+
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'in-progress' },
+      isGamePlanSynced: true,
+      isLineupSynced: true,
+      arePlannedRotationsLoaded: true,
+    });
+    renderWithRouter(
+      <GameManagement
+        game={{ ...mockGame, status: 'in-progress' }}
+        team={mockTeam}
+        onBack={vi.fn()}
+        initialTab="plan"
+      />
+    );
+    expect(mockCaptures.planTabProps?.readOnly).toBe(true);
+    expect(mockCaptures.planTabProps?.isGamePlanSynced).toBeUndefined();
+    expect(mockCaptures.planTabProps?.isLineupSynced).toBeUndefined();
+    expect(mockCaptures.planTabProps?.arePlannedRotationsLoaded).toBeUndefined();
+  });
+
+  it("resolves false when there is no gamePlan, even after the fresh-fetch fallback finds nothing (no confirm shown)", async () => {
     mockUseGameSubscriptions.mockReturnValue({
       ...defaultSubscription,
       gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
@@ -3401,7 +3493,287 @@ describe("GameManagement – handleRecalculateRotations resolves Promise<boolean
     });
 
     expect(result).toBe(false);
+    expect(mockGamePlanList).toHaveBeenCalled();
     expect(mockConfirm).not.toHaveBeenCalled();
+  });
+
+  // A6/m2: the race handleEnsureRotationSchedule already solves — the component's
+  // `gamePlan` state can lag a subscription round-trip behind a row that already
+  // exists in the DB. The fallback must fetch it via a paginated listAll-style
+  // lookup (not a single-page `list` call) and proceed instead of returning false.
+  it("fetches a fresh GamePlan via the paginated listAll-style lookup when the component's gamePlan state is still null, and proceeds", async () => {
+    const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
+    const mockedFn = vi.mocked(mockedCalc);
+    mockedFn.mockReturnValue({ rotations: [], warnings: [] });
+
+    mockGamePlanList.mockResolvedValue({
+      data: [{ id: 'gp-fallback', rotationIntervalMinutes: 10, startingLineup: '[]' }],
+    });
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      lineup: [
+        { id: 'la-1', gameId: 'game-1', playerId: 'p1', positionId: 'pos1', isStarter: true },
+      ],
+      gamePlan: null,
+      plannedRotations: [],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await mockCaptures.planTabProps?.onGenerateRotations?.({
+        skipConfirm: true,
+        plannerSnapshot: {
+          startingLineup: new Map([['pos1', 'p1']]),
+          halfLengthMinutes: 30,
+          rotationIntervalMinutes: 10,
+        },
+      });
+    });
+
+    expect(mockGamePlanList).toHaveBeenCalled();
+    expect(result).toBe(true);
+  });
+
+  // A6/m2: GamePlan has no gameId secondary index, so a single unindexed-scan
+  // page can hold zero matching rows even though the row exists on page 2+.
+  it("pages through every GamePlan.list page (listAll, not a single-page list) to find a row sitting on page 2+", async () => {
+    const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
+    const mockedFn = vi.mocked(mockedCalc);
+    mockedFn.mockReturnValue({ rotations: [], warnings: [] });
+
+    mockGamePlanList
+      .mockResolvedValueOnce({ data: [], nextToken: 'page-2' })
+      .mockResolvedValueOnce({ data: [{ id: 'gp-page-2', rotationIntervalMinutes: 10, startingLineup: '[]' }], nextToken: null });
+
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      lineup: [
+        { id: 'la-1', gameId: 'game-1', playerId: 'p1', positionId: 'pos1', isStarter: true },
+      ],
+      gamePlan: null,
+      plannedRotations: [],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await mockCaptures.planTabProps?.onGenerateRotations?.({
+        skipConfirm: true,
+        plannerSnapshot: {
+          startingLineup: new Map([['pos1', 'p1']]),
+          halfLengthMinutes: 30,
+          rotationIntervalMinutes: 10,
+        },
+      });
+    });
+
+    expect(mockGamePlanList).toHaveBeenCalledTimes(2);
+    expect(result).toBe(true);
+  });
+
+  // U1: 'auto-mount' is a fully-silent background call — no showSuccess, no
+  // showWarning (even on the no-available-players early-return, since the mount
+  // effect's own eligibility check already requires a complete lineup), but the
+  // analytics event still fires, tagged with the trigger as its label.
+  it("trigger 'auto-mount': on a successful write, does not call showSuccess (or showWarning), and fires trackEvent with label 'auto-mount'", async () => {
+    const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
+    vi.mocked(mockedCalc).mockReturnValue({ rotations: [], warnings: [] });
+    const { showSuccess, showWarning } = await import("../../utils/toast");
+    const { trackEvent } = await import("../../utils/analytics");
+    const mockShowSuccess = vi.mocked(showSuccess);
+    const mockShowWarning = vi.mocked(showWarning);
+    const mockTrackEvent = vi.mocked(trackEvent);
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      lineup: [
+        { id: 'la-1', gameId: 'game-1', playerId: 'p1', positionId: 'pos1', isStarter: true },
+      ],
+      gamePlan: { id: 'gp-1', rotationIntervalMinutes: 10, startingLineup: '[]' } as any,
+      plannedRotations: [
+        { id: 'rot-1', rotationNumber: 1, gameMinute: 10, half: 1, plannedSubstitutions: '[]' } as any,
+      ],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await mockCaptures.planTabProps?.onGenerateRotations?.({
+        skipConfirm: true,
+        trigger: 'auto-mount',
+        plannerSnapshot: {
+          startingLineup: new Map([['pos1', 'p1']]),
+          halfLengthMinutes: 30,
+          rotationIntervalMinutes: 10,
+        },
+      });
+    });
+
+    expect(result).toBe(true);
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+    expect(mockShowWarning).not.toHaveBeenCalled();
+    expect(mockTrackEvent).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      'auto-mount',
+    );
+  });
+
+  // U1: 'auto-mount' is a fully-silent background call — the mount effect's own
+  // eligibility check already requires a complete lineup, so the no-available-players
+  // early return is an expected, silent no-op: no showWarning either.
+  it("trigger 'auto-mount': does not call showWarning on the no-available-players early-return path", async () => {
+    const { showWarning } = await import("../../utils/toast");
+    const mockShowWarning = vi.mocked(showWarning);
+    mockUseTeamData.mockReturnValue({ players: [], positions: [{ id: 'pos1', abbreviation: 'FW', role: 'FORWARD' }] });
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      lineup: [],
+      gamePlan: { id: 'gp-1', rotationIntervalMinutes: 10, startingLineup: '[]' } as any,
+      plannedRotations: [],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await mockCaptures.planTabProps?.onGenerateRotations?.({
+        skipConfirm: true,
+        trigger: 'auto-mount',
+        plannerSnapshot: { startingLineup: new Map(), halfLengthMinutes: 30, rotationIntervalMinutes: 10 },
+      });
+    });
+
+    expect(result).toBe(false); // no available players — mount effect's own eligibility requires a complete lineup
+    expect(mockShowWarning).not.toHaveBeenCalled();
+  });
+
+  it("trigger 'auto-dial': on a successful write, does not call the generic showSuccess, and fires trackEvent with label 'auto-dial'", async () => {
+    const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
+    vi.mocked(mockedCalc).mockReturnValue({ rotations: [], warnings: [] });
+    const { showSuccess } = await import("../../utils/toast");
+    const { trackEvent } = await import("../../utils/analytics");
+    const mockShowSuccess = vi.mocked(showSuccess);
+    const mockTrackEvent = vi.mocked(trackEvent);
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      lineup: [
+        { id: 'la-1', gameId: 'game-1', playerId: 'p1', positionId: 'pos1', isStarter: true },
+      ],
+      gamePlan: { id: 'gp-1', rotationIntervalMinutes: 10, startingLineup: '[]' } as any,
+      plannedRotations: [
+        { id: 'rot-1', rotationNumber: 1, gameMinute: 10, half: 1, plannedSubstitutions: '[]' } as any,
+      ],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await mockCaptures.planTabProps?.onGenerateRotations?.({
+        skipConfirm: true,
+        trigger: 'auto-dial',
+        plannerSnapshot: {
+          startingLineup: new Map([['pos1', 'p1']]),
+          halfLengthMinutes: 30,
+          rotationIntervalMinutes: 10,
+        },
+      });
+    });
+
+    expect(result).toBe(true);
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+    expect(mockTrackEvent).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      'auto-dial',
+    );
+  });
+
+  // U1: unlike 'auto-mount', a dial tap is something the coach explicitly asked for,
+  // so a warning that nothing happened is useful feedback here, not noise — availability
+  // could have changed between the tap and this call resolving.
+  it("trigger 'auto-dial': DOES call showWarning (not showSuccess) on the no-available-players early-return path", async () => {
+    const { showSuccess, showWarning } = await import("../../utils/toast");
+    const mockShowSuccess = vi.mocked(showSuccess);
+    const mockShowWarning = vi.mocked(showWarning);
+    mockUseTeamData.mockReturnValue({ players: [], positions: [{ id: 'pos1', abbreviation: 'FW', role: 'FORWARD' }] });
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      lineup: [],
+      gamePlan: { id: 'gp-1', rotationIntervalMinutes: 10, startingLineup: '[]' } as any,
+      plannedRotations: [],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await mockCaptures.planTabProps?.onGenerateRotations?.({
+        skipConfirm: true,
+        trigger: 'auto-dial',
+        plannerSnapshot: { startingLineup: new Map(), halfLengthMinutes: 30, rotationIntervalMinutes: 10 },
+      });
+    });
+
+    expect(result).toBe(false);
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+    expect(mockShowWarning).toHaveBeenCalled();
+  });
+
+  // Default/'manual' trigger: unchanged — both showSuccess and showWarning fire
+  // exactly as today, and trackEvent fires with no label.
+  it("trigger omitted ('manual'): keeps today's showSuccess/showWarning behavior and fires trackEvent with no label", async () => {
+    const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
+    const mockedFn = vi.mocked(mockedCalc);
+    mockedFn.mockReturnValue({ rotations: [], warnings: [] });
+    const { showSuccess } = await import("../../utils/toast");
+    const { trackEvent } = await import("../../utils/analytics");
+    const mockShowSuccess = vi.mocked(showSuccess);
+    const mockTrackEvent = vi.mocked(trackEvent);
+
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled', halfLengthMinutes: 30 },
+      lineup: [
+        { id: 'la-1', gameId: 'game-1', playerId: 'p1', positionId: 'pos1', isStarter: true },
+      ],
+      gamePlan: { id: 'gp-1', rotationIntervalMinutes: 10, startingLineup: '[]' } as any,
+      plannedRotations: [
+        { id: 'rot-1', rotationNumber: 1, gameMinute: 10, half: 1, plannedSubstitutions: '[]' } as any,
+      ],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    let result: boolean | undefined;
+    await act(async () => {
+      result = await mockCaptures.planTabProps?.onGenerateRotations?.({
+        skipConfirm: true,
+        plannerSnapshot: {
+          startingLineup: new Map([['pos1', 'p1']]),
+          halfLengthMinutes: 30,
+          rotationIntervalMinutes: 10,
+        },
+      });
+    });
+
+    expect(result).toBe(true);
+    expect(mockShowSuccess).toHaveBeenCalled();
+    expect(mockTrackEvent).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      undefined,
+    );
   });
 
   it("resolves false when the coach cancels the confirm dialog", async () => {

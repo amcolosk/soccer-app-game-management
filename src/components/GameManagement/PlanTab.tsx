@@ -37,6 +37,7 @@ import type {
   PlannedRotation,
 } from "./types";
 import type { GameMutationInput } from "../../hooks/useOfflineMutations";
+import { showSuccess } from "../../utils/toast";
 
 interface PlanConflict {
   playerId: string;
@@ -66,6 +67,16 @@ export interface PreviousGameSummary {
 export interface GenerateRotationsOptions {
   skipConfirm?: boolean;
   plannerSnapshot?: { startingLineup: Map<string, string>; halftimeLineup?: Map<string, string>; halfLengthMinutes: number; rotationIntervalMinutes: number };
+  /**
+   * U1: distinguishes a deliberate manual call (the default, including every
+   * pre-existing call site) from the two auto-apply paths this feature adds, so
+   * GameManagement.handleRecalculateRotations can branch its toast/analytics
+   * behavior three ways. 'auto-mount': the mount effect's fully-silent background
+   * call. 'auto-dial': a deliberate dial tap — still warns on no-available-players,
+   * but the generic recalculate success toast is suppressed in favor of PlanTab's
+   * own intensity-named toast.
+   */
+  trigger?: 'manual' | 'auto-mount' | 'auto-dial';
 }
 
 function applyUniqueAssignment(
@@ -149,6 +160,15 @@ interface PlanTabProps {
   onCloseCopyModal?: () => void;
   onCopyFromGame?: (sourceGameId: string) => Promise<void>;
   isCopyingPlan?: boolean;
+  /**
+   * A1/A2/A3/A4: the mount auto-apply effect's own eligibility signals, threaded from
+   * useGameSubscriptions via GameManagement. All default to `false` when omitted (e.g. the
+   * readOnly mount doesn't pass them) so a caller that doesn't wire these up can never
+   * accidentally satisfy eligibility.
+   */
+  isGamePlanSynced?: boolean;
+  isLineupSynced?: boolean;
+  arePlannedRotationsLoaded?: boolean;
 }
 
 /**
@@ -192,6 +212,9 @@ export function PlanTab({
   onCloseCopyModal,
   onCopyFromGame,
   isCopyingPlan = false,
+  isGamePlanSynced = false,
+  isLineupSynced = false,
+  arePlannedRotationsLoaded = false,
 }: PlanTabProps) {
   const lineupPlayerIds = lineup.filter(l => l.isStarter).map(l => l.playerId);
   const isScheduled = game.status === "scheduled";
@@ -875,6 +898,127 @@ export function PlanTab({
     await saveHalfLength(team.halfLengthMinutes ?? 30);
   }, [saveHalfLength, team.halfLengthMinutes]);
 
+  // ─── Auto-apply rotation settings (Req 1/2) ──────────────────────────────
+  // Both the mount effect (Req 1, below) and the dial (Req 2, below) funnel
+  // through this one helper so save-then-generate-then-feedback stays a single
+  // code path. See docs/plans/AUTO-APPLY-ROTATION-PLAN.md.
+  const [isApplyingIntensity, setIsApplyingIntensity] = useState(false);
+  // U1/Minor b: which dial button is mid-flight, for its own "Applying…" label.
+  const [pendingIntensityButton, setPendingIntensityButton] = useState<RotationIntensity | null>(null);
+  // U2: aria-live="polite" announcement text for both auto-apply paths.
+  const [liveStatusMessage, setLiveStatusMessage] = useState('');
+  // U2: set true right after an auto-apply's generate call resolves, so the
+  // refinement effect below knows to append a fresh rotation count.
+  const pendingLiveCountRef = useRef(false);
+  // A1/A3: latches once the mount effect's auto-apply attempt actually starts.
+  const autoApplyAttemptedRef = useRef(false);
+
+  const applyRotationSettingsAndGenerate = useCallback(async (
+    minutes: number,
+    trigger: 'auto-mount' | 'auto-dial',
+    intensityLabel?: string,
+  ) => {
+    if (!isScheduled || readOnly || !onGenerateRotations || isApplyingIntensity) return;
+    setIsApplyingIntensity(true);
+    try {
+      const saved = await planner.savePlan({ rotationIntervalMinutes: minutes });
+      if (!saved) return; // another save/generate was already in flight; abort cleanly
+      const snapshot = {
+        startingLineup: new Map(planner.draft.startingLineup),
+        halftimeLineup: new Map(effectiveHalftimeLineup),
+        halfLengthMinutes: halfLengthInput,
+        rotationIntervalMinutes: minutes,
+      };
+      await onGenerateRotations({ skipConfirm: true, trigger, plannerSnapshot: snapshot });
+      // U1: distinct, trigger-specific success feedback — the dial gets its own
+      // brief toast naming the intensity; the mount effect stays fully silent
+      // (GameManagement.tsx already suppresses the generic recalculate toast
+      // for both auto triggers per file 3 — this is the ONLY visible success
+      // toast for the dial path).
+      if (trigger === 'auto-dial' && intensityLabel) {
+        showSuccess(`Rotation plan updated — ${intensityLabel}`);
+      }
+      // U2: aria-live announcement for BOTH auto paths, independent of the
+      // toast above. Rotation count isn't known synchronously here (the
+      // generate call's effects land via the `plannedRotations` subscription
+      // on a later render) — set an immediate message without a count, then
+      // let the effect below (watching `plannedRotations.length`) refine it
+      // once the fresher count arrives.
+      setLiveStatusMessage(
+        trigger === 'auto-dial'
+          ? `Rotation plan updated to ${intensityLabel ?? 'selected intensity'}`
+          : 'Rotation plan generated'
+      );
+      pendingLiveCountRef.current = true; // tell the refinement effect below a count update is expected
+    } catch (err) {
+      // savePlan already calls showError + rethrows on failure (useGamePlanner.ts) —
+      // do NOT call showError again here, that would double-toast the same failure.
+      // Just log and let the attempt end; the mount effect's A3 isMutating-gated
+      // re-fire (or the manual "Regenerate Rotations" button) remains the recovery path.
+      console.error('applyRotationSettingsAndGenerate failed', err);
+    } finally {
+      setIsApplyingIntensity(false);
+      setPendingIntensityButton(null);
+    }
+  }, [isScheduled, readOnly, onGenerateRotations, isApplyingIntensity, planner, effectiveHalftimeLineup, halfLengthInput]);
+
+  // U2 refinement: once a generate just ran (pendingLiveCountRef) and a fresh
+  // plannedRotations count lands, append it to the live message so screen
+  // readers get the count without the helper having to block on the
+  // subscription round-trip. Doesn't re-fire on unrelated rotation-count
+  // changes (e.g. a manual "Regenerate Rotations" click), only right after an
+  // auto-apply path set the flag.
+  useEffect(() => {
+    if (!pendingLiveCountRef.current) return;
+    pendingLiveCountRef.current = false;
+    setLiveStatusMessage((prev) => `${prev}, ${plannedRotations.length} rotations`);
+  }, [plannedRotations.length]);
+
+  // Req 1 — auto-apply on mount (A1/A3 — FINAL design). Invariant, stated
+  // explicitly: this effect never creates a GamePlan. It requires
+  // `gamePlan != null` as part of eligibility and only ever calls
+  // applyRotationSettingsAndGenerate, whose savePlan({ rotationIntervalMinutes })
+  // call runs against that already-existing plan (an update, not a create) —
+  // because by the time this condition is true, the pill-tap path
+  // (updateStartingLineup) has already created the row. If `gamePlan` is still
+  // `null` (a genuinely blank scheduled game, zero lineup taps yet), the effect
+  // is simply ineligible and does nothing; there is no code path in this effect
+  // that originates a GamePlan.
+  const fieldSize = team.maxPlayersOnField || positions.length;
+
+  useEffect(() => {
+    if (version !== "new" || !isScheduled || readOnly) return;
+    if (autoApplyAttemptedRef.current) return;
+    if (!isGamePlanSynced || !isLineupSynced || !arePlannedRotationsLoaded) return;
+    if (gamePlan == null) return; // no plan exists yet — nothing to generate onto; this effect never creates one
+    if (plannedRotations.length > 0) return; // a plan with rotations already exists; never touch it
+    if (planner.draft.startingLineup.size < fieldSize) return; // lineup not complete yet; keep re-checking
+    if (planner.isMutating) return; // A3: a mutator (e.g. the pill tap that just created `gamePlan`) is still in flight
+    autoApplyAttemptedRef.current = true; // latch only now that an attempt is actually starting
+    void applyRotationSettingsAndGenerate(
+      mapIntensityToRotationInterval("normal", halfLengthInput),
+      'auto-mount' // U1: fully-silent background trigger — no toast, aria-live only
+    );
+  }, [
+    version, isScheduled, readOnly,
+    isGamePlanSynced, isLineupSynced, arePlannedRotationsLoaded,
+    gamePlan, plannedRotations.length, planner.draft.startingLineup.size, fieldSize,
+    planner.isMutating, halfLengthInput, applyRotationSettingsAndGenerate,
+  ]);
+
+  // Req 2 — dial auto-apply. Passes the tapped preset's display label through
+  // to the shared helper so it can show its own distinct success toast, and
+  // tracks which specific button is mid-flight for its own "Applying…" label.
+  const handleIntensitySelect = useCallback((intensity: RotationIntensity, label: string) => {
+    if (!isScheduled || readOnly || isApplyingIntensity) return;
+    const minutes = mapIntensityToRotationInterval(intensity, halfLengthInput);
+    setPendingIntensityButton(intensity); // Minor (b): which button shows "Applying…"
+    void (async () => {
+      await planner.updateRotationInterval(minutes); // local UI sync only
+      await applyRotationSettingsAndGenerate(minutes, 'auto-dial', label);
+    })();
+  }, [isScheduled, readOnly, isApplyingIntensity, halfLengthInput, planner, applyRotationSettingsAndGenerate]);
+
   /**
    * Triggers rotation generation and, only once it resolves `true` (a confirmed, successful
    * write), captures the pre-click fingerprint of `plannedRotations` so the post-generate
@@ -1131,13 +1275,10 @@ export function PlanTab({
                             activeIntensity === intensity ? " rotation-intensity-dial__option--active" : ""
                           }`}
                           aria-pressed={activeIntensity === intensity}
-                          onClick={() =>
-                            void handleRotationIntervalChange(
-                              mapIntensityToRotationInterval(intensity, halfLengthInput)
-                            )
-                          }
+                          disabled={isApplyingIntensity || isRecalculating}
+                          onClick={() => handleIntensitySelect(intensity, label)}
                         >
-                          {label}
+                          {pendingIntensityButton === intensity ? "Applying…" : label}
                         </button>
                       ))}
                     </div>
@@ -1146,6 +1287,9 @@ export function PlanTab({
                         Custom &mdash; see Advanced settings below for your exact values.
                       </p>
                     )}
+                    {/* U2: aria-live status region for both auto-apply paths (mount + dial),
+                        reusing this file's existing role="status" aria-live="polite" pattern. */}
+                    <div className="sr-only" role="status" aria-live="polite">{liveStatusMessage}</div>
                   </div>
                 );
               })()}
@@ -1418,13 +1562,19 @@ export function PlanTab({
             </>
           )}
 
-          <button
-            onClick={handleSavePlan}
-            disabled={isSavingPlan || isRecalculating || (!!gamePlan && !planner.isDirty && !hasPendingHalfLengthSave)}
-            className={version === "new" ? "btn-secondary plan-tab__save-btn" : "btn-primary plan-tab__save-btn"}
-          >
-            {isSavingPlan ? "Saving Plan..." : "Save Plan"}
-          </button>
+          {/* U3: version === "classic" always renders this; version === "new" renders it only
+              while the Advanced disclosure is open OR there's an actual unsaved change pending
+              (planner.isDirty) — so it doesn't vanish while there's something to save just
+              because the disclosure happens to be collapsed. */}
+          {(version !== "new" || advancedTimingOpen || planner.isDirty) && (
+            <button
+              onClick={handleSavePlan}
+              disabled={isSavingPlan || isRecalculating || isApplyingIntensity || (!!gamePlan && !planner.isDirty && !hasPendingHalfLengthSave)}
+              className={version === "new" ? "btn-secondary plan-tab__save-btn" : "btn-primary plan-tab__save-btn"}
+            >
+              {isSavingPlan ? "Saving Plan..." : "Save Plan"}
+            </button>
+          )}
 
           {version === "classic" && (
             // UI-VERSION-CLASSIC: Generate/Copy stay inside the settings card, unchanged order.
@@ -1531,13 +1681,17 @@ export function PlanTab({
         <div className="plan-tab__generate-row">
           <p className="rotation-settings-section-label">Populate Rotations</p>
 
+          {/* Req 4: relabeled "Regenerate Rotations" for 'new' mode — by the time a coach can
+              see this button, a plan has very likely already been auto-generated (Req 1) or just
+              regenerated by their last dial tap (Req 2); this button's remaining job is
+              rebalancing after a manual edit auto-apply doesn't cover. */}
           {onGenerateRotations && (
             <button
               onClick={handleGenerateClick}
               disabled={isRecalculating}
               className="btn-secondary plan-tab__generate-btn"
             >
-              {isRecalculating ? "Generating..." : "Generate Rotations"}
+              {isRecalculating ? "Regenerating..." : "Regenerate Rotations"}
             </button>
           )}
 
@@ -1552,15 +1706,19 @@ export function PlanTab({
             </button>
           )}
 
+          {/* U4: exact state-to-copy table (not to be swapped) — see the plan's Req 4 section.
+              hasNoPlans: no GamePlan exists yet (A1 invariant — nothing can happen until the
+              coach taps a Start pill), so lineup-first copy. !hasNoPlans && zero rotations: a
+              plan already exists but rotation eligibility is still resolving, so in-progress copy. */}
           {hasNoPlans && (
             <p className="plan-tab__empty-state">
-              No plan yet. Set rotation settings and lineup to create your plan.
+              Assign a starting lineup to generate your rotation plan automatically.
             </p>
           )}
 
           {!hasNoPlans && effectivePlannedRotations.length === 0 && (
             <p className="plan-tab__empty-state">
-              Configure schedule settings and save to create your timeline.
+              Setting up your rotation plan…
             </p>
           )}
 
