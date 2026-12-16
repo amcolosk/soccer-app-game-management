@@ -205,19 +205,20 @@ async function ensureSeedRoster(page: Page): Promise<void> {
 }
 
 async function ensureStartingLineup(page: Page): Promise<void> {
-  // Ensure all rostered players are marked available before assigning starters.
-  const availabilityCards = page.locator('.availability-grid .availability-card');
-  const availabilityCount = await availabilityCards.count();
-  for (let i = 0; i < availabilityCount; i += 1) {
-    const card = availabilityCards.nth(i);
-    for (let attempts = 0; attempts < 4; attempts += 1) {
-      const status = ((await card.locator('.availability-status').textContent()) ?? '').trim();
-      if (status === '✓') {
-        break;
-      }
-      await card.click();
-      await page.waitForTimeout(UI_TIMING.QUICK);
+  // Ensure all rostered players are marked available before assigning starters —
+  // click "Undo" on every exception row until none remain.
+  for (let attempts = 0; attempts < 20; attempts += 1) {
+    const undoButtons = page.locator('.availability-exception-row .availability-exception-undo');
+    if (await undoButtons.count() === 0) {
+      break;
     }
+    const undoButton = undoButtons.first();
+    await undoButton.click();
+    // The per-player pending guard disables this button while its write is in
+    // flight — wait for it to re-enable (or detach once the row is removed)
+    // rather than a fixed sleep, since the write duration can vary under CI.
+    await undoButton.waitFor({ state: 'detached' }).catch(() => undoButton.isEnabled());
+    await page.waitForTimeout(UI_TIMING.QUICK);
   }
 
   const planTab = page.getByRole('tab', { name: /^Plan$/i });

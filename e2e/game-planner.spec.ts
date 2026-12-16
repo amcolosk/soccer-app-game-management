@@ -249,7 +249,7 @@ test.describe('Game Planner with Timeline', () => {
     await expect(page.getByRole('tab', { name: /^Plan$/i })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.game-management')).toBeVisible({ timeout: 5000 });
     await expect(page.getByRole('heading', { name: /Player Availability/i })).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('.availability-grid')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.availability-banner')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.position-lineup-grid')).toBeVisible({ timeout: 5000 });
 
     await assignStartingLineup(page);

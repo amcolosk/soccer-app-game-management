@@ -174,9 +174,10 @@ export const HELP_CONTENT: HelpContentRegistry = {
       {
         title: 'Mark a player\'s availability',
         steps: [
-          'Find the player in the availability grid.',
-          'Tap their availability chip to cycle through statuses.',
-          'Choose Available, Absent, or Late Arrival.',
+          'Tap "+ Mark a player unavailable".',
+          'Pick the player from the list of available players.',
+          'Choose their status: Absent, Late Arrival, or Injured.',
+          'To change or clear a status later, tap their status pill in the exceptions list to pick a new one, or tap "Undo" to mark them available again.',
         ],
       },
       {
