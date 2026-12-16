@@ -1,3 +1,4 @@
+import { getEffectivePreferredPositions } from "../../../utils/playTimeCalculations";
 import type {
   FormationPosition,
   PlayerWithRoster,
@@ -12,12 +13,15 @@ interface InteractionAdapterConfig {
   onSubstitute: (position: FormationPosition) => void;
   onQuickReplace: (position: FormationPosition) => void;
   onStarterLimitReached: (message: string) => void;
+  /** Positions left empty after a red-card send-off. */
+  lockedPositionIds?: ReadonlySet<string>;
 }
 
 export interface PositionInteraction {
   canTap: boolean;
   title: string;
   onTap: () => void;
+  locked?: boolean;
 }
 
 function isStatusSupported(status: string): status is SupportedShapeStatus {
@@ -32,6 +36,7 @@ export function createLineupInteractionAdapter(config: InteractionAdapterConfig)
     onSubstitute,
     onQuickReplace,
     onStarterLimitReached,
+    lockedPositionIds,
   } = config;
 
   const getEmptyNodeInteraction = (position: FormationPosition): PositionInteraction => {
@@ -44,16 +49,20 @@ export function createLineupInteractionAdapter(config: InteractionAdapterConfig)
     }
 
     if (gameStatus === "in-progress") {
+      const locked = lockedPositionIds?.has(position.id) ?? false;
       return {
         canTap: false,
-        title: "Assign players in scheduled or halftime",
+        locked,
+        title: locked ? "Sent off. Position stays empty" : "Assign players in scheduled or halftime",
         onTap: () => undefined,
       };
     }
 
+    const locked = lockedPositionIds?.has(position.id) ?? false;
     return {
       canTap: true,
-      title: "Tap to assign player",
+      locked,
+      title: locked ? "Locked after a red card. Tap to assign anyway" : "Tap to assign player",
       onTap: () => {
         if (startersCount >= maxStarters) {
           onStarterLimitReached(`Maximum ${maxStarters} starters allowed`);
@@ -94,27 +103,34 @@ export function createLineupInteractionAdapter(config: InteractionAdapterConfig)
   };
 }
 
-function parsePreferredPositionIds(preferredPositions: string | null | undefined): Set<string> {
-  if (!preferredPositions) return new Set();
-  return new Set(
-    preferredPositions
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean),
-  );
-}
-
 export function playerHasPreferredPositions(
-  player: Pick<PlayerWithRoster, "preferredPositions">,
+  player: Pick<PlayerWithRoster, "preferredPositions" | "learnedPositionIds">,
 ): boolean {
-  return parsePreferredPositionIds(player.preferredPositions).size > 0;
+  return getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds).positionIds.length > 0;
 }
 
 export function playerPreferredForPosition(
-  player: Pick<PlayerWithRoster, "preferredPositions">,
+  player: Pick<PlayerWithRoster, "preferredPositions" | "learnedPositionIds">,
   positionId: string,
 ): boolean {
-  return parsePreferredPositionIds(player.preferredPositions).has(positionId);
+  return getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds).positionIds.includes(positionId);
+}
+
+/**
+ * UI-fit classification for a single player/position pair: 'hand-set' when
+ * the player's hand-set preferredPositions covers this position, 'learned'
+ * when only learned data does, else null. Matches this file's existing
+ * id-only comparison semantics (NOT the three-way id/name/abbreviation
+ * match SubstitutionPanel.tsx uses) -- LineupShapeView.tsx's "Fit" badge and
+ * BenchTab.tsx's bench ordering have only ever compared by id here.
+ */
+export function getPreferredPositionFit(
+  player: Pick<PlayerWithRoster, "preferredPositions" | "learnedPositionIds">,
+  positionId: string,
+): 'hand-set' | 'learned' | null {
+  const { positionIds, source } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
+  if (source === 'none' || !positionIds.includes(positionId)) return null;
+  return source;
 }
 
 export function sortBenchPlayersByPriority(params: {
@@ -138,7 +154,7 @@ export function createDeterministicBenchComparator(params: {
 }) {
   const { currentPositionId, getPlayTimeSeconds } = params;
 
-  return (a: Pick<PlayerWithRoster, "id" | "playerNumber" | "preferredPositions">, b: Pick<PlayerWithRoster, "id" | "playerNumber" | "preferredPositions">): number => {
+  return (a: Pick<PlayerWithRoster, "id" | "playerNumber" | "preferredPositions" | "learnedPositionIds">, b: Pick<PlayerWithRoster, "id" | "playerNumber" | "preferredPositions" | "learnedPositionIds">): number => {
     const aPlayTime = getPlayTimeSeconds(a.id);
     const bPlayTime = getPlayTimeSeconds(b.id);
     if (aPlayTime !== bPlayTime) {

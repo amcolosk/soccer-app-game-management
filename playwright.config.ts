@@ -57,7 +57,23 @@ export default defineConfig({
         '**/player-management.spec.ts',
         '**/data-isolation.spec.ts',
         '**/safe-deletes.spec.ts',
+        // nav-shell-classic-regression is itself small/fast — the whole file
+        // joins smoke, not just a subset of its cases (Phase 3 Item 1, m6).
+        '**/nav-shell-classic-regression.spec.ts',
       ],
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], storageState: '.auth/user1.json' },
+    },
+    {
+      // Second 'smoke'-named project entry (Playwright allows multiple
+      // project entries to share a name; `--project=smoke` runs all of
+      // them) — isolates nav-shell.spec.ts's two fastest/most-foundational
+      // cases (tagged '@smoke' in their titles below) from the rest of that
+      // file's slower live-transition/tick-cadence assertions, which stay
+      // full-suite-only (Phase 3 Item 1, m6).
+      name: 'smoke',
+      testMatch: ['**/nav-shell.spec.ts'],
+      grep: /@smoke\b/,
       dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], storageState: '.auth/user1.json' },
     },

@@ -1,5 +1,6 @@
 import { DEFAULT_FORM_VALUES } from '../constants/gameConfig';
 import type { Team, Player, TeamRoster, Formation, FormationPositionRole } from '../types/schema';
+import { getAgeGroupPreset } from '../utils/teamDefaultsUtils';
 
 // ============================================================
 // Player Form Reducer
@@ -152,13 +153,55 @@ export interface TeamFormState {
 }
 
 export type TeamFormAction =
-  | { type: 'START_CREATE' }
+  | { type: 'START_CREATE'; preselectAgeGroupKey?: string }
   | { type: 'SET_FIELD'; field: 'name' | 'maxPlayers' | 'halfLength' | 'selectedFormation' | 'sport' | 'gameFormat'; value: string }
   | { type: 'EDIT_TEAM'; team: Team }
   | { type: 'REFRESH_EDITING'; team: Team }
   | { type: 'TOGGLE_EXPAND'; teamId: string }
   | { type: 'RESET' }
-  | { type: 'RESET_IF_EDITING'; teamId: string };
+  | { type: 'RESET_IF_EDITING'; teamId: string }
+  // Phase 2 Item 4 ('new' Interface Mode only). Dedicated action, NOT a
+  // SET_FIELD/'ageGroupKey' branch -- no ageGroupKey field exists on
+  // TeamFormState at all; the age-group select's displayed value is always
+  // re-derived from current maxPlayers/halfLength (see findExactAgeGroupKey
+  // in Management.tsx), never read back from a separately-stored key.
+  // currentSelectedFormationPlayerCount is resolved by the caller
+  // (Management.tsx's resolveSelectedFormationPlayerCount, covering both
+  // accessibleFormations and FORMATION_TEMPLATES) -- this reducer does no
+  // formation lookup itself.
+  | { type: 'APPLY_AGE_GROUP_PRESET'; ageGroupKey: string; currentSelectedFormationPlayerCount?: number };
+
+/** Shared by APPLY_AGE_GROUP_PRESET and START_CREATE's optional
+ * preselectAgeGroupKey -- looks up the preset and fills maxPlayers/
+ * halfLength (as strings, matching the existing string-typed draft fields).
+ * Unknown/empty key leaves the fields untouched. */
+function applyAgeGroupPreset(
+  state: TeamFormState,
+  ageGroupKey: string,
+  currentSelectedFormationPlayerCount?: number,
+): TeamFormState {
+  const preset = getAgeGroupPreset(ageGroupKey);
+  if (!preset) return state;
+
+  const next: TeamFormState = {
+    ...state,
+    maxPlayers: String(preset.maxPlayersOnField),
+    halfLength: String(preset.halfLengthMinutes),
+  };
+
+  // [architect-confirm, Major -- fixed] Clear a mismatched selectedFormation
+  // -- covers both built-in templates and a coach's own custom "My
+  // Formations" (both arrive here via the same resolved player-count
+  // payload from Management.tsx).
+  if (
+    currentSelectedFormationPlayerCount !== undefined
+    && currentSelectedFormationPlayerCount !== preset.maxPlayersOnField
+  ) {
+    next.selectedFormation = '';
+  }
+
+  return next;
+}
 
 export const initialTeamForm: TeamFormState = {
   isCreating: false,
@@ -174,10 +217,18 @@ export const initialTeamForm: TeamFormState = {
 
 export function teamFormReducer(state: TeamFormState, action: TeamFormAction): TeamFormState {
   switch (action.type) {
-    case 'START_CREATE':
-      return { ...initialTeamForm, isCreating: true, expandedTeamId: state.expandedTeamId };
+    case 'START_CREATE': {
+      const fresh: TeamFormState = { ...initialTeamForm, isCreating: true, expandedTeamId: state.expandedTeamId };
+      if (!action.preselectAgeGroupKey) return fresh;
+      // No currentSelectedFormationPlayerCount payload needed here --
+      // selectedFormation is always '' immediately after START_CREATE, so
+      // there's nothing yet to mismatch.
+      return applyAgeGroupPreset(fresh, action.preselectAgeGroupKey);
+    }
     case 'SET_FIELD':
       return { ...state, [action.field]: action.value };
+    case 'APPLY_AGE_GROUP_PRESET':
+      return applyAgeGroupPreset(state, action.ageGroupKey, action.currentSelectedFormationPlayerCount);
     case 'EDIT_TEAM':
       return {
         ...state,

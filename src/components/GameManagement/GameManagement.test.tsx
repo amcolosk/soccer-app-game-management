@@ -39,9 +39,6 @@ const {
   mockPlannedRotationUpdate,
   mockPlannedRotationDelete,
   mockPlannedRotationList,
-  mockGamePlanList,
-  mockGamePlanCreate,
-  mockGamePlanUpdate,
 } = vi.hoisted(() => ({
   mockLineupDelete:      vi.fn().mockResolvedValue({}),
   mockLineupCreate:      vi.fn().mockResolvedValue({ data: { id: "la-new" } }),
@@ -64,9 +61,6 @@ const {
   mockPlannedRotationUpdate: vi.fn().mockResolvedValue({ data: {} }),
   mockPlannedRotationDelete: vi.fn().mockResolvedValue({ data: {} }),
   mockPlannedRotationList: vi.fn().mockResolvedValue({ data: [] }),
-  mockGamePlanList: vi.fn().mockResolvedValue({ data: [] }),
-  mockGamePlanCreate: vi.fn().mockResolvedValue({ data: { id: 'plan-new' } }),
-  mockGamePlanUpdate: vi.fn().mockResolvedValue({ data: { id: 'plan-1' } }),
 }));
 
 const { mockConfirm } = vi.hoisted(() => ({
@@ -86,11 +80,6 @@ vi.mock("aws-amplify/data", () => ({
       PlayTimeRecord: {
         create: mockPlayTimeCreate,
         list:   mockPlayTimeList,
-      },
-      GamePlan: {
-        list: mockGamePlanList,
-        create: mockGamePlanCreate,
-        update: mockGamePlanUpdate,
       },
       PlannedRotation: {
         create: mockPlannedRotationCreate,
@@ -280,8 +269,6 @@ vi.mock("../../utils/analytics", () => ({
     TIMER_GAP_ADJUSTED: { category: "GameDay", action: "Timer Gap Adjusted" },
     ROTATION_RECALCULATED: { category: "GameDay", action: "Rotation Recalculated" },
     ROTATION_WIDGET_OPENED: { category: "GameDay", action: "Rotation Widget Opened" },
-    SAVE_LINEUP_TEMPLATE: { category: "GamePlanner", action: "Save Lineup Template" },
-    LOAD_LINEUP_TEMPLATE: { category: "GamePlanner", action: "Load Lineup Template" },
   },
 }));
 vi.mock("../../utils/toast", () => ({
@@ -3715,6 +3702,19 @@ describe("GameManagement – Goals/Shots/Saves segmented control", () => {
   });
 });
 
+  it("does not render the segmented control or ShotSaveTracker during halftime, matching Goal's existing behavior", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "halftime" },
+    });
+    renderComponent();
+
+    expect(screen.queryByRole("tablist", { name: "Goals sub-view" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("goal-tracker")).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/shot-save-tracker/)).not.toBeInTheDocument();
+  });
+});
+
 
 // ---------------------------------------------------------------------------
 // Lineup templates: halftime conflicts and applyLineupTemplate
@@ -3888,5 +3888,713 @@ describe("GameManagement – lineup templates", () => {
       act(async () => { await mockCaptures.planTabProps.onApplyLineupTemplate(applied()); })
     ).rejects.toThrow(/apply the template again/i);
     expect(mockGamePlanUpdate).toHaveBeenCalledTimes(1);
+  });
+});
+// ---------------------------------------------------------------------------
+
+const makeShotRecord = (id: string, takenByUs: boolean, outcome: string | null) => ({
+  id,
+  gameId: 'game-1',
+  playerId: null,
+  takenByUs,
+  outcome,
+  gameSeconds: 100,
+  half: 1,
+  timestamp: new Date().toISOString(),
+  coaches: ['coach-1'],
+} as any);
+
+describe("GameManagement – CompletedGameStats integration", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCompletedGameStatsCaptures.shotsProp = undefined;
+    mockCompletedGameStatsCaptures.opponentNameProp = undefined;
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+  });
+
+  it("renders CompletedGameStats in completed state", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'completed', elapsedSeconds: 3600 },
+    });
+    renderWithRouter(
+      <GameManagement game={{ ...mockGame, status: 'completed' }} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(screen.getByTestId("completed-game-stats")).toBeInTheDocument();
+  });
+
+  it("does not render CompletedGameStats outside completed state", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'in-progress' },
+    });
+    renderWithRouter(
+      <GameManagement game={{ ...mockGame, status: 'in-progress' }} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(screen.queryByTestId("completed-game-stats")).not.toBeInTheDocument();
+  });
+
+  it("passes the live shots and opponent name through to CompletedGameStats", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'completed', elapsedSeconds: 3600, opponent: 'Lions' },
+      shots: [makeShotRecord("s1", true, "GOAL"), makeShotRecord("s2", false, "SAVED")],
+    });
+    renderWithRouter(
+      <GameManagement game={{ ...mockGame, status: 'completed' }} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect((mockCompletedGameStatsCaptures.shotsProp as unknown[]).length).toBe(2);
+    expect(mockCompletedGameStatsCaptures.opponentNameProp).toBe('Lions');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Planner role-completeness gate (Explicit Formation Position Roles)
+// ---------------------------------------------------------------------------
+describe("GameManagement – planner blocked until all positions have a role", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled' },
+    });
+    // Phase 3 Item 2 -- these tests assert a hard-coded 'classic' href for
+    // the "Go to Formation Editor" link; pin the version explicitly rather
+    // than relying on `vi.clearAllMocks()` to reset `mockUseUIVersion`'s
+    // `mockReturnValue` (it doesn't -- only `mock.calls`/`mock.results` are
+    // cleared), since an earlier describe block in this file leaves it set
+    // to 'new' with no cleanup of its own.
+    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
+  });
+
+  it("shows the role-assignment banner and hides PlanTab when a position is missing a role", async () => {
+    mockUseTeamData.mockReturnValue({
+      players: [],
+      positions: [
+        { id: 'pos-gk', abbreviation: 'GK', role: 'GOALKEEPER' },
+        { id: 'pos-fw', abbreviation: 'FW' }, // missing role
+      ],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    const banner = await screen.findByRole('alert');
+    expect(within(banner).getByText(/formation needs role assignment/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /go to formation editor/i })).toHaveAttribute(
+      'href',
+      '/manage?section=formations'
+    );
+    expect(screen.queryByTestId('plan-tab')).not.toBeInTheDocument();
+  });
+
+  it("M6 -- the 'Go to Formation Editor' link points at the Formations library under version 'new'", async () => {
+    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+    mockUseTeamData.mockReturnValue({
+      players: [],
+      positions: [
+        { id: 'pos-gk', abbreviation: 'GK', role: 'GOALKEEPER' },
+        { id: 'pos-fw', abbreviation: 'FW' }, // missing role
+      ],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    await screen.findByRole('alert');
+    expect(screen.getByRole('link', { name: /go to formation editor/i })).toHaveAttribute(
+      'href',
+      '/manage/formations'
+    );
+  });
+
+  it("renders PlanTab normally once every position has a role", async () => {
+    mockUseTeamData.mockReturnValue({
+      players: [],
+      positions: [
+        { id: 'pos-gk', abbreviation: 'GK', role: 'GOALKEEPER' },
+        { id: 'pos-fw', abbreviation: 'FW', role: 'FORWARD' },
+      ],
+    });
+
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
+
+    expect(await screen.findByTestId('plan-tab')).toBeInTheDocument();
+    expect(screen.queryByText(/formation needs role assignment/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("GameManagement – archived team banner", () => {
+  const archivedTeam = { ...mockTeam, status: 'archived', archivedAt: '2026-07-01T12:00:00.000Z' };
+  // Midday-UTC timestamp — a midnight-UTC value rolls back to the previous
+  // local day under toLocaleDateString on any UTC-negative machine (no TZ
+  // pinning in this repo's test config). Matches the precedent in
+  // src/utils/teamUtils.test.ts line 73.
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+    mockUseGameSubscriptions.mockReturnValue(defaultSubscription);
+  });
+
+  it.each(['scheduled', 'in-progress', 'halftime', 'completed'])(
+    'shows the archived-team banner when game.status is %s',
+    (status) => {
+      // Drive the rendered state through the mocked hook's `gameState`, not
+      // through the `game` prop — see correction note above. `game={mockGame}`
+      // is still passed because GameManagement requires a `game` prop to
+      // render at all; it plays no role in which state layout appears once
+      // useGameSubscriptions is mocked.
+      mockUseGameSubscriptions.mockReturnValue({
+        ...defaultSubscription,
+        gameState: { ...defaultSubscription.gameState, status },
+      });
+      renderWithRouter(
+        <GameManagement game={mockGame} team={archivedTeam} onBack={vi.fn()} />
+      );
+      expect(
+        screen.getByText(/Archived Team — Read-Only \(Archived Jul 1, 2026\)/)
+      ).toBeInTheDocument();
+    }
+  );
+
+  it('does not show the archived-team banner for an active team', () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'scheduled' },
+    });
+    renderComponent(); // uses the unmodified mockTeam — no `status` field
+    expect(screen.queryByText(/Archived Team/)).not.toBeInTheDocument();
+  });
+});
+
+describe("GameManagement – timer gap confirmation wiring (Issue B)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockConfirm.mockResolvedValue(true);
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+    mockUseGameSubscriptions.mockReturnValue(defaultSubscription);
+  });
+
+  it('asks for confirmation when useGameSubscriptions reports a pending gap correction, and resolves it with the answer', async () => {
+    const resolveGapCorrection = vi.fn();
+    mockConfirm.mockResolvedValue(true);
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'in-progress' },
+      pendingGapCorrection: { priorElapsed: 2000, proposedElapsed: 2900, gapSeconds: 900 },
+      resolveGapCorrection,
+    });
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(mockConfirm).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Was play stopped?',
+          message: expect.stringContaining('15 minutes'),
+        })
+      );
+    });
+    await waitFor(() => {
+      expect(resolveGapCorrection).toHaveBeenCalledWith(true);
+    });
+  });
+
+  it('resolves with false when the coach declines the proposed gap', async () => {
+    const resolveGapCorrection = vi.fn();
+    mockConfirm.mockResolvedValue(false);
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: 'in-progress' },
+      pendingGapCorrection: { priorElapsed: 2000, proposedElapsed: 2900, gapSeconds: 900 },
+      resolveGapCorrection,
+    });
+
+    renderComponent();
+
+    await waitFor(() => {
+      expect(resolveGapCorrection).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it('does not call confirm when there is no pending gap correction', async () => {
+    mockUseGameSubscriptions.mockReturnValue(defaultSubscription); // pendingGapCorrection: null
+
+    renderComponent();
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(mockConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("GameManagement – Goals/Shots/Saves segmented control", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+  });
+
+  it("defaults to the Goals sub-view in the scheduled goals tabpanel", async () => {
+    const user = userEvent.setup();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "scheduled" },
+    });
+    // Scheduled status always resets activeTab to 'plan' on mount (existing
+    // behavior, unrelated to this feature) — navigate to the Goals tab
+    // explicitly rather than relying on the initialTab prop.
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    await user.click(screen.getByRole("tab", { name: "Goals" }));
+
+    expect(screen.getByRole("tablist", { name: "Goals sub-view" })).toBeInTheDocument();
+    expect(screen.getByTestId("goal-tracker")).toBeInTheDocument();
+    expect(screen.queryByTestId(/shot-save-tracker/)).not.toBeInTheDocument();
+  });
+
+  it("switches to the Shots sub-view when the Shots pill is clicked (scheduled)", async () => {
+    const user = userEvent.setup();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "scheduled" },
+    });
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    await user.click(screen.getByRole("tab", { name: "Goals" }));
+
+    await user.click(screen.getByRole("tab", { name: "Shots" }));
+
+    expect(screen.getByTestId("shot-save-tracker-shots")).toBeInTheDocument();
+    expect(screen.queryByTestId("goal-tracker")).not.toBeInTheDocument();
+  });
+
+  it("switches to the Saves sub-view when the Saves pill is clicked (in-progress)", async () => {
+    const user = userEvent.setup();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+    renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="goals" />
+    );
+
+    expect(screen.getByRole("tablist", { name: "Goals sub-view" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Saves" }));
+
+    expect(screen.getByTestId("shot-save-tracker-saves")).toBeInTheDocument();
+    expect(screen.queryByTestId("goal-tracker")).not.toBeInTheDocument();
+  });
+
+  it("renders the segmented control as a standalone section in the completed layout — the site most likely to be skipped by accident", async () => {
+    const user = userEvent.setup();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "completed" },
+    });
+    renderComponent();
+
+    expect(screen.getByRole("tablist", { name: "Goals sub-view" })).toBeInTheDocument();
+    expect(screen.getByTestId("goal-tracker")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Shots" }));
+    expect(screen.getByTestId("shot-save-tracker-shots")).toBeInTheDocument();
+  });
+
+  it("does not render the segmented control or ShotSaveTracker during halftime, matching Goal's existing behavior", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "halftime" },
+    });
+    renderComponent();
+
+    expect(screen.queryByRole("tablist", { name: "Goals sub-view" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("goal-tracker")).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/shot-save-tracker/)).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 2 PR A, Item 1 — in-game chrome collapse + pinned stat-logging bar
+// ---------------------------------------------------------------------------
+describe("GameManagement – GameChromeContext wiring (setHideChrome calls)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+    mockSetHideChrome.mockClear();
+  });
+
+  describe.each(["classic", "new"] as const)("version=%s", (version) => {
+    beforeEach(() => {
+      mockUseUIVersion.mockReturnValue({ version, setVersion: vi.fn() });
+    });
+
+    it.each(["in-progress", "halftime"] as const)(
+      `calls setHideChrome(${"new" === version}) for status=%s`,
+      (status) => {
+        mockUseGameSubscriptions.mockReturnValue({
+          ...defaultSubscription,
+          gameState: { ...defaultSubscription.gameState, status },
+        });
+        renderComponent();
+        expect(mockSetHideChrome).toHaveBeenCalledWith(version === "new");
+      }
+    );
+
+    it("calls setHideChrome(false) for status=scheduled regardless of version", () => {
+      mockUseGameSubscriptions.mockReturnValue({
+        ...defaultSubscription,
+        gameState: { ...defaultSubscription.gameState, status: "scheduled" },
+      });
+      renderComponent();
+      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+    });
+
+    it("calls setHideChrome(false) for status=completed regardless of version", () => {
+      mockUseGameSubscriptions.mockReturnValue({
+        ...defaultSubscription,
+        gameState: { ...defaultSubscription.gameState, status: "completed" },
+      });
+      renderComponent();
+      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+    });
+
+    it("calls setHideChrome(false) on unmount", () => {
+      mockUseGameSubscriptions.mockReturnValue({
+        ...defaultSubscription,
+        gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+      });
+      const { unmount } = renderWithRouter(
+        <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+      );
+      mockSetHideChrome.mockClear();
+      unmount();
+      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+    });
+  });
+
+  it("keeps chrome hidden throughout in-progress -> halftime -> in-progress under 'new' (no interim false call)", () => {
+    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+    const { rerender } = renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockSetHideChrome).toHaveBeenLastCalledWith(true);
+
+    mockSetHideChrome.mockClear();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "halftime" },
+    });
+    rerender(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockSetHideChrome).toHaveBeenCalledWith(true);
+    expect(mockSetHideChrome).not.toHaveBeenCalledWith(false);
+
+    mockSetHideChrome.mockClear();
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+    rerender(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockSetHideChrome).toHaveBeenCalledWith(true);
+    expect(mockSetHideChrome).not.toHaveBeenCalledWith(false);
+  });
+});
+
+describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+  });
+
+  it.each(["field", "bench", "plan", "notes", "goals"] as const)(
+    "under 'new', .game-stat-bar renders on the %s tab",
+    async (tab) => {
+      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+      renderWithRouter(
+        <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab={tab} />
+      );
+      expect(document.querySelector(".game-stat-bar")).toBeInTheDocument();
+    }
+  );
+
+  it("under 'new', the Goals tab panel itself has no second .stat-buttons (no duplicate ShotOutcomeEntry)", () => {
+    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+    renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="goals" />
+    );
+    // Exactly one .stat-buttons row exists: the one inside .game-stat-bar.
+    expect(document.querySelectorAll(".stat-buttons")).toHaveLength(1);
+    expect(document.querySelector(".game-stat-bar .stat-buttons")).toBeInTheDocument();
+  });
+
+  it("under 'classic', .game-stat-bar never renders", () => {
+    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
+    renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
+    );
+    expect(document.querySelector(".game-stat-bar")).not.toBeInTheDocument();
+  });
+
+  it("under 'classic', <ShotOutcomeEntry> (the unsplit trigger+modal component) only mounts when activeTab === 'goals'", async () => {
+    // ShotOutcomeEntry is mocked wholesale in this file (to a <div
+    // data-testid="shot-outcome-entry" />), same as every other test in
+    // this file -- so presence is asserted via that testid, matching the
+    // rest of the file's convention, not via real .stat-buttons markup.
+    const user = userEvent.setup();
+    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
+    renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
+    );
+    expect(screen.queryByTestId("shot-outcome-entry")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Goals" }));
+    expect(screen.getByTestId("shot-outcome-entry")).toBeInTheDocument();
+  });
+
+  it(
+    "[architect, Major (M1)] under 'new', the shot-outcome .modal-overlay is never a DOM descendant of .game-stat-bar",
+    async () => {
+      const user = userEvent.setup();
+      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+      renderWithRouter(
+        <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
+      );
+      await user.click(screen.getByText(/Log Shot – Us/));
+      const modalOverlay = document.querySelector(".modal-overlay");
+      expect(modalOverlay).toBeInTheDocument();
+      expect(modalOverlay?.closest(".game-stat-bar")).toBeNull();
+    }
+  );
+});
+
+describe("GameManagement – red card send-off enforcement", () => {
+  const redCard = (overrides: Record<string, unknown> = {}) => ({
+    id: "note-red", gameId: "game-1", noteType: "red-card", playerId: "p9", positionId: "pos1",
+    gameSeconds: 600, half: 1, rescindedAt: null, ...overrides,
+  });
+  const defenderPositions = [
+    { id: "pos1", positionName: "Center Back", abbreviation: "CB", role: "DEFENDER" },
+    { id: "pos2", positionName: "Striker", abbreviation: "ST", role: "FORWARD" },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCaptures.onApplyHalftimeSubs = undefined;
+    mockCaptures.onQueueSubstitution = undefined;
+    mockCaptures.latestSubstitutionQueue = undefined;
+    mockCaptures.playerNotesPanelProps = undefined;
+    mockUseTeamData.mockReturnValue({ players: [], positions: defenderPositions });
+  });
+
+  const withNotes = (gameNotes: unknown[], extra: Record<string, unknown> = {}) =>
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: mockGame,
+      lineup: makeLineup("p1", "pos2"),
+      gameNotes,
+      ...extra,
+    });
+
+  it("skips planned halftime subs into a locked position", async () => {
+    withNotes([redCard()]);
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    await mockCaptures.onApplyHalftimeSubs!([{ playerOutId: "p1", playerInId: "p2", positionId: "pos1" }]);
+    expect(mockLineupCreate).not.toHaveBeenCalled();
+    const { showWarning } = await import("../../utils/toast");
+    expect(showWarning).toHaveBeenCalledWith(expect.stringContaining("sent-off player or a position locked"));
+  });
+
+  it("skips planned halftime subs that bring a sent-off player back on, but still applies the rest", async () => {
+    withNotes([redCard({ playerId: "p2", positionId: "pos1" })]);
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    await mockCaptures.onApplyHalftimeSubs!([
+      { playerOutId: "p1", playerInId: "p2", positionId: "pos2" },
+    ]);
+    expect(mockLineupCreate).not.toHaveBeenCalled();
+
+    await mockCaptures.onApplyHalftimeSubs!([
+      { playerOutId: "p1", playerInId: "p3", positionId: "pos2" },
+    ]);
+    expect(mockLineupCreate).toHaveBeenCalledWith(expect.objectContaining({ playerId: "p3", positionId: "pos2" }));
+  });
+
+  it("does not lock a position whose send-off was rescinded", async () => {
+    withNotes([redCard({ rescindedAt: "2026-10-26T00:00:00Z" })]);
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    await mockCaptures.onApplyHalftimeSubs!([{ playerOutId: "p1", playerInId: "p2", positionId: "pos1" }]);
+    expect(mockLineupCreate).toHaveBeenCalled();
+  });
+
+  it("refuses to queue a sent-off player or a locked position", async () => {
+    withNotes([redCard()]);
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    const { showWarning } = await import("../../utils/toast");
+
+    act(() => {
+      mockCaptures.onQueueSubstitution!("p9", "pos2");
+      mockCaptures.onQueueSubstitution!("p3", "pos1");
+    });
+    expect(showWarning).toHaveBeenCalledWith("This player was sent off and cannot return to the game");
+    expect(showWarning).toHaveBeenCalledWith("That position is locked after a red card");
+    expect(mockCaptures.latestSubstitutionQueue).toHaveLength(0);
+  });
+
+  it("drops an already-queued sub once its player is sent off or its position locks", () => {
+    withNotes([redCard()], {
+      queuedSubstitutions: [
+        { id: "q1", playerId: "p9", positionId: "pos2" },
+        { id: "q2", playerId: "p3", positionId: "pos1" },
+        { id: "q3", playerId: "p4", positionId: "pos2" },
+      ],
+    });
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    expect(mockCaptures.latestSubstitutionQueue?.map((q) => q.playerId)).toEqual(["p4"]);
+  });
+
+  it("applies a send-off recorded on this device before its note has synced (offline)", () => {
+    withNotes([]);
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+
+    act(() => {
+      (mockCaptures.playerNotesPanelProps as any).onSendOffRecorded({ playerId: "p5", positionId: "pos1" });
+    });
+
+    expect([...(mockCaptures.playerNotesPanelProps as any).sentOffPlayerIds]).toEqual(["p5"]);
+    act(() => {
+      mockCaptures.onQueueSubstitution!("p3", "pos1");
+    });
+    expect(mockCaptures.latestSubstitutionQueue).toHaveLength(0);
+  });
+
+  it("gives the notes panel the live lineup, play time and positions it needs to take a player off the field", () => {
+    withNotes([]);
+    renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
+    const props = mockCaptures.playerNotesPanelProps as any;
+    expect(props.lineup).toHaveLength(1);
+    expect(props.positions).toEqual(defenderPositions);
+    expect(Array.isArray(props.playTimeRecords)).toBe(true);
+  });
+
+  it("recalculates rotations a player down: sent-off player excluded, smaller field, invalid subs dropped", async () => {
+    const { calculateFairRotations: mockedCalc } = await import("../../services/rotationPlannerService");
+    const mockedFn = vi.mocked(mockedCalc);
+    mockedFn.mockReturnValue({
+      rotations: [{
+        substitutions: [
+          { playerOutId: "p1", playerInId: "p3", positionId: "pos1" },
+          { playerOutId: "p1", playerInId: "p3", positionId: "pos2" },
+        ],
+      }],
+      warnings: [],
+    });
+    mockUseTeamData.mockReturnValue({
+      players: [
+        { id: "p1", playerNumber: 1, firstName: "Al", lastName: "A", isActive: true },
+        { id: "p2", playerNumber: 2, firstName: "Bo", lastName: "B", isActive: true },
+        { id: "p3", playerNumber: 3, firstName: "Cy", lastName: "C", isActive: true },
+      ],
+      positions: defenderPositions,
+    });
+    withNotes([redCard({ playerId: "p2", positionId: "pos1" })], {
+      gameState: { ...mockGame, status: "in-progress" },
+      gamePlan: { id: "gp-1", rotationIntervalMinutes: 10, startingLineup: "[]" } as never,
+      plannedRotations: [
+        { id: "rot-1", rotationNumber: 1, gameMinute: 40, half: 2, plannedSubstitutions: "[]" } as never,
+      ],
+    });
+    renderWithRouter(<GameManagement game={{ ...mockGame, status: "in-progress" }} team={mockTeam} onBack={vi.fn()} />);
+
+    await act(async () => {
+      await mockCaptures.rotationWidgetProps?.onRecalculateRotations?.();
+    });
+
+    await waitFor(() => expect(mockedFn).toHaveBeenCalledTimes(1));
+    const args = mockedFn.mock.calls[0];
+    expect((args[0] as Array<{ playerId: string }>).map((r) => r.playerId)).not.toContain("p2");
+    expect(args[4]).toBe(((mockTeam as { maxPlayersOnField?: number }).maxPlayersOnField || defenderPositions.length) - 1);
+
+    await waitFor(() => expect(mockPlannedRotationUpdate).toHaveBeenCalled());
+    const subUpdate = mockPlannedRotationUpdate.mock.calls
+      .map(([payload]: [Record<string, unknown>]) => payload)
+      .find((c) => "plannedSubstitutions" in c);
+    expect(JSON.parse(subUpdate!.plannedSubstitutions as string)).toEqual([
+      { playerOutId: "p1", playerInId: "p3", positionId: "pos2" },
+    ]);
+  });
+
+  describe("starting the second half a player down", () => {
+    const halftimeGame = { ...mockGame, status: "halftime" };
+    const startSecondHalf = async (extra: Record<string, unknown> = {}) => {
+      const user = userEvent.setup();
+      withNotes([redCard()], { gameState: halftimeGame, ...extra });
+      renderWithRouter(
+        <GameManagement game={halftimeGame} team={{ ...mockTeam, maxPlayersOnField: 2 }} onBack={vi.fn()} />,
+      );
+      await user.click(screen.getByRole("button", { name: /start second half/i }));
+    };
+
+    it("starts with one starter fewer than a full field", async () => {
+      await startSecondHalf();
+      await waitFor(() => expect(mockPlayTimeCreate).toHaveBeenCalledTimes(1));
+      expect(mockPlayTimeCreate).toHaveBeenCalledWith(expect.objectContaining({ playerId: "p1" }));
+    });
+
+    it("opens no play time for a sent-off player whose lineup row was never removed", async () => {
+      await startSecondHalf({
+        lineup: [...makeLineup("p1", "pos2"), { ...makeLineup("p9", "pos1")[0], id: "stale-row" }],
+      });
+      await waitFor(() => expect(mockPlayTimeCreate).toHaveBeenCalledTimes(1));
+      expect(mockPlayTimeCreate).not.toHaveBeenCalledWith(expect.objectContaining({ playerId: "p9" }));
+    });
+
+    it("does not flag the locked position or a short count in the halftime summary", () => {
+      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+      withNotes([redCard()], { gameState: halftimeGame });
+      renderWithRouter(
+        <GameManagement game={halftimeGame} team={{ ...mockTeam, maxPlayersOnField: 2 }} onBack={vi.fn()} />,
+      );
+      expect(document.querySelector(".halftime-lineup-summary")).toHaveTextContent("All positions filled");
+    });
+  });
+
+  describe("goalkeeper sent off: the team stays a player down", () => {
+    const gkPositions = [
+      { id: "gk", positionName: "Goalkeeper", abbreviation: "GK", role: "GOALKEEPER" },
+      { id: "pos2", positionName: "Striker", abbreviation: "ST", role: "FORWARD" },
+    ];
+
+    const renderWithGoalkeeperCard = async (maxPlayersOnField: number) => {
+      mockUseTeamData.mockReturnValue({ players: [], positions: gkPositions });
+      withNotes([redCard({ playerId: "keeper", positionId: "gk" })]);
+      renderWithRouter(
+        <GameManagement game={mockGame} team={{ ...mockTeam, maxPlayersOnField }} onBack={vi.fn()} />,
+      );
+      const { LineupPanel } = await import("./LineupPanel");
+      const props = vi.mocked(LineupPanel).mock.calls.at(-1)![0] as unknown as {
+        onSubstitute: (position: unknown) => void;
+      };
+      await act(async () => {
+        props.onSubstitute(gkPositions[0]);
+      });
+    };
+
+    it("asks before filling an empty slot that would put the field back to full strength", async () => {
+      // 2-player field, keeper sent off, one starter left: only 1 may be on the field.
+      await renderWithGoalkeeperCard(2);
+      expect(mockConfirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Field is full" }));
+    });
+
+    it("does not ask while the field has room for the covering player", async () => {
+      await renderWithGoalkeeperCard(3);
+      expect(mockConfirm).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Field is full" }));
+    });
   });
 });

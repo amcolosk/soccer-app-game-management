@@ -32,7 +32,7 @@ TeamTrack helps coaches organize their teams and manage games from the sideline.
 - **Game Planner**: Build a pre-game rotation plan with configurable rotation intervals
 - **Lineup Templates**: Save a plan's starting and halftime lineups as a named team template (up to 10) and load it into any scheduled game; rotations are cleared on load so you can regenerate them
 - **Lineup Builder**: Drag-and-drop interface to assign players to positions for each rotation slot
-- **Fair Rotation Algorithm**: Automatically generate balanced rotation plans that distribute play time equitably based on player availability and preferred positions
+- **Fair Rotation Algorithm**: Automatically generate balanced rotation plans that distribute play time equitably based on player availability and preferred positions, falling back to each player's season-long learned position history (derived from past games) when no hand-set preference exists
 
 ### Game Day Management
 - **Game Timer**: Automatic timer with configurable half lengths
@@ -72,6 +72,9 @@ TeamTrack helps coaches organize their teams and manage games from the sideline.
 - **Field / Goalkeeper Toggle**: switch the player statistics table between attacking stats (Goals, Assists, Shots, On Target, Wide, Blocked) and goalkeeper stats (Saves, Goals Against, Save %) — the Goalkeeper view lists only players who've logged goalkeeper time this season
 - **Saves & Goals Against**: a save is credited to its explicit goalkeeper when logged, or derived from who occupied the goalkeeper position at that moment otherwise; opponent goals are attributed to the goalkeeper on the field the same way, feeding a per-player Save % and a team-wide Total Saves summary card
 - **Real-time Updates**: Reports automatically update as games are played
+
+### Interface Mode (temporary rollout toggle)
+- A "Classic" / "New" switch in the Profile tab's App settings gates a handful of refined flows (halftime review, Sharing page density, Game Planner layout, onboarding checklist/nudge, in-game chrome collapse + pinned stat bar + CommandBand rotation chips during live games, team creation, 3-tab nav shell (Today/My Team/Stats) + avatar-icon profile (route-driven slide-over) + live/imminent-game override banner, My Team hub (per-team Formation/Roster/Sharing page, replacing Management's five-tab layout; global Formation management relocates to `/manage/formations` under 'new' rather than being dropped)) while both are compared in production. This is a temporary toggle, not a permanent preference — it's expected to be retired (classic branches removed) once the "new" behavior is validated.
 
 ## Technology Stack
 

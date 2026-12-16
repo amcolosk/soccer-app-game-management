@@ -25,6 +25,7 @@
    - [Game Planner](#77-game-planner)
    - [Season Reports](#78-season-reports)
    - [Manage (Teams, Players, Formations)](#79-manage)
+   - [My Team Hub ('new' only)](#792-my-team-hub-new-only)
    - [Profile](#710-profile)
    - [Pre-Game Notes & Attribution](#711-pre-game-notes--attribution)
    - [Onboarding](#712-onboarding)
@@ -113,8 +114,8 @@ TeamTrack targets two form factors:
 ### Phone Layout (< 768px)
 
 - Content fills 100% viewport width with `16px` horizontal padding
-- Bottom navigation always visible (60px tall, z-index 100)
-- App header: compact, `48px` tall
+- Bottom navigation always visible (60px tall, z-index 100). Exception: hidden during `in-progress`/`halftime` game states under Interface Mode `'new'`, replaced by the pinned `.game-stat-bar` — see §7.4/§7.5.
+- App header: compact, `48px` tall. Same `'new'`-only exception as the bottom nav above.
 - Tap targets: minimum `44 × 44px`
 - Cards: full-width, stacked vertically
 
@@ -195,6 +196,16 @@ Inline pill badges on game cards:
 
 `ShotSaveTracker`'s per-row shot-outcome badge (Goal/Saved/Blocked/Wide, §7.4/§13.2) reuses this same inline-pill visual language (`.status-badge`-style sizing/shape) with its own color coding rather than introducing a new badge shape — green for Goal, blue for Saved, gray/neutral for Blocked and Wide.
 
+Pre-game Player Availability's exception pill (`.availability-exception-pill`, §7.3/§8 "Mark Unavailable" picker) likewise reuses this inline-pill visual language, with its own token-based color coding: absent -> error (red), injured -> warning (amber), late-arrival -> info (blue), using the `--status-error-*`/`--status-warning-*`/`--status-info-*` CSS custom property pairs rather than static hex. Unlike the shot-outcome badge, the exception pill is itself an interactive 44x44px tap target (tapping it reopens the status picker preselected to that player), so its hit-area is padded well beyond the compact `.status-badge` visual size.
+
+### 5.8 Hand-set vs. learned position indicators
+
+Wherever the app shows a player's preferred position (planner lineup view, in-game lineup builder, substitution recommendations, lineup-shape "Fit" badge, bench ordering), a hand-set preference (`TeamRoster.preferredPositions` explicitly set by the coach) is always shown with a filled star (★) and full-strength text color. When no hand-set preference exists but the player has a qualifying season history at a position (≥2 distinct games, see `MIN_LEARNED_POSITION_GAMES`), the same slot shows a hollow star (☆), `--text-secondary` color, and the word "usual" inserted into the label (e.g. "(usual LB)" vs "(LB)") — hand-set and learned are never merged or shown together for the same player/position. The icon-shape difference plus the wording are both required (not color alone), for WCAG 1.4.1 compliance. Bench ordering (`BenchTab.tsx`) shows a compact version of the same hollow-star marker next to any player promoted by learned data, so a reordered bench is never silent. Shared implementation: `src/utils/preferredPositionDisplay.ts` + `src/components/shared/PreferredPositionBadge.tsx` — new surfaces adding a preferred-position hint should reuse these rather than inventing a new marker.
+
+**Exception — `LineupBuilder.tsx`'s native `<select>` `<option>` elements:** `<option>` text cannot carry CSS classes, color, or reliable `aria-label`/`aria-hidden` support, so this one surface uses plain-text-only distinction instead of the shared badge component: `★ #12 Name (ABBR)` for hand-set vs `☆ #12 Name (usual ABBR)` for learned, using only `formatPreferredPositionLabel`/`PREFERRED_POSITION_MARK` from `src/utils/preferredPositionDisplay.ts` (not `PreferredPositionBadge`). A `title` attribute ("Based on recent play history, not a set preference") is added to the learned `<option>` as a low-cost, non-load-bearing bonus.
+
+`PlannerLineupView.tsx`'s per-position player-assignment `<select>` has the same `<option>` constraint and follows the same rule, with one difference: because the position is already fixed by the select itself, the full `(ABBR)` suffix would be redundant, so only the word "usual" is appended for the learned case — `★ #12 Name` for hand-set (no suffix, the unmarked/default case) vs `☆ #12 Name (usual)` for learned — using `PREFERRED_POSITION_MARK` directly (no `formatPreferredPositionLabel` call, since no abbreviation is shown).
+
 ---
 
 ## 6. Navigation Shell
@@ -212,10 +223,30 @@ Inline pill badges on game cards:
 - Height: `60px`
 - z-index: `100`
 - Background: white, top border `1px solid --border-color`
-- Four tabs: **Games** (⚽), **Reports** (📊), **Manage** (⚙️), **Profile** (👤)
 - Active tab: `--primary-green` icon and label
 - Inactive tab: `--text-secondary`
 - Label: `0.75em`, below icon
+- Gated behind `UIVersionContext` — `'classic'` and `'new'` render fully distinct tab sets from the exact same `<nav className="bottom-nav">`/`.nav-item` CSS classes (Phase 3 Item 1):
+
+#### `'classic'` (unchanged)
+- Four tabs: **Games** (⚽), **Reports** (📊), **Manage** (⚙️), **Profile** (👤)
+- `/profile` is a labeled bottom-nav tab, always the ordinary full-page `<UserProfile />` route.
+
+#### `'new'`
+- Three tabs: **Today** (⚽, `/`), **My Team** (🛡, `/manage` — reuses the exact icon `Management.tsx`'s own primary "🛡 Teams" sub-tab already uses), **Stats** (📊, `/reports`). Profile is dropped from the tab bar entirely and moves to the top-right avatar below.
+- "My Team" (`/manage`) now renders the Phase 3 Item 2 "My Team hub" (`TeamList.tsx` at the index route) — see "My Team Hub" below for the full route tree and composition. `'classic'`'s `/manage` is unchanged, still `Management.tsx`.
+- **Avatar + profile slide-over:** a top-right `<button aria-label="Profile">` (👤) in `app-header`, hidden whenever chrome is hidden (same suppression `app-header`/`.bottom-nav` get mid-game). On click, navigates to `/profile` with `{ state: { backgroundLocation: location } }` — the standard React Router "background location" pattern, not local `useState` or a naive route watch. `App.tsx` renders `<Routes location={backgroundLocation ?? location}>` (both computed in, and gated on, `version === 'new'`), so the background route (e.g. Today, My Team, Stats) stays mounted underneath while the real browser URL becomes `/profile`. `App.tsx` — the one component in this tree whose own `useLocation()` reliably sees the real, un-overridden URL — also computes an `isProfileOverlayOpen` boolean and forwards it as a prop through `AppLayout` to `ProfileSlideOver`; neither of those two components derives this boolean itself via `useLocation()`, since both render *inside* the overridden `<Routes>` and would otherwise see the background location instead of `/profile`. `ProfileSlideOver` is a thin wrapper (edge-anchored side panel — see §8 cross-reference below) around unchanged `UserProfile.tsx` content; it renders `null` when closed (no data fetch) and `role="dialog" aria-modal="true" aria-label="Profile"` when open. Close (`×` button, Escape, or backdrop click) calls `navigate(-1)`. A direct deep link or hard refresh to `/profile`, or any visit under `'classic'`, always falls through to the ordinary full-page `<UserProfile />` route — both `backgroundLocation` and `isProfileOverlayOpen` are gated on `version === 'new'`, so toggling the Interface Mode toggle (inside `UserProfile.tsx`, reachable from either mount point) from `'new'` to `'classic'` while the slide-over is open immediately flips both to falsy on the next render, closing the overlay and resolving `/profile` to the full-page route with no stale-background window.
+  - Focus-trap contract mirrors `Management.tsx`'s documented roster-add-modal pattern (Escape closes, focus returns to the triggering element on every dismiss path, full Tab/Shift+Tab cycle) with **one acknowledged, deliberate deviation**: initial focus lands on the panel container itself (`tabIndex={-1}` div), not a heading element as the cited precedent does — a legitimate, common ARIA-dialog pattern in its own right, not a defect.
+  - At most one `.user-profile` DOM node ever exists at a time (full-page route XOR slide-over, never both) — the specific hazard the background-location pattern (rather than a naive `useLocation()`-watching modal) was designed to avoid.
+  - Accepted, documented side effect: everything under `AppLayout` (including `trackPageView`'s analytics call) sees the *background* path while the slide-over is open, not `/profile` — a profile-overlay "view" is therefore never logged as a `/profile` page view in analytics. `NavLink` active-state and the live-game banner's route-suppression (below) seeing the background path is, by contrast, the desired behavior.
+- **Live/imminent game override banner** (`LiveGameBanner`, mounted in `AppLayout` under `version === 'new'` only — `'classic'` pays zero subscription cost since the component isn't mounted at all):
+  - Trigger rules: any `Game` with `status` `in-progress`/`halftime` ("live") beats any `scheduled` game starting within 15 minutes ("imminent"). Among multiple simultaneously live games (possible across multiple teams), the tie-break is by **elapsed game time, most-elapsed-first** (earliest-started game wins) — not alphabetical by team name, which would be an arbitrary, non-urgency-based ordering.
+  - Route suppression: never rendered on `/` under `'new'` (Home's own existing Game Day banner already covers Today — the two selection rules are intentionally left unmerged, an explicit non-goal), on any `/game/*` path (avoids stacking with `.pregame-start-cta`/`.halftime-start-cta`, both z-index 150, which render even while chrome is visible), or on `/profile` (avoids the fixed banner overlapping `UserProfile.tsx`'s own sign-out/delete-account controls, which have no padding compensation reserved for it).
+  - Fixed position: `position: fixed; bottom: calc(4rem + env(safe-area-inset-bottom, 0px)); left: 0; right: 0;` — directly above `.bottom-nav`. The `env(safe-area-inset-bottom, 0px)` term is a deliberate departure from its 150-tier siblings' bare `bottom: 4rem` (more correct on notched devices), not an inconsistency to reconcile.
+  - z-index: `150`, shared with `.game-stat-bar`/`.field-tab__action-bar`/`.pregame-start-cta`/`.halftime-start-cta` — see §10 for the full table and shared-layer note.
+  - Content-padding mechanism: because the banner is fixed and can render over scrollable list content on `/reports` and `/manage` (the only two routes where this matters — `/`, `/game/*`, and `/profile` are all route-suppressed), `LiveGameBanner.tsx` measures its own rendered `offsetHeight` on mount and on every resize (`useLayoutEffect` + `ResizeObserver`, mirroring the existing `--game-stat-bar-height`/`--chrome-bottom-reserved-height` pattern in §9.3) and writes it onto `document.documentElement` as `--live-game-banner-height`, removing the property when no banner renders or on unmount. The `/reports` and `/manage` content wrappers add `padding-bottom: var(--live-game-banner-height, 0px)` on top of their existing bottom-nav padding. This is deliberately **not** a boolean on/off class: the live and imminent variants render different content (and therefore different heights, including viewport-driven text wraps at narrow widths), and a single fixed value can't represent both — the measured property always reflects whichever variant is actually rendered.
+  - Never shows a score — `Game.ourScore`/`opponentScore` are only written at creation/completion, never mid-game, so a live snapshot would just read "0–0" for the whole game. Shows status + elapsed time at minute granularity (e.g. "23'") only; the real live score is one tap away inside `GameManagement.tsx`.
+  - Accessibility: the banner's root and its per-tick-updating elapsed-minute text use `aria-live="off"` (not `"polite"`) — the minute display re-derives roughly every minute for up to ~90 minutes per live game, and `"polite"` there would re-announce the full banner text on (near) every tick for the whole game. A separate, visually-hidden (`sr-only`) `aria-live="polite"` region, decoupled from the per-tick re-render, announces only on true state transitions (a game newly becoming live, the banner newly appearing, or the banner disappearing/switching which game it shows).
 
 ### Routes Outside AppLayout
 
@@ -311,6 +342,14 @@ Rendered by `renderFeedStatusBadges` alongside the status badge (§5.7), using t
 
 Imported games also show venue and "Arrive by" time in the card meta line when present (`locationName`, `arriveByTime`).
 
+#### Game Day Banner (Phase 1 §3)
+A single pinned CTA card rendered above the Active/Upcoming/Past sections (both Interface Modes —
+not gated by the toggle) for the single most-imminent/active qualifying game: any live
+(`in-progress`/`halftime`) game wins regardless of date, otherwise the earliest `scheduled` game whose
+`gameDate` falls on today (local time), otherwise the banner doesn't render. Shows "📅 Game Day", the
+team-vs-opponent title, and a primary button — "Resume Game" when the game is live, "Start Game"
+otherwise — that navigates straight into Game Management for that game.
+
 #### Game Sections (when games exist)
 
 Games grouped into three sections, in display order:
@@ -376,12 +415,14 @@ Active game cards: left-border accent treatment.
 - **CommandBand** — sticky top, z-index 200 (always visible)
 - **TabNav** — sticky below CommandBand, z-index 190
 - Tab content area fills remaining viewport height, scrollable
+- **Layout — Interface Mode `'new'` (Phase 2 PR A):** `app-header`/`.bottom-nav` are hidden (via `GameChromeContext`) for the duration of the `in-progress` state, and a pinned `.game-stat-bar` (z-index 150, `position: fixed; bottom: 0`) is visible across all 5 tabs, holding `ShotOutcomeTriggerButtons`' "Log Shot – Us"/"Log Shot – {opponent}" buttons — no more tab-switch cost to log a shot. `'classic'` keeps today's behavior unchanged: header/nav visible, `ShotOutcomeEntry` (unsplit) reachable only via the Goals tab.
 
 #### CommandBand Contents
 - Score: `Home X – Y Away` (large, centered)
 - Goal buttons: `+ Home Goal` / `+ Away Goal`
 - Game clock (counting up)
 - Rotation countdown: "Next rotation in X:XX"
+- Rotation badge (`'new'` only): shows up to 2 jersey-number chips for players due to rotate in next, `+N` overflow beyond that, tapping either the badge or a chip opens `RotationWidget`'s modal. `'classic'`: countdown text only, unchanged.
 - Direct note trigger: `Add note`
 
 #### Direct Note Trigger (In Progress)
@@ -389,7 +430,7 @@ Active game cards: left-border accent treatment.
 - Narrow iPhone widths (375/390/430) use icon-only presentation for the note trigger.
 - Direct-entry default note type is always `other` (display label: `Note`).
 - Rotation badge and note trigger must coexist in the right cell with both hit targets staying at least `44 x 44px`.
-- Collapse behavior at narrow widths: note label hides first, then rotation helper text hides; icon button and rotation count remain visible.
+- Collapse behavior at narrow widths (`'new'` only, adds the rotation chips as the first-to-collapse element ahead of the two pre-existing stages): rotation chips hide first, then the note-trigger label hides, then the rotation badge's helper text hides; icon button and rotation count remain visible throughout. (`'classic'`: no chips exist, so only the original two-stage sequence — note label, then helper text — applies, unchanged.)
 
 #### Tabs (TabNav)
 
@@ -399,7 +440,13 @@ Active game cards: left-border accent treatment.
 | **Field** | `LineupPanel` with `hideAvailablePlayers=true`; shows current field positions |
 | **Bench** | `BenchTab` — bench players with play time, sorted by least time |
 | **Goals** | `ShotOutcomeEntry`'s two entry buttons ("Log Shot – Us" / "Log Shot – {opponent}", see §13.2) mounted once above a `StatsSubViewTabs` segmented control (Goals / Shots / Saves, `aria-label="Goals sub-view"`), which switches between `GoalTracker` and `ShotSaveTracker` below it. Both trackers are now **list/edit/delete only** — creating a Goal, Shot, or Save always goes through the one shared `ShotOutcomeEntry` flow regardless of which sub-view is currently selected; the segmented control only changes which list is shown underneath. `ShotSaveTracker` renders a color-coded outcome badge per row (Goal/Saved/Blocked/Wide); its Edit action exposes an editable outcome control only when the row's current outcome is `BLOCKED`/`WIDE` (a read-only label otherwise) and is suppressed entirely on opponent-attributed rows (`Shot`/`Save` carry no `notes` field) — Delete remains available on every row. |
-| **Notes** | `PlayerNotesPanel` — per-player annotations: ⭐ gold star, 🟨 yellow card, 🟥 red card, other |
+| **Notes** | `PlayerNotesPanel` — per-player annotations: ⭐ gold star, 🟨 yellow card, 🟥 red card, other. Saving a 🟥 red card against a player opens the shared confirm modal (§5.6, danger variant, "Send off") naming the position that will stay empty; confirming records the card, closes the player's play time and clears their lineup slot. A sent-off goalkeeper's confirm copy explains a field player must cover goal and the team stays one player short; the field is capped at full strength minus the active send-offs, so filling a further empty position asks for an override ("Field is full"). The command band shows a "🟥 N down" badge while any send-off is active, rotation recalculation plans for the smaller field, and the completed-game view lists each send-off with the minutes played a player down. |
+
+#### Red-card send-off (locked position)
+- A position vacated by a sent-off player renders as a red-bordered slot labelled "🟥 Sent off" (list view and shape view), visually distinct from a neutral gray "Empty" slot, and is never offered to the sub/assign pickers by default. At halftime a coach can still tap it; a confirm ("Position locked… Assign anyway?") guards the override for unusual rules. Mid-game, empty slots are not tappable (unchanged).
+- A sent-off goalkeeper's position is not locked (a keeper is still required); the position the covering player leaves is the gap.
+- Sent-off players are removed from the bench list, shape-view bench strip and every substitution picker until the send-off is rescinded.
+- Planned halftime substitutions that target a locked position or a sent-off player are skipped with a warning.
 
 #### Always-Mounted Modals (not in tabs)
 - `RotationWidget` — slide-up modal for next planned rotation preview
@@ -428,22 +475,25 @@ Reuses the standard confirmation modal pattern (§5.6), not a bespoke component.
 **State block:** `halftime`
 
 #### Layout
-- No CommandBand (game is paused)
-- App header visible
+- CommandBand remains mounted (shows a "Halftime" status badge in place of the timer controls) — corrected from a pre-existing "No CommandBand (game is paused)" drift between this doc and the actual code, found while implementing Phase 2 PR A: `GameManagement.tsx` mounts `CommandBand` unconditionally across every `Game.status`, including `halftime`.
+- App header visible (`'classic'`, or `'new'` outside the gated window — see below)
+- **Layout — Interface Mode `'new'` (Phase 2 PR A):** same chrome-collapse as §7.4 — `app-header`/`.bottom-nav` are hidden for the duration of the `halftime` state. No `.game-stat-bar` is mounted here (no live stat logging happens at halftime); the Help FAB and the halftime "Start Second Half" CTA (`.halftime-start-cta`) reposition to clear each other via `--chrome-bottom-reserved-height`.
 - **Halftime layout:** vertical stack
 
 #### Components Rendered
 1. **GameHeader** — scores, half indicator
 2. **GameTimer** with `hidePrimaryCta=true` — shows elapsed time, Resume / End Half controls without the primary start button
 3. **LineupPanel** — lineup review (available players shown for reassignment)
-4. **RotationWidget** (modal, triggered by coach)
-5. **SubstitutionPanel** (modal, triggered by tapping position)
+4. **HalftimeLineupSummary** (`version === 'new'` only, per the persisted Interface Mode toggle — see §7.10) — a compact, anomaly-only strip rendered between `LineupPanel` and the halftime action buttons. Shows one reassuring line ("All positions filled") when nothing is wrong, or one line per anomaly (an empty position, or fewer starters than `maxPlayersOnField` expects) otherwise. Carries `role="status"`/`aria-live="polite"` since its content changes while the screen stays mounted. Informational only — it can't predict `handleStartSecondHalf`'s async DB-fallback outcome, so an under-count flagged here may still resolve once the second half starts. Not rendered in `'classic'` mode.
+5. **RotationWidget** (modal, triggered by coach)
+6. **SubstitutionPanel** (modal, triggered by tapping position)
 
 #### Notes
 - Halftime is the window for deliberate lineup changes
 - Timer is explicitly paused; coach taps "Start 2nd Half" to resume
 - Halftime direct note entry surface-of-truth is the halftime action-row `Add note` control (not CommandBand).
 - Halftime `Add note` opens the same shared live-note modal/editor/save path used by Notes tab and in-progress direct entry.
+- A removal made at halftime that hasn't yet round-tripped through the lineup subscription (or is still queued offline) is excluded from second-half starter resolution and from the DB-fallback re-query alike — it can never be silently reinstated when the coach taps "Start Second Half".
 
 ---
 
@@ -488,6 +538,10 @@ Primary editing flow is rotations-first: lineup editing is anchored to selected 
 4. **Selected Details Panel** — only selected pill panel is mounted; contains the active lineup editor/summary for that pill
 5. **Auto-Generate button** — runs fair rotation algorithm
 6. **Save Plan button** — persists `GamePlan` + `PlannedRotation` records
+
+**Interface Mode `'new'` (`useUIVersion()`, the persisted per-coach toggle described in §7.10):** sections 5–6 above are reordered and
+section 2's steppers are collapsed, as described in §7.7.1. `'classic'` keeps the layout above
+unchanged.
 
 #### Timeline-first editing model
 
@@ -562,8 +616,8 @@ Three numeric steppers inside the setup card, arranged in two rows:
 
 | Stepper | Label | Behaviour |
 |---------|-------|-----------|
-| A | **Rotations / half** | Editing derives interval: `round(halfLength ÷ (rotations + 1))` |
-| B | **Every (min)** | Editing derives rotations: `floor(halfLength ÷ interval) - 1` |
+| A | **Rotations / half** | Read-only, derived `<span>` (not an editable stepper) — displays `floor(halfLength ÷ interval) - 1`, recomputed on every change to either half length or interval |
+| B | **Every (min)** | The one real editable rotation-timing input; editing sets `rotationIntervalMinutes` directly (clamped `[1, 99]`) |
 
 - Steppers sit side-by-side with equal column width inside the setup card
 - Label above each stepper; secondary text weight, 12 px
@@ -572,6 +626,49 @@ Three numeric steppers inside the setup card, arranged in two rows:
 - Derived value in each stepper updates **instantly** on every change — no debounce
 - Single source of truth persisted: `GamePlan.rotationIntervalMinutes` (no new schema field)
 - Full coupling rules and clamp logic: `docs/specs/Game-Planner-Rotation-Input.md`
+
+**Interface Mode `'new'` (`useUIVersion()`, the persisted per-coach toggle described in §7.10) — CTA reorder + advanced disclosure (Phase 1, §6):**
+- **Generate Rotations** moves out of the setup card and renders immediately below the Player
+  Availability grid, as a sibling of the grid (not nested inside it — it does not inherit the
+  grid's "no players" guard). It keeps the same `isScheduled && !readOnly` gating as the rest of
+  the setup card, plus its own guard for when no generate handler is wired up. **Copy from
+  game** stays directly next to Generate (not relocated).
+- Row 2's two coupled steppers (**Rotations / half** and **Every (min)**, including Row 1's
+  **Half length**) collapse into a **"Rotation timing (advanced)"** disclosure inside the setup
+  card, **closed by default** — most coaches never touch these, and leaving them open would
+  crowd a 375px-wide screen already stacked with the availability grid, the relocated Generate
+  button, and the post-generate summary below. Same controlled-component collapse pattern as
+  §4/§7-8 (local state + `aria-expanded`), not native `<details>`.
+- A **Lightly/Normally/Often segmented control** renders above the "Rotation timing (advanced)"
+  disclosure, mapping onto the same `rotationIntervalMinutes` value the disclosure's "Every
+  (min)" stepper edits directly — picking a preset is equivalent to typing the derived interval
+  into that stepper by hand. The three presets target 1/2/3 rotations per half respectively,
+  evenly spaced across the current half length to the nearest whole minute (a half length that
+  doesn't divide evenly by the preset's target count may land a minute or two off perfectly even
+  spacing — the existing stepper's own minute-granularity already has this property). No preset
+  is highlighted when the current settings don't derive to exactly 1, 2, or 3 rotations per half
+  (e.g. after a manual Advanced edit) — the disclosure's own numeric display always remains the
+  source of truth for what's actually configured. When no preset is highlighted, an
+  always-visible "Custom — see Advanced settings below for your exact values." note appears
+  directly below the control, so the lack of a highlighted option reads as an intentional state
+  rather than a broken control. Changing intensity after rotations have already been generated
+  for the plan clears the mismatched generated rotations (same existing
+  `normalizeAndCreateRotationSchedule` behavior a manual Advanced edit already triggers) —
+  regenerate rotations after switching presets.
+- **Save Plan** becomes secondary-styled (`btn-secondary`) instead of primary, since Generate is
+  now the primary action a coach reaches for first.
+- After a successful Generate (confirmed write, not a cancelled/early-returned click), a compact
+  **post-generate summary** appears below the Generate/Copy row: one row per rotation with its
+  game minute and substitution count, derived from the live `PlannedRotation` data once it has
+  actually updated (not from the click itself). Tapping a row jumps to that rotation's entry in
+  the existing Rotation Timeline / Selected Details Panel (§7.7), the same navigation used by
+  tapping a timeline pill directly.
+- `'classic'` mode is unchanged: Half length / Rotations-per-half / Every (min) remain always
+  visible with no disclosure, Generate/Copy/Save Plan keep their original order and styling
+  inside the setup card, and no post-generate summary is shown.
+- `readOnly` mode (either Interface Mode): the entire setup card — steppers, disclosure, Save
+  Plan, Generate, Copy — is not rendered, same as before this change; there is nothing to
+  collapse or disclose when the plan can't be edited.
 
 **Design tokens:**
 
@@ -652,15 +749,21 @@ A save is attributed to exactly one player: `calculateSavesByKeeper`'s single te
 
 ### 7.9 Manage
 
+**`'classic'` only.** Under Interface Mode `'new'`, `/manage` renders the "My Team Hub" described below instead — this section (§7.9–§7.9.1) describes `'classic'`'s unchanged `Management.tsx`.
+
 **Route:** `/manage`
 **File:** `src/components/Management.tsx`
 
 #### Sections (tabbed or accordion)
-1. **Teams** — create/edit/archive teams (permanent delete only from Archived Teams); set name, formation, field size, max players
-2. **Formations** — select or edit formation templates (4-3-3, 4-4-2, etc.); define positions
-3. **Players** — add players to a team; set name, jersey number, preferred positions; swipe-to-delete
-4. **Sharing** — manage which coaches have access to a team (see "Sharing & Permissions" below)
-5. **App** — app-level settings (not documented in detail here)
+1. **🛡 Teams** — create/edit/archive teams (permanent delete only from Archived Teams); set name, formation, field size, max players
+2. **📐 Formations** — select or edit formation templates (4-3-3, 4-4-2, etc.); define positions
+3. **👤 Players** — add players to a team; set name, jersey number, preferred positions; swipe-to-delete
+4. **🔗 Sharing** — manage which coaches have access to a team (see "Sharing & Permissions" below)
+5. **⚙️ App** — app-level settings (not documented in detail here)
+
+Each team card in the **Teams** tab that has a formation assigned shows an "Uses formation: {name} · Edit →"
+cross-link below its roster count; tapping it jumps straight to that formation in the **Formations** tab
+(`handleFormationCrossLink`), rather than requiring the coach to separately navigate tabs and search for it.
 
 #### Empty States
 | Condition | Message |
@@ -680,6 +783,52 @@ A save is attributed to exactly one player: `calculateSavesByKeeper`'s single te
 - Reversible; shows the existing "Archive Team" confirm dialog before calling `archiveTeam`.
 - Archiving from inside the edit form closes the form automatically (the team leaves Active Teams, so there's nothing left open to edit).
 - Archived team card: unchanged — Restore Team / Assign Owner / Delete Permanently, no Edit affordance at all (see Calendar Feed Settings below, which already states this).
+- **`'new'` addendum:** the claim above ("no Edit affordance at all") describes `'classic'` only. Under `'new'`, an archived team's `TeamPage` (reached by archiving from it, or a direct URL) remains visible and read-only rather than disappearing: `ArchivedTeamBanner` at the top, Formation/Roster write controls still rendered but `aria-disabled="true"` plus visible opacity-reduced styling plus a `title="Unavailable — this team is archived"` reason (both a CSS `pointer-events: none` block and a handler-level guard, not styling alone), `InvitationManagement`/`CalendarFeedSettings` not mounted at all (one-line explanatory note instead), and the `⋯` overflow menu still exposes Restore / Assign Owner / Delete Permanently per the gating rules below.
+
+#### Add Player to Roster (Manage > Teams > expanded team card)
+**File:** `src/components/Management.tsx`
+
+- Opens as a modal overlay (`.modal-overlay`/`.modal-content`, standard dismiss pattern) rather than inline in the expanded team card — ships for everyone, not gated by Interface Mode. Keyboard contract — see §8.
+
+### 7.9.1 Team Creation Form (Manage > Teams > Create New Team)
+**File:** `src/components/Management.tsx` (`'classic'`); `src/components/MyTeam/TeamList.tsx` (`'new'`, same fields/logic via the shared `src/services/management/teamActions.ts`)
+
+- **`'classic'` (Interface Mode toggle, §7.10):** unchanged from today — always-visible Team Name*, Max Players on Field*, Half Length (minutes)*, Sport, Game Format, Formation fields, in that order, no age-group select, no disclosure.
+- **`'new'`:** always-visible fields are Team Name* and a new "Age group / format" `<select>`. Picking an age group fills `maxPlayersOnField`/`halfLengthMinutes` from the fixed lookup table below and writes them into the same draft fields the (now-hidden-by-default) Advanced inputs read from/write to — there is exactly one source of truth regardless of whether the coach ever opens Advanced. A one-line hint under the select reads "Auto-filled from age group — tap Advanced to adjust." for a coach whose league doesn't match any row.
+  - **"Advanced settings ▼" disclosure** (closed by default, controlled-component pattern matching the Game Planner's "Rotation timing (advanced)" disclosure, §7.7.1): holds Max Players on Field, Half Length (minutes), Sport, Game Format, Formation — same five inputs as the classic form, same validation. Max Players/Half Length keep their `*` inside the opened section (both remain schema-required); only the collapsed-state summary omits the asterisk.
+  - **Age-group → values lookup table:**
+
+    | Age group / format | Players on field | Half length (min) |
+    |---|---|---|
+    | 7U and under (4v4, no goalkeeper) | 4 | 20 |
+    | 8U (5v5, incl. goalkeeper) | 5 | 20 |
+    | 9U–10U (7v7, incl. goalkeeper) | 7 | 25 |
+    | 11U–12U (9v9, incl. goalkeeper) | 9 | 30 |
+    | 13U–14U (11v11, incl. goalkeeper) | 11 | 35 |
+    | 15U–16U (11v11, incl. goalkeeper) | 11 | 40 |
+    | 17U–19U (11v11, incl. goalkeeper) | 11 | 45 |
+
+  - **Preselection:** a returning coach (at least one other active team) opens the create form with the age-group select preselected to whichever preset is the closest match (`maxPlayersOnField` first, ties broken by closest `halfLengthMinutes`) to their most-recently-created active team. A first-time coach's select opens blank — `maxPlayers`/`halfLength` stay at the existing `DEFAULT_FORM_VALUES` baseline (7 players / 25 min) until the coach picks an age group or opens Advanced, so "team name only, tap Create" still produces exactly what it produces today.
+  - **Formation/maxPlayers mismatch guard:** picking a new age group clears a `selectedFormation` whose player count no longer matches (covers both built-in templates and a coach's own saved "My Formations" entries); a submit-time guard independently blocks Create/Update with an error toast if a selected formation's player count still doesn't match Max Players on Field at submit time.
+
+---
+
+### 7.9.2 My Team Hub (`'new'` only)
+
+**Routes:** `/manage` (`TeamList`), `/manage/:teamId` (`TeamPage`), `/manage/players` (`AllPlayersView`), `/manage/formations` (`FormationsLibrary`) — a single `Outlet`-based layout tree (`ManageRoute.tsx` → `MyTeamHub.tsx`), not query params. `'classic'`'s `?section=` convention on `/manage` is untouched (§7.9).
+**Files:** `src/components/routes/ManageRoute.tsx`, `src/components/MyTeam/{MyTeamHub,TeamList,TeamPage,TeamOverflowMenu,AllPlayersView,FormationsLibrary}.tsx`
+
+- **`TeamList` (`/manage`):** active/archived toggle (same two-state convention as `'classic'`'s Teams tab); active team cards are full-row `<Link>`s into `/manage/:teamId`; archived team cards are not links — they keep today's inline action row (Restore / Assign Owner / Delete Permanently, each gated per the rules below) since reaching an archived team's own page happens only by archiving *from* it or a direct URL. Create-team form is the same fields/age-group presets as `'classic'`'s (§7.9.1), calling the same `src/services/management/teamActions.ts`. Links to `/manage/players` and `/manage/formations`.
+- **`TeamPage` (`/manage/:teamId`):** one scrolling composite page per team — header (`◀ Teams` back-link to `/manage`, team name as an `<h1 id="team-page-heading">`, `⋯` overflow-menu trigger shown only when at least one lifecycle action is available for this coach) — followed by a sticky mini-nav jump-link row ("Formation · Roster · Sharing · Calendar", active team only) and four `<h2>`-headed sections: **Formation** (current formation, "Edit layout"/"Change formation" exactly as `'classic'`'s Teams tab, now via `teamActions.updateTeamFormation`; "Used by N teams" text shown only when the formation is shared by more than one team), **Roster** (add/remove/edit players on this team, links to `/manage/players` for player creation), **Sharing** (mounts `InvitationManagement` unconditionally for an active team — no "select a team" step, since the team is already fixed by the route), **Calendar Feed Settings** (mounts `CalendarFeedSettings` unconditionally for an active team), plus an **Edit team details** section (name/max players/half length/sport/format, same `teamActions.updateTeam` mismatch guard as `'classic'`). The whole page is a `<main role="main" aria-labelledby="team-page-heading">` landmark — headings plus the mini-nav are the primary accessibility mechanism (no skip-link; a skip-link is for repeated chrome across pages, not within one page's own sections).
+  - **Archived-team rendering:** see the `'new'` addendum under "Team Lifecycle Actions" in §7.9 above — banner, disabled-with-reason write controls (`aria-disabled` + `pointer-events: none` + `title`, backed by a handler-level guard against keyboard Enter/Space activation too), Sharing/Calendar not mounted.
+  - **Cold-load / not-found handling:** gated on `isSynced` (from `useTeamManagementData`) so a bookmark or onboarding-redirect landing on `/manage/:teamId` before data has loaded shows a loading state, never a premature "not found." Only once synced and the team genuinely isn't in `teamsForDisplay` does it toast "Team not found or no longer accessible" and redirect to `/manage`. A coach who deletes their own team from its own `TeamPage` instead navigates to `/manage` with a success toast before the refresh fires, so a self-initiated delete never falls through the generic not-found path.
+- **`⋯` overflow menu (`TeamOverflowMenu`):** reuses `ProfileSlideOver`'s overlay contract (§8) — focus-trap, Escape, return-focus-to-trigger. Per-action gating is sourced from the single `getTeamLifecycleActions(team, currentUserId)` helper (not reimplemented per surface): **Archive** (active teams only) and **Restore** (archived teams only) require the current coach to be the team's `ownerId`; **Assign Owner** shows only when the team has no owner currently in `coaches`; **Delete Permanently** (archived teams only) has **no owner gate** — any coach in the team's `coaches[]` can trigger it, matching the actual server-side `delete-team-safe` Lambda, which checks only `coaches[]` membership, not ownership. This asymmetry is deliberate and preserved exactly as `'classic'` already behaves, not harmonized to uniform owner-gating.
+- **`AllPlayersView` (`/manage/players`):** reproduces `'classic'`'s Players-tab behavior exactly — every accessible player, assigned or not, full create/edit/delete, impact-aware delete confirmation — not a narrower "unassigned-only" filter. Reached directly from `TeamList`/`TeamPage`, and as the onboarding-nudge/checklist redirect target for step 3 (see "Onboarding Nudge"/"Quick Start Checklist" above).
+- **`FormationsLibrary` (`/manage/formations`):** lists every formation accessible to the coach (shared-across-teams per `CLAUDE.md`'s data model), each annotated "Used by: Team A, Team B" or "Not used by any team," with edit, delete (`cascadeDeleteService.deleteFormationCascade`), and create-from-scratch. This is the resolved destination for `GameManagement.tsx`'s two "Go to Formation Editor" links under `'new'` (`'classic'` keeps its existing `/manage?section=formations` target).
+- **Shared list-row structure:** `TeamList`, `AllPlayersView`, and `FormationsLibrary` all use one common `.manage-list-item` base class for their list rows (name, meta-line slot, action-row slot); only the meta-line content and actions differ per view.
+- **Stale `'classic'` URLs under `'new'`:** a direct visit to `/manage?section=...` while Interface Mode is `'new'` redirects to the equivalent new-shape route (`ManageRoute.tsx`).
+
+---
 
 #### Calendar Feed Settings (Manage > Teams > edit a team)
 **File:** `src/components/CalendarFeedSettings.tsx`
@@ -700,11 +849,15 @@ A save is attributed to exactly one player: `calculateSavesByKeeper`'s single te
 **File:** `src/components/InvitationManagement.tsx`
 
 - **Entry:** Sharing tab → per-team list (active teams only) → "Manage Sharing" button → drill-in panel titled "Sharing & Permissions: {team name}".
-- **Four regions** (a fourth added in Milestone B1 — Fan Mode, completed in Milestone B2 — Sideline Stat Tracker):
-  1. Invite-by-email form — email address + role (`Coach (Can edit)` / `Parent (Read-only)`).
+- **Two headed groups** (Phase 1, §4): the page is split into "Coach & Parent Accounts" and "Public Links (no account)", each with an always-visible one-line description under its heading — these headings/descriptions never collapse, in either Interface Mode (the persisted per-coach toggle described in §7.10), so a coach who has never generated a public link still discovers it exists.
+  - **"Coach & Parent Accounts"** contains regions 1–3 below.
+  - **"Public Links (no account)"** contains region 4 below (the Generate buttons and the Stat Tracker hint move as one unit with it, same as before).
+- **Four regions:**
+  1. Invite-by-email form — email address + role (`Coach (Can edit)` / `Parent (Read-only)`). Below the form, a one-line disambiguation note clarifies that a Parent invite gets the same full `coaches[]` team access as a Coach invite once accepted, and points to the Fan link below for actual view-only sharing — this note exists because the pre-existing "(Read-only)" wording on the role `<option>` and on an accepted Parent invitation's role badge is inaccurate (tracked separately) and must not be repeated or reinforced by new copy. The group's own one-line description above the form ("Invite coaches to help manage this team, or add parents to your account.") avoids asserting a Parent gets read-only access, for the same reason.
   2. "Current Coaches" list — every coach on the team except the current signed-in user, each with a "Remove" button.
   3. "Pending Invitations" list — every `PENDING` `TeamInvitation` for the team, each with a "Cancel" button.
-  4. **"Share Links"** — visually separated from regions 1–3 by a divider/distinguishing heading, since it's a materially different trust boundary (public/unauthenticated) than inviting a coach or parent. **Two independent link types**, each with its own generate/copy/revoke controls, stacked in the same region: the `FAN` link (`/watch/:token`, read-only live view — see §7.14) and the `STAT_TRACKER` link (`/track/:token`, write-capable helper stat entry — see §7.15). Each, independently: no active link shows a single "Generate {Fan|Stat Tracker} Link" button; an active link shows the link URL plus "Copy Link", "Replace", and "Revoke" buttons. Both link types can be active simultaneously with no interaction between them.
+  4. **"Share Links"** — visually separated from regions 1–3 by a divider, since it's a materially different trust boundary (public/unauthenticated) than inviting a coach or parent. **Two independent link types**, each with its own generate/copy/revoke controls, stacked in the same region: the `FAN` link (`/watch/:token`, read-only live view — see §7.14) and the `STAT_TRACKER` link (`/track/:token`, write-capable helper stat entry — see §7.15). Each link type shows a label, a status badge once active (green "Read-only" on the Fan link; amber "Write access" alongside the Stat Tracker link's "(write access)" label — that wording is never softened), and an "Active"/"Not generated yet" status line that stays visible even when detail controls are collapsed (see below). When active, the detail controls are the link URL plus "Copy Link", "Replace", and "Revoke" buttons; when inactive, the one detail control is the "Generate {Fan|Stat Tracker} Link" button, which is never collapsible — a never-generated link's call-to-action always stays visible. Both link types can be active simultaneously with no interaction between them.
+  - **Detail-control collapse — gated, `version === 'new'` only (Interface Mode toggle, the persisted per-coach toggle described in §7.10):** each link type has its OWN independent "Show {Fan|Stat Tracker} link details"/"Hide {Fan|Stat Tracker} link details" toggle (`aria-expanded`, controlled-component pattern matching `QuickStartChecklist.tsx` — no native `<details>`), rendered only once that specific link is active (a never-generated link has no toggle at all — see above). Collapsing one link type's detail controls (URL, Copy/Replace/Revoke) never affects the other link type's toggle state, visibility, or call-to-action — the goal is that tidying away a link a coach just finished setting up can never hide the other link type's existence or still-unused Generate CTA. Each toggle defaults to expanded once that link is active, and persists the coach's manual choice independently across `refreshShareLinks()` re-fetches (not recomputed back to the default once manually toggled). In `version === 'classic'`, there is no toggle for either link type — detail controls are always expanded, as before this change.
 - **Confirmation:** "Remove", "Cancel", "Replace" (region 4, for either link type, when an active link of that type exists), and "Revoke" (region 4, for either link type) all route through the standard Confirmation Modal (§5.6) before the underlying call.
   - Remove: title "Revoke Access", message "Are you sure you want to revoke access for this coach?", `variant: 'danger'` — then calls `revokeCoachAccess` (Lambda-backed custom mutation as of issue #162; see `docs/SHARING-PERMISSIONS.md`).
   - Cancel: `variant: 'warning'` — then deletes the invitation directly (`client.models.TeamInvitation.delete`).
@@ -799,6 +952,20 @@ Coach profile for pre-game note attribution. Names visible only to coaches on th
 - Focus management: focus returns to Save button after successful submission
 - Error/success messages announced via `aria-live="polite"`
 
+##### Appearance (Theme toggle)
+A pre-existing three-way `role="group"` toggle (Light / Dark / System), `useTheme()`, each option a
+button with `aria-pressed` reflecting the active mode. Persisted per device; controls `--primary-green`/
+`--card-background`/etc. CSS custom property values app-wide (`src/index.css`).
+
+##### Interface Mode
+A two-way `role="group"` toggle (Classic / New), `useUIVersion()`, same controlled-button/`aria-pressed`
+pattern as the Theme toggle above. Persisted per coach. Switches several screens (Halftime, Sharing,
+Game Planner, Setup/Manage, Live Game) between the original "classic" layout and the Phase 1/2 "new"
+layout — reordered/collapsed controls, the `HalftimeLineupSummary` anomaly strip (§7.4/§7.5), the
+per-link-type Share Links detail-control collapse (§7.9), the Onboarding Nudge banner (§7.12), and
+(Phase 2 PR A) the in-game chrome collapse + pinned stat bar (§7.4/§7.5) and CommandBand's rotation
+avatar chips (§7.4) all gate on this toggle's value.
+
 ##### Account & App Info
 - Email address (read-only, gray label + value)
 - Sign Out button (secondary style, `--text-secondary` text)
@@ -864,19 +1031,22 @@ Example: Two coaches both named Alex on same team rendered as Alex (Coach 1) and
 
 ### 7.12 Onboarding
 
-**Components:** `src/components/Onboarding/QuickStartChecklist.tsx`, `src/components/Onboarding/WelcomeModal.tsx`
-**Shown on:** Home tab for first-time coaches
+**Components:** `src/components/Onboarding/QuickStartChecklist.tsx`, `src/components/Onboarding/WelcomeModal.tsx`, `src/components/Onboarding/OnboardingNudge.tsx`, `src/utils/onboardingSignals.ts` (shared completion derivation), `src/contexts/OnboardingContext.tsx` (shared `signals` baseline)
+**Shown on:** Home tab for first-time coaches (checklist); Manage and Profile tabs (nudge, Interface Mode `'new'` only)
 
 #### Quick Start Checklist
 
-**Purpose:** Guide new coaches through a seven-step setup model required to run a live game.
+**Purpose:** Guide new coaches through a seven-signal setup model required to run a live game. The 7 raw completion signals are always computed by the shared `computeOnboardingSignals()` function and are the only persisted/canonical shape (see Persistence below) — gated by Interface Mode (`useUIVersion()`), the **display** of those 7 signals differs between `'classic'` and `'new'`:
+
+- **`'classic'`** (unchanged): always shows the full 7-step list, in the table below.
+- **`'new'`**: steps 1 ("Create your team") and 4 ("Set your formation") — both of which route to the same `/manage?section=teams` destination — are merged into a single 6-row *display* item ("Create your team & set formation", complete only once both underlying signals are true). The 6-row list defaults to showing only the next incomplete row, with a "See all steps" control to expand the full merged list. This merge and the default-collapsed-to-next-step behavior are display-only — the 7 raw signals, `completedCount`/progress text (still "X of 7"), and the persisted snapshot are unaffected.
 
 **Display:**
 - Sticky card-style checklist on Home tab, above game list (if not dismissed)
 - Can be collapsed to a small resume banner; expands on tap
 - Auto-dismisses when all steps complete (shows completion state for 4 seconds)
 
-**Steps (in order):**
+**Steps (in order; raw signals, both toggle states):**
 
 | # | Title | Completion Signal | Direction Text | Screen |
 |---|-------|-------------------|-----------------|--------|
@@ -888,17 +1058,19 @@ Example: Two coaches both named Alex on same team rendered as Alex (Coach 1) and
 | 6 | Plan your rotations | >= 1 game plan created | Tap 📋 Plan Game on your game card | /game/:id/plan |
 | 7 | Manage a live game | >= 1 game with status `in-progress` or `completed` | On game day, tap Start Game | /game/:id |
 
+**Screen column, `'new'` addendum:** the "Screen" column above describes `'classic'`'s `Management.tsx` sections. Under `'new'`, step 1 ("Create your team") and step 4 ("Set your formation") land on `/manage` (`TeamList`, the My Team hub's index route — formation assignment then happens by tapping into the team's own `TeamPage`); step 3 ("Add players to your roster") lands on `/manage/players` (`AllPlayersView`), per M3's resolved redirect — not a team-specific roster-focus deep link, since player creation itself (not just roster assignment) is what this step's destination needs to support.
+
 **Layout:**
 - Card background: `--card-background` with `1px solid --border-color`
 - Title: h2, `--primary-green`
-- Progress bar: width = `(completed / 7) * 100%`, `--accent-green` background
+- Progress bar: width = `(completed / 7) * 100%`, `--accent-green` background (unchanged in both toggle states — tracks the 7 raw signals, not the `'new'`-mode 6-row display list)
 - Each step: checkbox (checked/unchecked) + step title + direction text
 - Font: step number in circle (optional), title bold, direction gray caption
-- Actions: Expand/Collapse button (if collapsed) + Dismiss button (X icon)
+- Actions: Expand/Collapse button (if collapsed) + Dismiss button (X icon); `'new'` mode adds a "See all steps" expand control (see above)
 
 **Persistence and visibility:**
 - Checklist dismissal flag uses active key `quickStartChecklistDismissed` with compatibility key `onboarding:dismissed`
-- Snapshot key `onboarding:lastCompletedSteps` stores a boolean[7] completion snapshot captured at dismiss time
+- Snapshot key `onboarding:lastCompletedSteps` stores a boolean[7] completion snapshot captured at dismiss time — always 7-wide, in **both** toggle states; the `'new'`-mode 6-row merge is never persisted
 - Checklist is **auto-hidden (dismissed) when all 7 steps are complete**; shows completion state for 4 seconds then auto-dismisses
 - After auto-dismiss, checklist remains hidden on subsequent visits unless a valid snapshot regression is detected
 - **Reopen conditions (snapshot-only):** Reopen only when dismissed is true, profile state is resolved, checklist source data is synced, snapshot is valid, and at least one previously true step regresses to false
@@ -911,6 +1083,35 @@ Example: Two coaches both named Alex on same team rendered as Alex (Coach 1) and
 - **Not started** — all steps unchecked; checklist visible
 - **In progress** — mix of checked and unchecked; checklist visible
 - **Complete** — all 7 steps checked; shows brief "All set!" message, auto-dismisses after 4 seconds, then hides until valid regression reopen conditions are met
+
+#### Onboarding Nudge (Interface Mode `'new'` only)
+
+**Purpose:** Since `Home` (and its checklist) unmounts once the coach navigates away, `OnboardingNudge` surfaces a small "Next: {title} →" banner directly on the Manage and Profile screens, so a step completed there (without a round-trip through Home) is immediately reflected.
+
+**Mechanism:**
+- `Home.tsx` computes the 7 raw signals via `computeOnboardingSignals()` and writes them into `OnboardingContext.signals` as the baseline (equality-guarded setter — no render loop).
+- `Management.tsx` locally computes signals 1/3/4 (team, roster, formation — the data it already fetches) and `UserProfile.tsx` locally computes signal 2 (profile complete), each merging their subset onto whatever baseline is already in context via `patchSignals()`, leaving every other index untouched.
+- `OnboardingNudge` reads `signals` from context and renders "Next: {title} →" for the first incomplete signal, deep-linking to its destination.
+
+**Rendering conditions — all must hold:**
+- Interface Mode is `'new'` (classic never shows this banner, matching the unchanged 7-step classic checklist)
+- A `signals` baseline already exists in context — a cold load directly on `/manage` or `/profile` with no prior `Home` visit this session renders **nothing** (never guesses at unknown signals)
+- Onboarding isn't fully complete
+- Not dismissed
+
+**Dismiss state:** `Management.tsx` lets `OnboardingNudge` manage its own local dismiss state (the
+component is never remounted by anything else on that screen). `UserProfile.tsx` hoists the dismiss
+flag into a `useState` in `UserProfile` itself and passes it down as a controlled `dismissed`/`onDismiss`
+pair, so a profile save (which swaps which alert banner renders below) can't remount a fresh,
+un-dismissed `OnboardingNudge` instance and silently undo the coach's dismissal.
+
+**Mount points (same component/style on every screen):**
+- `Management.tsx` (`'classic'` only): directly below the tab nav, above whichever section panel is active — visible regardless of which of the 5 tabs the coach is on
+- `MyTeamHub.tsx` (`'new'` only, the My Team hub's `/manage` layout — see "My Team Hub" below): directly below its header, above the `<Outlet>` rendering `TeamList`/`TeamPage`/`AllPlayersView`/`FormationsLibrary` — visible regardless of which child route is active, mirroring `Management.tsx`'s classic placement. Dismiss state is local to `MyTeamHub` itself (per M4), the same pattern as `Management.tsx`'s own local dismiss state.
+- `UserProfile.tsx`: a single mount, directly below the `👤 User Profile` heading and above the
+  `.profile-section` wrapper — always in the same structural position regardless of whether a
+  `profile-conflict`/`profileMessage` alert banner is also showing (both render inside
+  `.profile-section`, below the nudge), so the nudge never visually jumps between states
 
 #### Welcome Modal
 
@@ -937,6 +1138,11 @@ identify your notes during games.
   You control what others see (first name only, or with last initial).
 
 [Buttons:]
+  Maybe later (ghost/link style — dismisses without navigating)
+  Show me with a demo team (secondary button — calls createDemoTeam(userId), then
+    dismisses the same way Get Started does; disabled while the create is in
+    flight, AND disabled whenever userId hasn't resolved yet from the async
+    getCurrentUser() call, so it can never fire with an empty userId)
   Get Started (primary button)
   [Optional: Learn more link (secondary)]
 ```
@@ -1037,12 +1243,12 @@ The app's first public/unauthenticated **write** screen — same no-`AppLayout`/
 - **On the Field** (`<h2>`, only rendered while the tap UI is unlocked, i.e. in-progress): a visual soccer-pitch layout of the active roster's on-field players (`src/components/FanMode/TrackerFieldLineup.tsx`), reusing the coach view's `SoccerPitchSurface` component and lane-based layout function (`buildLineupShapeNodes`/`lineupShapeDeterminism.ts`) for layout *mechanics* only — not its content mapping. Each on-field player renders as a node with the jersey number as the dominant/largest element (a circular "puck", e.g. "#8"; falls back to the position abbreviation, then "?", when no number is known), the player's short name (first name + last initial) secondary, and the position abbreviation as a small tertiary label. A position occupied by two players at once (a brief substitution-race state) renders a compact multi-occupant variant showing every occupant, number-forward — none are dropped. Both jersey number and position are derived from each player's open `PlayTimeRecord` → `FormationPosition` lookup — same `FormationPosition`-not-`FieldPosition` source as `activeGoalkeeperId` below. Empty ("No lineup data yet.") rather than hidden when in-progress but no open records resolve.
 - **Bench** (`<h2>`, a sibling section to "On the Field", not nested under it — rendered whenever there are bench players, under the same tap-UI-unlocked gate): a lightweight list of off-field players, each shown as `#{jersey number or "?"} {first name} {last name}`, reusing the same list styling as the pre-existing on-field list markup.
 - Tap grid: **two** large targets — "Log Shot – Us" / "Log Shot – {opponent}" — **56×56px minimum with 12px gaps** (reusing `.tracker-tap-target`, already sized this way), deliberately larger than the app's generic 44×44px floor (§4), since this screen's mis-tap cost (no self-serve undo, one-handed, standing) is higher than the app's baseline; precedent: §9.5's bottom-sheet row sizing. `forUs` is chosen by which grid button is tapped, not by a step inside the sheet — unlike the pre-Unified-Shot-Outcome-Tracking layout, there is no separate "Us / Opponent" question once the sheet is open.
-- Tapping a target opens a bottom sheet, driven by a shared per-tap flow, structurally identical to the coach-side `ShotOutcomeEntry.tsx` flow described in §13.2 below (same outcome set, same Q1 confirm-before-submit split), reached via a different entry surface:
-  1. **"Us" path** → an optional shooter picker ("Who took the shot?", explicit **"Skip / unknown player"** affordance — `playerId` is optional in the mutation) → an outcome step (**Goal / Saved / Blocked / Wide**) → for **Goal**, a second player-picker step for an optional assist ("No assist" advances with none selected) → route per the Q1 split below. Every player picker (shooter, assist, and the keeper picker below alike) lists on-field players first, then bench players, under **"On the field"**/**"Bench"** group labels shown only when both groups are non-empty (an all-bench roster, e.g. the game isn't in-progress, gets no labels). Each player button is labeled `#{jersey number or "?"} {first name} {last name}` — the same number→name matching a helper does on the "On the Field" pitch view carries through to the screen where the tap that matters actually happens.
-  2. **"{Opponent}" path** → the outcome step directly (no shooter step — no opposing roster to attribute a shot to) → for **Saved**, a keeper-attribution step (see the Save Auto-Goalkeeper Attribution carve-out below) → route per the Q1 split below.
-  3. **Q1 split (routing after an outcome is picked):** **Blocked**/**Wide** submit immediately on tap — fast, low-stakes, and correctable afterward via the coach's edit UI (§13.7's M1 gate). **Goal** and **Saved** (except a "{Opponent}"+Saved with a known keeper, see item 4) always route through an explicit confirm step first, whose primary action reads **"Log Goal"** or **"Log Save"** (not a generic "Submit"), with a **Back** action returning to whichever step led there (the assist step for an "Us" Goal; the outcome or keeper-picker step otherwise) without submitting or discarding the in-flight `clientEventId`.
-  4. **Save Auto-Goalkeeper Attribution ("{Opponent}"+Saved only** — a shot against us that our keeper stopped): when `StatTrackerViewResult.activeGoalkeeperId` names a player present in `roster`, tapping **Saved** submits immediately with that keeper id, read at tap time (a later poll cannot change who is credited), and skips both the keeper picker and the confirm step. The success banner names the keeper ("Save logged for {name}!") and the coach can correct a wrong attribution from the Saves list's Edit action. When `activeGoalkeeperId` is absent, ambiguous, or names a player not in `roster`, this path goes to the full player picker and then the generic confirm step. **"Us"+Saved never attributes a keeper** — there is no opposing roster to pick from — and goes straight from the outcome step to the generic confirm step.
-- **Instant-feedback + duplicate-tap guard**: on the final confirm/submit tap, that control disables immediately (borrowing `LineupPanel.tsx`'s `pendingRemovalIds` pattern, PR #172) so a second tap while a submission is in flight is a no-op, not a second write. On success, the sheet closes and a "✅ {Outcome} logged!" banner appears (`role="status" aria-live="polite"`), auto-dismissing after ~2.5s. On a genuine failure (rate-limited, the game ended mid-tap, a mid-session link revocation, a dropped connection), the sheet stays open with a visible inline error (`role="alert"`) and the control re-enables for a retry — mirroring `LineupPanel.tsx`'s actual restore-on-failure behavior, not just its optimistic half. The "logged!" banner is never shown before a confirmed `ok: true` response, so a genuine failure can never present as a false-positive success. A **`PARTIAL_WRITE`** result (the `Shot` succeeded but the linked `Goal`/`Save` did not) gets its own retry-steering copy rather than the generic failure message, and — critically — the sheet stays open at the same step with the **same `clientEventId`**, so tapping the same control again resumes the write server-side instead of starting a fresh, unrelated submission (see CLAUDE.md's dedup state-machine description).
+- Tapping a target opens a bottom sheet, driven by a shared per-tap flow, structurally identical to the coach-side `ShotOutcomeEntry.tsx` flow described in §13.2 below (same outcome set, same click-minimizing principle: submit the moment nothing further can usefully be entered), reached via a different entry surface:
+  1. **"Us" path** → an optional shooter picker ("Who took the shot?", explicit **"Skip / unknown player"** affordance — `playerId` is optional in the mutation) → an outcome step (**Goal / Saved / Blocked / Wide**) → for **Goal**, a second player-picker step for an optional assist, which submits directly on tap ("No assist" submits with none selected) → route per the Q1 split below. Every player picker (shooter, assist, and the keeper picker below alike) lists on-field players first, then bench players, under **"On the field"**/**"Bench"** group labels shown only when both groups are non-empty (an all-bench roster, e.g. the game isn't in-progress, gets no labels). Each player button is labeled `#{jersey number or "?"} {first name} {last name}` — the same number→name matching a helper does on the "On the Field" pitch view carries through to the screen where the tap that matters actually happens.
+  2. **"{Opponent}" path** → the outcome step directly (no shooter step — no opposing roster to attribute a shot to) → for **Saved**, a keeper-attribution step that submits directly on tap (see the Save Auto-Goalkeeper Attribution carve-out below) → route per the Q1 split below.
+  3. **Q1 split (routing after an outcome is picked):** every outcome submits as soon as there is nothing further to enter — **Blocked**/**Wide** submit immediately on tap (fast, low-stakes, and correctable afterward via the coach's edit UI, §13.7's M1 gate); **"{Opponent}"+Goal** (no scorer/assist attribution exists) and **"Us"+Saved** (no keeper attribution possible on our own side) also submit immediately on tap. **"Us"+Goal** submits from the assist step once an assist is picked or skipped; **"{Opponent}"+Saved** with no auto-resolvable keeper (see item 4) submits from the keeper-picker step once a keeper is picked or skipped. There is no separate confirm screen anywhere in this flow — the last picker tap on each path doubles as the submit.
+  4. **Save Auto-Goalkeeper Attribution ("{Opponent}"+Saved only** — a shot against us that our keeper stopped): when `StatTrackerViewResult.activeGoalkeeperId` names a player present in `roster`, tapping **Saved** submits immediately with that keeper id, read at tap time (a later poll cannot change who is credited), and skips the keeper picker entirely. The success banner names the keeper ("Save logged for {name}!") and the coach can correct a wrong attribution from the Saves list's Edit action. When `activeGoalkeeperId` is absent, ambiguous, or names a player not in `roster`, this path goes to the full player picker, which submits on tap as described in item 3. **"Us"+Saved never attributes a keeper** — there is no opposing roster to pick from — and submits straight from the outcome step.
+- **Instant-feedback + duplicate-tap guard**: on the step whose tap submits (whichever picker or outcome button that is for the given path), that control disables immediately (borrowing `LineupPanel.tsx`'s `pendingRemovalIds` pattern, PR #172) so a second tap while a submission is in flight is a no-op, not a second write. On success, the sheet closes and a "✅ {Outcome} logged!" banner appears (`role="status" aria-live="polite"`), auto-dismissing after ~2.5s. On a genuine failure (rate-limited, the game ended mid-tap, a mid-session link revocation, a dropped connection), the sheet stays open with a visible inline error (`role="alert"`) and the control re-enables for a retry — mirroring `LineupPanel.tsx`'s actual restore-on-failure behavior, not just its optimistic half. The "logged!" banner is never shown before a confirmed `ok: true` response, so a genuine failure can never present as a false-positive success. A **`PARTIAL_WRITE`** result (the `Shot` succeeded but the linked `Goal`/`Save` did not) gets its own retry-steering copy rather than the generic failure message, and — critically — the sheet stays open at the same step with the **same `clientEventId`**, so tapping the same control again resumes the write server-side instead of starting a fresh, unrelated submission (see CLAUDE.md's dedup state-machine description).
 - **Explicit "game not in progress" gate**: the tap grid only renders when the server-supplied `state` is `LIVE` **and** `status === 'in-progress'` — `LIVE` alone also covers halftime (see `selectGameForFan`'s branch definition), during which `submitStatEvent` would reject every write with `GAME_NOT_LIVE`. During halftime, the page shows "Stat entry is paused — it unlocks again when the game resumes." plus a manual **"Refresh now"** button (disabled, reading "Refreshing…", while a fetch is in flight) instead of a tap grid a helper could tap into a guaranteed rejection — the faster 5s poll described above already re-checks on its own, but the button gives a helper an immediate way to force a resync rather than wait it out.
 - **Mid-session revocation**: if the coach regenerates/revokes the `STAT_TRACKER` link while a helper's page is open, the next poll surfaces the `INVALID_LINK` state and closes any tap flow the helper had open mid-tap, rather than leaving it stalled against a link that no longer works. A `RATE_LIMITED` poll response is treated differently: it's this page's own polling/refresh cadence tripping a per-minute ceiling, not a real state change, so it does NOT replace an already-good live view — the page keeps showing the last-known-good state plus a small inline banner ("Refreshing is temporarily limited — showing the last update.") until a later poll recovers. `RATE_LIMITED` still renders as its own full-page state on first load, when there's no prior good view to fall back to.
 - No delete/undo on this page for the helper — mistakes are corrected by the coach afterward via the `ShotSaveTracker`/`GoalTracker` edit UI (list/edit/delete only on the coach side — see §13.2/§13.7), which marks a helper-submitted row with a "Logged via helper" badge (§13.7). A Blocked/Wide outcome's edit control is only ever the outcome itself (§13.2's M1 gate); a Goal/Saved outcome has no outcome-edit control at all and is corrected by delete-and-relog.
@@ -1084,6 +1290,8 @@ All modals share:
 - Dismiss: tap backdrop or explicit close button
 - No scroll lock required (modals are small; page behind doesn't scroll)
 
+This section covers centered-card and bottom-sheet overlays. `ProfileSlideOver` (Interface Mode `'new'` only) is a third overlay shape — an edge-anchored side panel, reached via the route-driven "background location" pattern rather than local state — see §6 "Bottom Navigation > 'new'" for its full description. `TeamOverflowMenu` (the My Team hub's per-team `⋯` menu, `'new'` only — see "My Team Hub" below) reuses `ProfileSlideOver`'s overlay contract (focus-trap, Escape, return-focus-to-trigger) rather than introducing a fourth overlay shape.
+
 ### Live Note Modal (Shared Controller)
 - One always-mounted shared live-note modal controller is owned by `GameManagement`.
 - Entry paths: Notes tab note actions, in-progress CommandBand `Add note`, and halftime action-row `Add note`.
@@ -1103,6 +1311,14 @@ All modals share:
 - Dictation controls provide stable accessible names: `Start English dictation` and `Stop dictation`.
 - Message routing uses polite live updates for status and assertive announcements for blocking/error recovery guidance.
 
+### Add Player to Roster Modal
+**File:** `src/components/Management.tsx` — ungated, ships for everyone (pure relocation of the pre-existing inline form, no data/behavior change).
+- Standard `.modal-overlay`/`.modal-content` pair, `role="dialog"`/`aria-modal="true"`/`aria-labelledby`.
+- Full Tab/Shift+Tab focus trap (matching the halftime injury modal's implementation).
+- Escape and backdrop both dismiss via the same handler as Cancel.
+- Initial focus lands on the modal heading; focus returns to the "+ Add Player to Roster" trigger on any dismiss path (Escape, backdrop, Cancel, or successful Add).
+- Add/Cancel buttons use a sticky footer (matching the Live Note Modal's `.note-modal__footer-actions` pattern) so they stay reachable on tall forms/small viewports (birth-year filter checkboxes, player select, number input, preferred-positions checkboxes).
+
 ### Rotation Widget
 - Slide-up sheet on phone
 - Shows next planned rotation: players in, players out, position changes
@@ -1116,6 +1332,14 @@ All modals share:
 ### Confirm Modal
 - Centered overlay card
 - Title + message + `Confirm` (primary, sometimes danger red) + `Cancel` (secondary)
+
+### Mark Unavailable Picker (Pre-Game Player Availability)
+**File:** `src/components/PlayerAvailabilityGrid.tsx` — replaces the old always-rendered tap-to-cycle card grid with a summary banner ("All N players available" / "N of M available" / "0 of M available", `aria-live="polite"`) plus an exceptions list (name, `#number`, status pill, Undo button) for players already marked unavailable.
+- One `.modal-overlay`/`.modal-content` instance (`role="dialog"`, `aria-modal="true"`) with internal step state (`'player' | 'status'`) — not two stacked modals, and not `ConfirmModal`/`useConfirm()` (which can't return a list selection).
+- Step 1 ("player"), reached via the "+ Mark a player unavailable" trigger: lists only players currently `available` (existing exceptions already have their own "Undo" in the exceptions list). When no players are available, the trigger carries `aria-disabled={true}` + an explanatory `title` (matching the `TeamPage.tsx` disabled-with-reason convention) rather than native `disabled`, so it stays reachable and announces why.
+- Step 2 ("status"): options are built from `STATUS_CYCLE` excluding `available`, with `injured` additionally excluded when the picked player is in the current starting lineup. Tapping an exception row's pill in the main view jumps straight to step 2, preselected to that player, producing a single write/analytics event rather than "Undo then re-mark."
+- Escape and focus trap copy the existing pattern from `LineupShapeView.tsx` / the halftime injury modal in `GameManagement.tsx`. Initial focus lands on the step heading; focus returns to the control that opened the picker (the "+ Mark a player unavailable" trigger, or the tapped exception pill) on any close path.
+- A per-player in-flight pending guard disables that player's Undo/pill/picker-option controls while their write is in flight, preventing double-tap races now that Undo is single-tap.
 
 ### Import Preview Modal (Calendar Feed Import)
 - Slide-up sheet on phone (same `.modal-overlay`/`.modal-content` pair as Rotation Widget), centered card on larger screens
@@ -1156,8 +1380,9 @@ Previously, bug reporting was scattered across different screens with different 
 |------------|----------|
 | **Phone** (< 768px) | Fixed, `bottom: 76px` (16px above the 60px bottom nav), `right: 16px` |
 | **Tablet** (≥ 768px) | Fixed, `bottom: 76px`, `right: 24px` |
+| **Phone, chrome hidden (`'new'`, in-progress/halftime — Phase 2 PR A)** | Fixed, `bottom: calc(var(--chrome-bottom-reserved-height, 0px) + 16px + env(safe-area-inset-bottom, 0px))`, `right: 16px` — `--chrome-bottom-reserved-height` is the combined height of whichever of `.game-stat-bar`/`.field-tab__action-bar`/`.halftime-start-cta` are currently mounted, not `.game-stat-bar` alone (the bottom-nav is gone in this state, so there is nothing to offset 16px above instead). |
 
-The FAB sits above the bottom navigation bar and below any modal overlays. It must not overlap the CommandBand, tab nav, or bottom nav.
+The FAB sits above the bottom navigation bar and below any modal overlays. It must not overlap the CommandBand, tab nav, or bottom nav. When chrome is hidden (see row above), it instead tracks whatever is the current bottommost fixed/sticky element (`.game-stat-bar`, `.field-tab__action-bar`, or `.halftime-start-cta`) — same "track the bottommost element" reasoning as the bottom-nav case, applied to its replacement.
 
 ### 9.4 Visibility Rules
 
@@ -1170,6 +1395,7 @@ The FAB sits above the bottom navigation bar and below any modal overlays. It mu
 | Fan Mode (`/watch/:token`) | ❌ No — no coach, no `HelpFabContext` debug data to attach to a session that was never authenticated |
 | Sideline Stat Tracker (`/track/:token`) | ❌ No — same reasoning as Fan Mode above (predicted explicitly in B1's own review round; this is that predicted recurrence, not a new finding) |
 | Any open modal overlay (z-index 1000) | Hidden (FAB is below modal z-index) |
+| Game Management, chrome hidden (`'new'`, in-progress/halftime — Phase 2 PR A) | ✅ Yes — stays mounted and visible, repositioned per §9.3's chrome-hidden row above |
 
 ### 9.5 Interaction: Bottom Sheet Menu
 
@@ -1238,11 +1464,14 @@ A separate **Help Content Specification** document will define the help content,
 |-------|---------|---------|
 | Help FAB | 90 | `.help-fab` |
 | Bottom navigation | 100 | `.bottom-nav` |
+| In-game bottom chrome (shared layer — see note below) | 150 | `.game-stat-bar` / `.field-tab__action-bar` / `.pregame-start-cta` / `.halftime-start-cta` / `.live-game-banner` |
 | Game tab navigation | 190 | `.game-tab-nav` |
 | Command band | 200 | `.command-band` |
 | Help FAB bottom sheet | 950 | `.help-fab-sheet` |
 | Modal overlays | 1000 | `.modal-overlay` |
 | Toast notifications | 9999+ | `react-hot-toast` |
+
+**Note on the 150 layer:** `.field-tab__action-bar`/`.pregame-start-cta`/`.halftime-start-cta` already occupied z-index 150 (all `bottom: 4rem`-offset, assuming the bottom-nav is visible beneath them) before Phase 2 PR A added `.game-stat-bar` at the same layer. 150 is not a single-occupant layer — when chrome is hidden (`'new'`, in-progress/halftime), `GameManagement.tsx` applies a `.game-management--chrome-hidden` modifier class that repositions those three pre-existing elements (`bottom: var(--game-stat-bar-height, 0)`) so they stack above `.game-stat-bar` instead of colliding with it. `.live-game-banner` (Phase 3 Item 1) is a fourth occupant of this shared layer, but is kept from colliding with the other three by its own route-suppression (never rendered on `/`, any `/game/*` path, or `/profile`) rather than by the chrome-hidden repositioning trick the other three use.
 
 ---
 
@@ -1271,7 +1500,7 @@ A separate **Help Content Specification** document will define the help content,
 ### 13.2 Unified Action Contract
 
 - Notes, goals, shots, and saves share one action renderer (`GameActionRow`/`actionContract`) and action ordering.
-- Order is always Edit then Delete.
+- Order is always Edit, then Rescind (red-card send-offs only), then Delete.
 - Action buttons are trailing-aligned across phone, tablet, and desktop.
 - Tap targets are at least 44x44 px.
 - **Shot/Save exception**: neither model carries a `notes` field, so an opponent-attributed row with nothing else meaningful to edit suppresses Edit; Delete always remains available regardless of attribution or outcome. The two models now differ in exactly where that line falls:
@@ -1306,6 +1535,7 @@ A separate **Help Content Specification** document will define the help content,
 - Any team coach can edit note text.
 - Only original author can delete for gold-star and other note types.
 - Yellow-card and red-card notes are editable but non-deletable for all users.
+- A red-card note against a player can be **rescinded** by any team coach (not author-only), from the same action row. Rescinding never edits or removes the card: the note stays in the timeline with a "Rescinded" badge, muted styling and struck-through text, and its position unlocks. Uses the shared confirm modal (§5.6, danger variant) with a "Keep send-off" cancel label. Rescind is online-only (it is confirmed by the server, never queued).
 - Disabled delete controls must surface clear helper copy:
   - Only the author can delete this note.
   - Yellow card notes cannot be deleted.

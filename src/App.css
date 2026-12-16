@@ -9118,3 +9118,1317 @@
 .save-template-modal__error {
   color: var(--danger-red);
 }
+.keeper-breakout-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--primary-green);
+}
+
+.keeper-breakout-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+/* ── Completed Game Stats (post-game Shots on Goal) ───────────────────── */
+
+.completed-game-stats {
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.completed-game-stats__heading {
+  margin: 0 0 0.75rem 0;
+  font-size: 1.1em;
+  font-weight: 600;
+  color: var(--primary-green);
+}
+
+.completed-game-stats__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.completed-game-stats__row:last-child {
+  border-bottom: none;
+}
+
+.completed-game-stats__label {
+  font-size: 0.95em;
+  color: var(--text-secondary);
+}
+
+.completed-game-stats__value {
+  font-size: 1.1em;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* ===== Theme Toggle (Appearance, UserProfile) ===== */
+.theme-toggle {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.theme-toggle__option {
+  flex: 1;
+  min-width: 80px;
+  padding: 0.6em 1em;
+  background: var(--hover-background);
+  color: var(--text-secondary);
+  border: 2px solid transparent;
+}
+
+.theme-toggle__option:hover:not(.theme-toggle__option--active) {
+  background: var(--border-color);
+}
+
+.theme-toggle__option--active {
+  background: var(--primary-green);
+  color: #fff;
+}
+
+/* ── Red card send-off ───────────────────────────────────────────── */
+.empty-slot.empty-slot--locked,
+.empty-slot.empty-slot--locked.clickable:hover {
+  border: 2px solid #b71c1c;
+  background: #fff0f0;
+  color: #b71c1c;
+  font-style: normal;
+  font-weight: 700;
+  transform: none;
+}
+
+.position-picker-btn--locked {
+  border-color: #b71c1c;
+}
+
+.position-picker-btn--locked .occupied-by {
+  color: #b71c1c;
+  font-weight: 700;
+}
+
+.lineup-shape-node--locked .lineup-shape-node__tap-target {
+  border-color: #b71c1c;
+  background: #fff0f0;
+}
+
+.lineup-shape-node--locked .lineup-shape-node__player {
+  color: #b71c1c;
+  font-weight: 700;
+}
+
+.lineup-shape-node--locked .lineup-shape-node__player::before {
+  content: "\1F7E5\00a0";
+}
+
+.note-card.note-rescinded {
+  border-left-color: var(--text-secondary);
+  background: transparent;
+}
+
+.note-card.note-rescinded .note-text,
+.note-card.note-rescinded .note-player {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.note-rescinded-badge {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--text-primary);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* ── Red card: players-down badge in the command band ───────────── */
+.command-band__down-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--danger-red);
+  background: rgba(211, 47, 47, 0.12);
+  color: var(--danger-red);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ===== Interface Mode Toggle (UserProfile) =====
+   Deliberately distinct from .theme-toggle above: this flag gates behavior
+   (not just color), so it gets a bolder, bordered pair of buttons rather
+   than the softer segmented-pill look used for the theme preference. */
+.ui-version-toggle {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ui-version-toggle__option {
+  flex: 1;
+  min-width: 100px;
+  padding: 0.75em 1em;
+  background: var(--card-background);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.ui-version-toggle__option:hover:not(.ui-version-toggle__option--active) {
+  border-color: var(--accent-green);
+}
+
+.ui-version-toggle__option--active {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+  color: #fff;
+}
+
+.game-score {
+  margin: 0.25rem 0 0;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.games-team-filter {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.games-team-filter label {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--primary-green);
+  white-space: nowrap;
+}
+
+.games-team-filter__select-wrap {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.games-team-filter select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 1rem;
+  background: var(--background);
+  color: var(--text-primary);
+}
+
+.games-team-filter select:focus {
+  outline: none;
+  border-color: var(--primary-green);
+  box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.2);
+}
+
+/* Game Day banner (Phase 1 §3) — pinned CTA above the Active/Upcoming/Past
+   list when a game is scheduled today, or already in-progress/halftime. */
+.game-day-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(76, 175, 80, 0.08);
+  border: 2px solid var(--accent-green);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 1rem 0;
+}
+
+.game-day-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.game-day-banner-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary-green);
+}
+
+.game-day-banner-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-day-banner-cta {
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .game-day-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .game-day-banner-cta {
+    width: 100%;
+  }
+}
+
+/* Teams -> Formations cross-link target highlight (Management.tsx) */
+.item-cross-link {
+  margin-top: 0.25rem;
+}
+
+.item-cross-link .btn-link {
+  font-size: 0.9em;
+}
+
+.formation-row-highlight .item-card {
+  animation: formation-row-flash 1.5s ease-out;
+}
+
+@keyframes formation-row-flash {
+  0% {
+    background-color: var(--light-green);
+    box-shadow: 0 0 0 2px var(--accent-green);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Halftime anomaly summary strip (GameManagement.tsx HalftimeLineupSummary,
+   'new' Interface Mode only) — compact, anomaly-only, sits between
+   LineupPanel and the halftime action buttons. */
+.halftime-lineup-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+}
+
+.halftime-lineup-summary__line {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.halftime-lineup-summary__line--ok {
+  color: var(--text-secondary);
+}
+
+.halftime-lineup-summary__line--warning {
+  color: var(--danger-red);
+  font-weight: 500;
+}
+
+/* Game Planner CTA reorder + post-generate summary (PlanTab.tsx, 'new'
+   Interface Mode only, Phase 1 §6). */
+.rotation-advanced-disclosure {
+  margin: 0.75rem 0;
+}
+
+.rotation-advanced-toggle {
+  width: 100%;
+  text-align: left;
+}
+
+.rotation-advanced-content {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.plan-tab__generate-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.plan-tab__generated-summary {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+}
+
+.plan-tab__generated-summary h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.plan-tab__generated-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.plan-tab__generated-summary-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.plan-tab__generated-summary-row:hover:not(:disabled) {
+  background: var(--hover-background);
+}
+
+.plan-tab__generated-summary-row:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+/* ==========================================================================
+   OnboardingNudge
+   Dismissible "Next: {step} ->" banner mounted on destination screens
+   (Management, UserProfile) in Interface Mode 'new' only. Same component/
+   style on every screen it appears on — see CLAUDE.md onboarding section.
+   ========================================================================== */
+
+.onboarding-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--light-green);
+  border: 1px solid var(--accent-green);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 12px 0;
+}
+
+.onboarding-nudge-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--primary-green);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.onboarding-nudge-dismiss {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px 6px;
+  line-height: 1;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   InvitationManagement (Sharing & Permissions panel)
+   Moved out of a per-component inline <style> block to comply with the
+   "all CSS lives in App.css" convention. Badge sizing/shape follows the
+   existing .status-badge pill convention (UI-SPEC §5.7) rather than
+   inventing a new visual language.
+   ========================================================================== */
+
+.invitation-management {
+  margin-top: 20px;
+}
+
+.invite-form {
+  background: #f5f5f5;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.invite-form h4 {
+  margin-top: 0;
+}
+
+.invite-form input,
+.invite-form select {
+  margin-right: 10px;
+  margin-bottom: 10px;
+}
+
+.permissions-section,
+.invitations-section {
+  margin-top: 20px;
+}
+
+.permissions-list,
+.invitations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.permission-item,
+.invitation-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.permission-info,
+.invitation-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.permission-role {
+  font-weight: 600;
+  color: #2196f3;
+}
+
+.invitation-role {
+  background: #667eea;
+  color: white;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.permission-date,
+.invitation-expiry {
+  font-size: 0.85em;
+  color: #666;
+}
+
+.permission-user,
+.invitation-email {
+  font-weight: 500;
+}
+
+.invitation-management .message {
+  padding: 10px 15px;
+  border-radius: 4px;
+  margin-top: 10px;
+}
+
+.invitation-management .message-success {
+  background: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
+}
+
+.invitation-management .message-error {
+  background: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+.invitation-management .empty-message {
+  text-align: center;
+  color: #666;
+  padding: 20px;
+  font-style: italic;
+}
+
+.share-links-divider {
+  margin: 24px 0;
+  border: none;
+  border-top: 1px solid #ddd;
+}
+
+.share-links-section {
+  margin-top: 10px;
+}
+
+.share-links-section h4 {
+  margin-top: 0;
+}
+
+.share-link-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 15px;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.share-link-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.share-link-label {
+  font-weight: 600;
+}
+
+.share-link-url {
+  font-size: 0.85em;
+  color: #666;
+  word-break: break-all;
+}
+
+.share-link-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sharing-group {
+  margin-bottom: 10px;
+}
+
+.sharing-group-heading {
+  margin-bottom: 4px;
+}
+
+.sharing-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.invite-role-hint {
+  margin-top: 8px;
+  font-size: 0.85em;
+}
+
+.share-link-row {
+  margin-top: 12px;
+}
+
+.share-link-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.share-link-status-text {
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+/* Per-link-type collapse toggle (§7.9) — one independent toggle for the Fan
+   link and one for the Stat Tracker link, each only rendered while that
+   specific link is active, so collapsing one never hides the other link
+   type's still-unused Generate call-to-action. */
+.share-links-toggle {
+  font-size: 0.85em;
+  padding: 0.3em 0.8em;
+}
+
+/* Badge: reuses .status-badge's pill shape/sizing (padding, radius, font
+   size/weight — UI-SPEC §5.7) with its own success/warning color coding. */
+.badge {
+  display: inline-block;
+  padding: 0.3em 0.8em;
+  border-radius: 6px;
+  font-size: 0.85em;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge-success {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  border: 1px solid var(--status-success-border);
+}
+
+.badge-warning {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border: 1px solid var(--status-warning-border);
+}
+
+/* -----------------------------------------------------------------------
+   Phase 2 PR A, Item 1 — in-game chrome collapse + pinned stat bar
+   ('new' Interface Mode only). --game-stat-bar-height and
+   --chrome-bottom-reserved-height are runtime-measured values written onto
+   document.documentElement by GameManagement.tsx's useLayoutEffect — not
+   declared here, since they are not static CSS (see CLAUDE.md's
+   GameManagement state-machine z-index note for the full stack, and
+   docs/specs/UI-SPEC.md §10).
+   ----------------------------------------------------------------------- */
+
+.game-stat-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 150;
+  background: var(--card-background);
+  border-top: 2px solid var(--border-color);
+  padding: 0.75rem 1rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Reuses .stat-buttons' existing button styles from inside, but zeroes out
+   its own margin-bottom so the bar doesn't balloon past the height its own
+   fixed-positioning math (--game-stat-bar-height) assumes. */
+.game-stat-bar .stat-buttons {
+  margin-bottom: 0;
+}
+
+/* [architect, Major (M2) — fixed] z-index 150 was already in use by
+   .field-tab__action-bar/.pregame-start-cta/.halftime-start-cta (all
+   bottom: 4rem-offset, sized assuming the bottom-nav is visible beneath
+   them). Scoped under .game-management--chrome-hidden (applied whenever
+   GameManagement's chrome is hidden) so those three reposition to stack
+   above .game-stat-bar instead of colliding with it. Written defensively
+   for all three states chrome can hide in, even though pregame never
+   actually coexists with chrome-hidden (chrome never hides while
+   scheduled). */
+.game-management--chrome-hidden .field-tab__action-bar,
+.game-management--chrome-hidden .pregame-start-cta,
+.game-management--chrome-hidden .halftime-start-cta {
+  bottom: var(--game-stat-bar-height, 0);
+}
+
+/* ============================================================
+   Phase 2 PR B — Item 3: Teams roster-add modal
+   ============================================================ */
+
+/* Sticky Add/Cancel footer for the roster-add modal, reusing
+   .note-modal__footer-actions' exact declarations (App.css, Live Note
+   Modal) since .form-actions is reused non-modally elsewhere and must stay
+   scoped rather than becoming global. */
+.roster-add-modal .form-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--card-background);
+  padding-top: 0.6rem;
+  padding-bottom: calc(0.45rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-color);
+}
+
+.roster-add-modal {
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+/* ============================================================
+   Phase 2 PR B — Item 4: Team-creation collapsed-advanced defaults
+   ('new' Interface Mode only)
+   ============================================================ */
+
+/* Same disclosure visual pattern as PlanTab.tsx's .rotation-advanced-* */
+.team-create-advanced-disclosure {
+  margin: 0.75rem 0;
+}
+
+.team-create-advanced-toggle {
+  width: 100%;
+  text-align: left;
+}
+
+.team-create-advanced-content {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.team-create-age-group-hint {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+/* Rotation-intensity dial (Game Planner, Rotation Settings card, Interface Mode 'new' only).
+   Same visual family as `.ui-version-toggle`, extended to 3 options instead of 2. A 3-option row
+   at the `.ui-version-toggle__option`'s own 100px min-width would risk wrapping at 375px
+   (3 x 100px + 2 x 12px gap = 324px), so this uses a reduced 80px min-width instead
+   (3 x 80px + 2 x 12px gap = 264px). */
+.rotation-intensity-dial {
+  margin-bottom: 1rem;
+}
+
+.rotation-intensity-dial__options {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.rotation-intensity-dial__option {
+  flex: 1;
+  min-width: 80px;
+  padding: 0.75em 1em;
+  background: var(--card-background);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.rotation-intensity-dial__option:hover:not(.rotation-intensity-dial__option--active) {
+  border-color: var(--accent-green);
+}
+
+.rotation-intensity-dial__option--active {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+  color: #fff;
+}
+
+.rotation-intensity-dial__custom-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+/* Phase 3 Item 1 — 3-tab nav shell, avatar + Profile slide-over, and the
+   global live/imminent-game override banner. All gated behind
+   UIVersionContext version 'new' only — 'classic' keeps today's 4-tab
+   shell byte-for-byte (see AppLayout.tsx). .bottom-nav/.nav-item/.app-header
+   rules above are untouched and keep applying to both versions as-is. */
+
+.nav-avatar-button {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--primary-green);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.nav-avatar-button:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* Profile slide-over — reuses .modal-overlay's dim/overlay treatment and
+   z-index tier (1000) as new rules, without restyling .modal-overlay itself. */
+.profile-slideover-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1000;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.profile-slideover-panel {
+  background: var(--card-background);
+  color: var(--text-primary);
+  border-left: 1px solid var(--border-color);
+  width: 100%;
+  max-width: 420px;
+  height: 100%;
+  overflow-y: auto;
+  /* Matches .help-modal-body/.welcome-modal's existing convention: without
+     this, scrolling to the end of the panel's own content hands the
+     gesture off to the page behind it (or the reverse), which can read as
+     the page "periodically" not scrolling. */
+  overscroll-behavior: contain;
+  padding: 1rem;
+  /* Same gap this fix closes for .app-header/.command-band: this panel
+     sits inside a `position: fixed; inset: 0` backdrop, so it draws from
+     the true top of the screen — under the iOS status bar — unless its
+     own top padding accounts for the inset. Without this, the close
+     button (the first thing in the panel) renders hidden behind the
+     status bar. */
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
+}
+
+.profile-slideover-panel:focus {
+  outline: none;
+}
+
+.profile-slideover-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+.profile-slideover-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+/* Global live/imminent-game override banner. z-index 150, same tier as
+   .game-stat-bar/.field-tab__action-bar/.pregame-start-cta/.halftime-start-cta
+   (see CLAUDE.md's documented stack) — safe to share because this banner is
+   route-suppressed on /game/* entirely (see useLiveGameBanner.ts), not
+   because of hideChrome mutual exclusivity. */
+.live-game-banner {
+  position: fixed;
+  bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  right: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 1rem;
+  margin: 0 auto;
+  max-width: 900px;
+}
+
+.live-game-banner--live {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-top: 1px solid var(--status-error-border);
+}
+
+.live-game-banner--imminent {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border-top: 1px solid var(--status-warning-border);
+}
+
+.live-game-banner__pill {
+  font-weight: 700;
+  font-size: 0.85em;
+}
+
+.live-game-banner__title {
+  font-weight: 600;
+  flex: 1;
+}
+
+.live-game-banner__elapsed,
+.live-game-banner__kickoff {
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
+.live-game-banner__cta {
+  flex-shrink: 0;
+}
+
+/* Past Games list: compact score-first row (replaces the old badge +
+   two-line title + repeated-team-names score line). */
+.past-game-result-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.past-game-result-chip--win {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.past-game-result-chip--loss {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+
+.past-game-result-chip--draw {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+.past-game-score {
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 2.75rem;
+  text-align: center;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.past-game-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.past-game-opponent {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+   Phase 3 Item 2 -- My Team hub ('new' Interface Mode only).
+   Step A: shared list-row base class + the archived-team disabled-control
+   convention, used by both the new hub components (Step B) and reused
+   wherever a list-of-cards-with-a-meta-line shape recurs.
+   --------------------------------------------------------------------------- */
+
+/* Shared base for TeamList/AllPlayersView/FormationsLibrary list rows --
+   name, a meta-line slot, and an action-row slot. Each view supplies only
+   its own meta-line content and actions; this class just keeps the three
+   independent list implementations from drifting into subtly different
+   card treatments. */
+.manage-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  margin-bottom: 0.5rem;
+}
+
+.manage-list-item__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.manage-list-item__meta {
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+.manage-list-item__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Revision 4 (Major finding 1)/Revision 5 -- an archived TeamPage's write
+   controls stay visible (not hidden) but get this treatment: the same
+   opacity-based ":disabled" look already used elsewhere in this file (e.g.
+   .btn-danger:disabled/.nav-item:disabled above), PLUS pointer-events: none
+   so the browser itself blocks pointer activation, not just the visual cue.
+   This is paired with a handler-level guard (each control's own click/
+   activation handler also checks archived state and no-ops) to cover
+   keyboard activation (Enter/Space), which pointer-events: none does not --
+   see TeamPage.tsx. First use of this convention anywhere in src/ -- not a
+   reuse of docs/plans/TEAM-ARCHIVE-STEP9-REPORTS-READONLY-BANNERS.md, which
+   explicitly deferred it. */
+[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* My Team hub layout shells. */
+.my-team-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.team-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.team-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.team-page__section--highlight {
+  /* Reuses the existing .formation-row-highlight flash treatment,
+     generalized from "one formation row" to "one named TeamPage section". */
+  animation: formation-row-flash 1.5s ease-out;
+}
+
+/* Revision 4 -- slim sticky jump-link row below TeamPage's header, serving
+   sighted/motor-impaired scrollers (heading-based AT navigation is the
+   primary accessibility fix; this is the secondary, visible one). Reuses
+   CommandBand's sticky-header positioning convention. */
+.team-page__mini-nav {
+  position: sticky;
+  top: 0;
+  z-index: 190;
+  display: flex;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--card-background);
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+}
+
+.team-page__mini-nav a,
+.team-page__mini-nav button {
+  background: none;
+  border: none;
+  color: var(--primary-green);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.team-overflow-menu__backdrop {
+  /* Reuses .modal-overlay's dim/z-index convention -- not a new overlay
+     shape, see UI-SPEC.md §8. */
+}
+
+.team-overflow-menu {
+  background: var(--card-background);
+  border-radius: 8px;
+  padding: 0.5rem;
+  min-width: 220px;
+}
+
+.team-overflow-menu__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.team-overflow-menu__item:hover {
+  background: var(--hover-background);
+}
+
+.all-players-view,
+.formations-library {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.roster-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+/* Learned Player Positions (docs/specs/UI-SPEC.md §5.8): shared hand-set
+   (★) vs. learned (☆) preferred-position badge, backing
+   src/components/shared/PreferredPositionBadge.tsx. Each consuming file
+   keeps its own existing wrapper class around/alongside this badge rather
+   than replacing it -- this only supplies the inner badge markup/color. */
+.preferred-position-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-weight: inherit;
+}
+
+.preferred-position-badge--hand-set {
+  /* Default (full-strength) text color/weight -- matches today's existing
+     hand-set styling at each call site, so no override is needed here. */
+}
+
+.preferred-position-badge--learned {
+  color: var(--text-secondary);
+}
+
+/* Pre-Game Player Availability — "Exceptions Only" redesign
+   (docs/plans/pregame-availability-exceptions-ui-plan.md).
+   Replaces the old always-rendered .availability-grid/.availability-card UI. */
+.availability-banner {
+  margin: 0.5rem 0 0.75rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.availability-banner__count {
+  font-size: 0.95rem;
+}
+
+.availability-exceptions-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.availability-exception-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-background);
+}
+
+.availability-exception-row .player-info {
+  flex: 1 1 auto;
+  min-width: 140px;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Status-to-token mapping (deliberate, see implementation plan Design Decision 5):
+   absent -> error, injured -> warning, late-arrival -> info. */
+.availability-exception-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.availability-exception-pill--absent {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.availability-exception-pill--injured {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border-color: var(--status-warning-border);
+}
+
+.availability-exception-pill--late-arrival {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+  border-color: var(--status-info-border);
+}
+
+.availability-exception-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.availability-exception-undo {
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--card-background);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.availability-exception-undo:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.availability-mark-unavailable-trigger {
+  margin-top: 0.25rem;
+}
+
+.availability-player-picker,
+.availability-status-picker {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.availability-player-picker button,
+.availability-status-picker button {
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.9rem;
+  min-height: 44px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-background);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.availability-player-picker button:disabled,
+.availability-status-picker button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

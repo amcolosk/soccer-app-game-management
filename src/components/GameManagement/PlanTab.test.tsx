@@ -1,8 +1,9 @@
 ﻿/* eslint-disable @typescript-eslint/no-explicit-any */
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlanTab, RotationSubstitutionsList } from "./PlanTab";
+import { UIVersionProvider } from "../../contexts/UIVersionContext";
 import type {
   FormationPosition,
   Game,
@@ -1739,6 +1740,447 @@ describe("PlanTab", () => {
         />
       );
       expect(screen.getByRole("button", { name: /export plan as csv/i })).toBeInTheDocument();
+    });
+  });
+
+  // ── §6: Game Planner CTA reorder + post-generate summary (Interface Mode toggle) ──
+  describe("Interface Mode ('new'): Planner CTA reorder + advanced disclosure + summary", () => {
+    beforeEach(() => {
+      localStorage.setItem("teamtrack-ui-version", "new");
+    });
+
+    afterEach(() => {
+      localStorage.removeItem("teamtrack-ui-version");
+    });
+
+    it("renders Generate Rotations as a sibling after the availability grid, not inside the Rotation Settings card", () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      const { container } = render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      const grid = screen.getByTestId("player-availability-grid");
+      const generateBtn = screen.getByRole("button", { name: /generate rotations/i });
+
+      expect(grid.contains(generateBtn)).toBe(false);
+      expect(generateBtn.closest(".rotation-settings-card")).toBeNull();
+
+      const domOrder = Array.from(container.querySelectorAll("[data-testid], button"));
+      const gridIndex = domOrder.findIndex((el) => el.getAttribute("data-testid") === "player-availability-grid");
+      const btnIndex = domOrder.indexOf(generateBtn);
+      expect(btnIndex).toBeGreaterThan(gridIndex);
+    });
+
+    it("still gates Generate Rotations on isScheduled && !readOnly and its own onGenerateRotations guard", () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      render(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            readOnly={true}
+            game={{ ...mockGame, status: "in-progress" } as Game}
+            onGenerateRotations={onGenerateRotations}
+          />
+        </UIVersionProvider>
+      );
+      expect(screen.queryByRole("button", { name: /generate rotations/i })).not.toBeInTheDocument();
+    });
+
+    it("does not render Generate Rotations when onGenerateRotations is not provided, even though players exist", () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} onGenerateRotations={undefined} />
+        </UIVersionProvider>
+      );
+      expect(screen.queryByRole("button", { name: /generate rotations/i })).not.toBeInTheDocument();
+    });
+
+    it("collapses Half length / Every (min) into a 'Rotation timing (advanced)' disclosure, closed by default", () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      expect(screen.queryByLabelText("Half length (minutes)")).not.toBeInTheDocument();
+      expect(screen.queryByText("Every (min)")).not.toBeInTheDocument();
+
+      const toggle = screen.getByRole("button", { name: /rotation timing \(advanced\)/i });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+      fireEvent.click(toggle);
+
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByLabelText("Half length (minutes)")).toBeInTheDocument();
+      expect(screen.getByText("Every (min)")).toBeInTheDocument();
+    });
+
+    it("renders the Lightly/Normally/Often dial above the 'Rotation timing (advanced)' disclosure", () => {
+      const { container } = render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      const dial = screen.getByRole("group", { name: /rotation frequency/i });
+      const disclosureToggle = screen.getByRole("button", { name: /rotation timing \(advanced\)/i });
+
+      const domOrder = Array.from(container.querySelectorAll("[role], button"));
+      const dialIndex = domOrder.indexOf(dial);
+      const disclosureIndex = domOrder.indexOf(disclosureToggle);
+      expect(dialIndex).toBeGreaterThanOrEqual(0);
+      expect(disclosureIndex).toBeGreaterThan(dialIndex);
+
+      expect(screen.getByRole("button", { name: "Lightly" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Normally" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Often" })).toBeInTheDocument();
+    });
+
+    it("highlights the correct preset for each exact-match rotationIntervalMinutes/halfLength combination", () => {
+      // halfLengthInput derives from mockGame.halfLengthMinutes (30) by default.
+      // light: floor(30/2)=15 -> 1 rotation/half. normal: floor(30/3)=10 -> 2. often: floor(30/4)=7 -> 3.
+      const cases: { rotationIntervalMinutes: number; expectedActive: string }[] = [
+        { rotationIntervalMinutes: 15, expectedActive: "Lightly" },
+        { rotationIntervalMinutes: 10, expectedActive: "Normally" },
+        { rotationIntervalMinutes: 7, expectedActive: "Often" },
+      ];
+
+      for (const { rotationIntervalMinutes, expectedActive } of cases) {
+        (useGamePlanner as any).mockReturnValue({
+          ...mockPlannerResult,
+          draft: { ...mockPlannerResult.draft, rotationIntervalMinutes },
+        });
+
+        const { unmount } = render(
+          <UIVersionProvider>
+            <PlanTab {...defaultProps} gamePlan={{ ...mockGamePlan, rotationIntervalMinutes }} />
+          </UIVersionProvider>
+        );
+
+        const activeButton = screen.getByRole("button", { name: expectedActive });
+        expect(activeButton).toHaveAttribute("aria-pressed", "true");
+        expect(activeButton.className).toContain("rotation-intensity-dial__option--active");
+
+        for (const other of ["Lightly", "Normally", "Often"]) {
+          if (other === expectedActive) continue;
+          expect(screen.getByRole("button", { name: other })).toHaveAttribute("aria-pressed", "false");
+        }
+
+        expect(screen.queryByText(/Custom —/)).not.toBeInTheDocument();
+        unmount();
+      }
+    });
+
+    it("tapping a dial option calls handleRotationIntervalChange's existing write path (updateRotationInterval)", async () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Lightly" }));
+
+      // halfLengthInput=30, "Lightly" -> floor(30/2) = 15.
+      expect(mockPlannerResult.updateRotationInterval).toHaveBeenCalledWith(15);
+    });
+
+    it("shows the 'Custom' note when settings don't derive to exactly 1/2/3 rotations/half, and hides it otherwise", () => {
+      (useGamePlanner as any).mockReturnValue({
+        ...mockPlannerResult,
+        draft: { ...mockPlannerResult.draft, rotationIntervalMinutes: 99 },
+      });
+
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} gamePlan={{ ...mockGamePlan, rotationIntervalMinutes: 99 }} />
+        </UIVersionProvider>
+      );
+
+      expect(
+        screen.getByText("Custom — see Advanced settings below for your exact values.")
+      ).toBeInTheDocument();
+      for (const label of ["Lightly", "Normally", "Often"]) {
+        expect(screen.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "false");
+      }
+
+      (useGamePlanner as any).mockReturnValue({
+        ...mockPlannerResult,
+        draft: { ...mockPlannerResult.draft, rotationIntervalMinutes: 10 },
+      });
+
+      rerender(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} gamePlan={{ ...mockGamePlan, rotationIntervalMinutes: 10 }} />
+        </UIVersionProvider>
+      );
+
+      expect(
+        screen.queryByText("Custom — see Advanced settings below for your exact values.")
+      ).not.toBeInTheDocument();
+    });
+
+    it("renders nothing for Rotation Settings (including the advanced disclosure) in readOnly mode", () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            readOnly={true}
+            game={{ ...mockGame, status: "in-progress" } as Game}
+          />
+        </UIVersionProvider>
+      );
+      expect(screen.queryByText("Rotation Settings")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /rotation timing \(advanced\)/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: /rotation frequency/i })).not.toBeInTheDocument();
+    });
+
+    it("styles Save Plan as secondary", () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} gamePlan={null} plannedRotations={[]} />
+        </UIVersionProvider>
+      );
+      const saveBtn = screen.getByRole("button", { name: /save plan/i });
+      expect(saveBtn.className).toContain("btn-secondary");
+      expect(saveBtn.className).not.toContain("btn-primary");
+    });
+
+    it("does not arm the post-generate summary when onGenerateRotations resolves false (cancel/early-return)", async () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(false);
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: /generate rotations/i }));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalled());
+
+      expect(screen.queryByText("Rotations generated")).not.toBeInTheDocument();
+    });
+
+    it("shows the summary only once armed by a true resolution AND plannedRotations' fingerprint has moved on from the click-time snapshot", async () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={mockPlannedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: /generate rotations/i }));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalled());
+
+      // Armed (resolved true), but plannedRotations hasn't changed yet -> no summary rendered.
+      expect(screen.queryByText("Rotations generated")).not.toBeInTheDocument();
+
+      const updatedRotations: PlannedRotation[] = [
+        {
+          ...mockPlannedRotations[0],
+          plannedSubstitutions: JSON.stringify([
+            { playerOutId: "player-2", playerInId: "player-3", positionId: "pos-2" },
+            { playerOutId: "player-1", playerInId: "player-3", positionId: "pos-1" },
+          ]),
+        } as PlannedRotation,
+      ];
+
+      rerender(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={updatedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      expect(screen.getByText("Rotations generated")).toBeInTheDocument();
+      expect(screen.getByText(/2 subs/)).toBeInTheDocument();
+    });
+
+    it("hides the summary once an unrelated manual edit changes plannedRotations further, instead of staying stuck", async () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={mockPlannedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: /generate rotations/i }));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalled());
+
+      const generatedRotations: PlannedRotation[] = [
+        {
+          ...mockPlannedRotations[0],
+          plannedSubstitutions: JSON.stringify([
+            { playerOutId: "player-2", playerInId: "player-3", positionId: "pos-2" },
+            { playerOutId: "player-1", playerInId: "player-3", positionId: "pos-1" },
+          ]),
+        } as PlannedRotation,
+      ];
+
+      rerender(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={generatedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      // Summary shows right after the generated data lands.
+      expect(screen.getByText("Rotations generated")).toBeInTheDocument();
+
+      // A later, unrelated manual edit changes the content further.
+      const editedRotations: PlannedRotation[] = [
+        {
+          ...generatedRotations[0],
+          plannedSubstitutions: JSON.stringify([
+            { playerOutId: "player-2", playerInId: "player-3", positionId: "pos-2" },
+          ]),
+        } as PlannedRotation,
+      ];
+
+      rerender(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={editedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      // Summary must disappear — it should not misattribute this later edit as "just generated".
+      expect(screen.queryByText("Rotations generated")).not.toBeInTheDocument();
+    });
+
+    it("tapping a summary row jumps to that rotation's existing Details Panel (via the same timeline-selection path as pill taps)", async () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={mockPlannedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: /generate rotations/i }));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalled());
+
+      const updatedRotations: PlannedRotation[] = [
+        {
+          ...mockPlannedRotations[0],
+          plannedSubstitutions: JSON.stringify([
+            { playerOutId: "player-2", playerInId: "player-3", positionId: "pos-2" },
+          ]),
+        } as PlannedRotation,
+      ];
+
+      rerender(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={updatedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      const summaryRow = screen.getByRole("button", { name: /minute 10/i });
+      await userEvent.click(summaryRow);
+
+      expect(mockPlannerResult.selectTimelineKey).toHaveBeenCalled();
+    });
+  });
+
+  describe("Interface Mode ('classic'): unchanged layout — UI-VERSION-CLASSIC", () => {
+    beforeEach(() => {
+      localStorage.setItem("teamtrack-ui-version", "classic");
+    });
+
+    afterEach(() => {
+      localStorage.removeItem("teamtrack-ui-version");
+    });
+
+    it("keeps Generate Rotations and Copy from game inside the Rotation Settings card, in the original order", () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      const generateBtn = screen.getByRole("button", { name: /generate rotations/i });
+      expect(generateBtn.closest(".rotation-settings-card")).not.toBeNull();
+    });
+
+    it("keeps Half length / Every (min) always visible, with no disclosure toggle", () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      expect(screen.getByLabelText("Half length (minutes)")).toBeInTheDocument();
+      expect(screen.getByText("Every (min)")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /rotation timing \(advanced\)/i })).not.toBeInTheDocument();
+    });
+
+    it("never renders the rotation-intensity dial", () => {
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} />
+        </UIVersionProvider>
+      );
+
+      expect(screen.queryByRole("group", { name: /rotation frequency/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Lightly" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Normally" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Often" })).not.toBeInTheDocument();
+    });
+
+    it("never shows the post-generate summary, even after a successful generate", async () => {
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={mockPlannedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: /generate rotations/i }));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalled());
+
+      const updatedRotations: PlannedRotation[] = [
+        { ...mockPlannedRotations[0], plannedSubstitutions: JSON.stringify([]) } as PlannedRotation,
+      ];
+      rerender(
+        <UIVersionProvider>
+          <PlanTab
+            {...defaultProps}
+            onGenerateRotations={onGenerateRotations}
+            plannedRotations={updatedRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      expect(screen.queryByText("Rotations generated")).not.toBeInTheDocument();
     });
   });
 });

@@ -9,6 +9,7 @@ import {
   handleConfirmDialog,
   clickButtonByText,
   fillInput,
+  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
   openInviteAsUser,
@@ -125,6 +126,12 @@ test.describe('Concurrent coaches (Issue C regression)', () => {
     const cleanupConfirm = handleConfirmDialog(page, false);
 
     try {
+      // Coach 1's setup phase below drives Management.tsx's own tab/card
+      // selectors directly (sendInvitation -> clickManagementTab) — only
+      // present under 'classic' now that the stored default ('new') renders
+      // the My Team hub at /manage. Coach 2's context never visits /manage.
+      await pinClassicUIVersion(page);
+
       // --- Coach 1 (owner): set up team, roster, game, lineup, start the game ---
       await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
       await cleanupTestData(page);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getCurrentUser } from "aws-amplify/auth";
 import { generateClient } from "aws-amplify/data";
@@ -11,10 +11,26 @@ import { useConfirm } from "../ConfirmModal";
 import { closeActivePlayTimeRecords } from "../../services/substitutionService";
 import { isMissingRecordError } from "../../services/amplifyMutationResult";
 import { cleanupDuplicateAssignmentsForPosition } from "../../services/lineupCleanupService";
+import {
+  filterPlannedSubstitutions,
+  filterRotationsForSendOffs,
+  exceedsPlayersDownCap,
+  getLockedPositionIds,
+  getPlayersDownCount,
+  getSendOffSummaries,
+  getSentOffPlayerIds,
+  withPendingSendOffs,
+  type PendingSendOff,
+} from "../../utils/sendOffCalculations";
 import { planHalftimeLineupChanges } from "../../utils/halftimeSubstitutionUtils";
 import { deleteGameCascade } from "../../services/cascadeDeleteService";
 import { calculateFairRotations, copyGamePlan, type PlannedSubstitution } from "../../services/rotationPlannerService";
-import { calculatePlayerPlayTime } from "../../utils/playTimeCalculations";
+import {
+  calculatePlayerPlayTime,
+  getLearnedPositions,
+  normalizeCompletedGamesRecords,
+} from "../../utils/playTimeCalculations";
+import { useTeamPlayTimeHistory } from "../../hooks/useTeamPlayTimeHistory";
 import { buildDeterministicStartPlayTimeRecordId } from "../../utils/playTimeRecordId";
 import { getMissingRolePositions } from "../../utils/formationUtils";
 import { computeScoreFromGoals } from "../../utils/gameCalculations";
@@ -45,6 +61,10 @@ import { GameTimer } from "./GameTimer";
 import { GoalTracker } from "./GoalTracker";
 import { ShotSaveTracker } from "./ShotSaveTracker";
 import { ShotOutcomeEntry } from "./ShotOutcomeEntry";
+import { useShotOutcomeFlow } from "./useShotOutcomeFlow";
+import { ShotOutcomeTriggerButtons } from "./ShotOutcomeTriggerButtons";
+import { ShotOutcomeModal } from "./ShotOutcomeModal";
+import { useGameChrome } from "../../contexts/GameChromeContext";
 import { StatsSubViewTabs, type StatSubView } from "./StatsSubViewTabs";
 import { PlayerNotesPanel, type OpenLiveNoteIntent } from "./PlayerNotesPanel";
 import { PreGameNotesPanel } from "./PreGameNotesPanel";
@@ -52,6 +72,8 @@ import { CreateEditNoteModal } from "./CreateEditNoteModal";
 import { RotationWidget } from "./RotationWidget";
 import { SubstitutionPanel } from "./SubstitutionPanel";
 import { LineupPanel } from "./LineupPanel";
+import { resolveSecondHalfStarters } from "./halftimeStarters";
+import { HalftimeLineupSummary } from "./HalftimeLineupSummary";
 import { PlanTab, type GenerateRotationsOptions } from "./PlanTab";
 import type { PlannedRotationsUpdateInput, PlannerMutationResult } from "./PlanTab";
 import { CompletedPlayTimeSummary } from "./CompletedPlayTimeSummary";
@@ -59,6 +81,7 @@ import { CompletedGameTimeline } from "./CompletedGameTimeline";
 import { CompletedGameStats } from "./CompletedGameStats";
 import { OfflineBanner } from "../OfflineBanner";
 import { ArchivedTeamBanner } from "../shared/ArchivedTeamBanner";
+import { useUIVersion } from "../../contexts/UIVersionContext";
 import type { Game, Team, FormationPosition, LineupAssignment, PlannedRotation, SubQueue } from "./types";
 import { AvailabilityProvider } from "../../contexts/AvailabilityContext";
 import { useHelpFab } from "../../contexts/HelpFabContext";
@@ -332,9 +355,106 @@ const HALFTIME_OVERLAY_ECHO_GRACE_MS = 10_000;
 
 export function GameManagement({ game, team, onBack, initialTab }: GameManagementProps) {
   const confirm = useConfirm();
+  const { version: uiVersion } = useUIVersion();
+  const { setHideChrome } = useGameChrome();
   // Load team roster and formation positions with real-time updates
   const { players, positions } = useTeamData(team.id, team.formationId);
   const missingRolePositions = useMemo(() => getMissingRolePositions(positions), [positions]);
+
+  // Learned Player Positions: season-derived position fallback, computed
+  // purely from existing PlayTimeRecord history, used only when a player
+  // has no hand-set preferredPositions. See playTimeCalculations.ts's
+  // getLearnedPositions/getEffectivePreferredPositions doc comments for the
+  // full contract. One-shot fetch of this team's completed games via the
+  // listGamesByTeamId GSI (not a Game.list({filter}) full scan), keyed on
+  // team.id only -- never refetched on a per-second timer tick.
+  const [teamGamesForHistory, setTeamGamesForHistory] = useState<
+    Array<Pick<Game, 'id' | 'gameDate' | 'elapsedSeconds' | 'status'>>
+  >([]);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadTeamGamesForHistory() {
+      try {
+        const items: Array<Pick<Game, 'id' | 'gameDate' | 'elapsedSeconds' | 'status'>> = [];
+        let nextToken: string | null | undefined;
+        do {
+          const page: { data?: Array<Pick<Game, 'id' | 'gameDate' | 'elapsedSeconds' | 'status'>>; nextToken?: string | null } =
+            await client.models.Game.listGamesByTeamId({
+              teamId: team.id,
+              ...(nextToken ? { nextToken } : {}),
+            });
+          if (page.data) items.push(...page.data);
+          nextToken = page.nextToken;
+        } while (nextToken);
+        if (!cancelled) setTeamGamesForHistory(items);
+      } catch (error) {
+        // Degradation contract (E3): learned-position data is a nice-to-have
+        // hint, never a blocking requirement. Swallow and leave empty --
+        // every downstream consumer already treats an empty/absent
+        // learnedPositionIds as "no hint", same as cold start. Still log so
+        // a real failure (e.g. missing coaches[] authorization) is visible
+        // in dev tools instead of looking identical to "no history yet."
+        console.error('Failed to load team games for learned-position history:', error);
+        if (!cancelled) setTeamGamesForHistory([]);
+      }
+    }
+
+    void loadTeamGamesForHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [team.id]);
+
+  // Completed games only, excluding the game currently being managed --
+  // stable across renders that don't actually change teamGamesForHistory or
+  // game.id (Risk 1/E8: must NOT recompute on every per-second game-clock
+  // tick or useGameSubscriptions emission).
+  const completedGamesForHistory = useMemo(
+    () =>
+      teamGamesForHistory
+        .filter((g) => g.status === 'completed' && g.id !== game.id)
+        .map((g) => ({ id: g.id, gameDate: g.gameDate ?? null, elapsedSeconds: g.elapsedSeconds ?? 0 })),
+    [teamGamesForHistory, game.id],
+  );
+  const completedGameIdsForHistory = useMemo(
+    () => completedGamesForHistory.map((g) => g.id),
+    [completedGamesForHistory],
+  );
+
+  const { playTimeRecords: historyPlayTimeRecords } = useTeamPlayTimeHistory(completedGameIdsForHistory);
+
+  const completedGameEndSecondsMap = useMemo(() => {
+    const map = new Map<string, number>();
+    completedGamesForHistory.forEach((g) => map.set(g.id, g.elapsedSeconds));
+    return map;
+  }, [completedGamesForHistory]);
+
+  const normalizedHistoryRecords = useMemo(
+    () => normalizeCompletedGamesRecords(historyPlayTimeRecords, completedGameEndSecondsMap),
+    [historyPlayTimeRecords, completedGameEndSecondsMap],
+  );
+
+  // Must be the team's CURRENT, live FormationPosition set (Risk 2) --
+  // derived from the already-memoized `positions` prop, not a cached/stale
+  // snapshot, so a formation change cold-starts learned positions correctly.
+  const formationPositionIds = useMemo(() => new Set(positions.map((p) => p.id)), [positions]);
+
+  const learnedPositionsByPlayer = useMemo(
+    () => getLearnedPositions(normalizedHistoryRecords, completedGamesForHistory, formationPositionIds),
+    [normalizedHistoryRecords, completedGamesForHistory, formationPositionIds],
+  );
+
+  // Computed once here and threaded to every descendant via this object --
+  // never as a separately-threaded `learnedPositionsByPlayer` prop.
+  const effectivePlayers = useMemo(
+    () =>
+      players.map((p) => ({
+        ...p,
+        learnedPositionIds: learnedPositionsByPlayer.get(p.id)?.map((s) => s.positionId),
+      })),
+    [players, learnedPositionsByPlayer],
+  );
   const { profileMap, refetch: refetchCoachProfiles } = useTeamCoachProfiles({
     teamId: team.id,
     onFocusRefetch: true,
@@ -444,6 +564,81 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     userId,
   });
 
+  // Phase 2 PR A — in-game chrome collapse: push one boolean up to AppLayout
+  // (via GameChromeContext) so it can hide app-header/.bottom-nav while a
+  // 'new'-mode coach is in-progress/halftime. useLayoutEffect (not
+  // useEffect) to avoid a one-frame flash of header/nav before it hides on
+  // mount of an already-in-progress game.
+  useLayoutEffect(() => {
+    const shouldHide = uiVersion === 'new' // UI-VERSION-CLASSIC
+      && (gameState.status === 'in-progress' || gameState.status === 'halftime');
+    setHideChrome(shouldHide);
+  }, [uiVersion, gameState.status, setHideChrome]);
+
+  useEffect(() => {
+    // Unmount cleanup — without this, chrome would stay hidden after the
+    // coach taps CommandBand's back button and lands back on Home with no
+    // header/bottom-nav.
+    return () => setHideChrome(false);
+  }, [setHideChrome]);
+
+  // Refs for the bottom-docked in-game chrome elements whose heights are
+  // measured and written to document.documentElement as CSS custom
+  // properties (--game-stat-bar-height / --chrome-bottom-reserved-height).
+  // document.documentElement is the one true common ancestor of both this
+  // subtree and AppLayout/HelpFab's sibling subtree — there is no JSX
+  // element either file can render that is a shared ancestor, so this has
+  // to be imperative (DOM API), not a React prop.
+  const gameStatBarRef = useRef<HTMLDivElement | null>(null);
+  const fieldActionBarRef = useRef<HTMLDivElement | null>(null);
+  const halftimeStartCtaRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+
+    const measure = () => {
+      const statBarHeight = gameStatBarRef.current?.offsetHeight ?? 0;
+      const fieldActionBarHeight = fieldActionBarRef.current?.offsetHeight ?? 0;
+      const halftimeCtaHeight = halftimeStartCtaRef.current?.offsetHeight ?? 0;
+
+      const chromeHidden = uiVersion === 'new' // UI-VERSION-CLASSIC
+        && (gameState.status === 'in-progress' || gameState.status === 'halftime');
+
+      if (!chromeHidden) {
+        root.style.removeProperty('--game-stat-bar-height');
+        root.style.removeProperty('--chrome-bottom-reserved-height');
+        return;
+      }
+
+      if (gameState.status === 'in-progress') {
+        root.style.setProperty('--game-stat-bar-height', `${statBarHeight}px`);
+        const reserved = activeTab === 'field'
+          ? statBarHeight + fieldActionBarHeight
+          : statBarHeight;
+        root.style.setProperty('--chrome-bottom-reserved-height', `${reserved}px`);
+      } else if (gameState.status === 'halftime') {
+        root.style.removeProperty('--game-stat-bar-height');
+        root.style.setProperty('--chrome-bottom-reserved-height', `${halftimeCtaHeight}px`);
+      }
+    };
+
+    measure();
+
+    const elements = [gameStatBarRef.current, fieldActionBarRef.current, halftimeStartCtaRef.current]
+      .filter((el): el is HTMLDivElement => el !== null);
+    if (elements.length === 0 || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    elements.forEach((el) => observer.observe(el));
+
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--game-stat-bar-height');
+      root.style.removeProperty('--chrome-bottom-reserved-height');
+    };
+  }, [uiVersion, gameState.status, activeTab]);
+
   // Halftime lineup writes this device has made that the LineupAssignment
   // subscription hasn't echoed back yet. Offline that's until reconnect, since
   // writes are only queued. Without it the halftime screen keeps showing the
@@ -479,6 +674,36 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     ];
   }, [subscribedLineup, halftimeLineupOverlay]);
 
+  // Lifted out of LineupPanel (was local useState there) so `handleStartSecondHalf`
+  // and `HalftimeLineupSummary` can see which removals are in flight (or queued
+  // offline) and agree with what LineupPanel is optimistically hiding — see
+  // resolveSecondHalfStarters. Passed down to LineupPanel as a controlled prop
+  // pair at all three of its mount sites via `lineupRemovalProps`.
+  const [pendingRemovalIds, setPendingRemovalIds] = useState<Set<string>>(new Set());
+
+  // Prune any id no longer present in `lineup` — once lifted, this state no
+  // longer resets automatically when LineupPanel remounts across a layout
+  // switch (pregame/in-progress/halftime), so a stale id could otherwise
+  // linger indefinitely and mask a position that's actually empty again.
+  useEffect(() => {
+    setPendingRemovalIds((prev) => {
+      if (prev.size === 0) return prev;
+      const liveIds = new Set(
+        lineup.map((assignment) => assignment.id).filter((id): id is string => !!id)
+      );
+      let changed = false;
+      const next = new Set<string>();
+      prev.forEach((id) => {
+        if (liveIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [lineup]);
+
   // Use per-game half length override when set; fall back to team default.
   // gameState is live-updated via observeQuery so this recomputes reactively.
   const halfLengthSeconds = (gameState.halfLengthMinutes ?? team.halfLengthMinutes ?? 30) * 60;
@@ -510,6 +735,38 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingGapCorrection]);
 
+  // Red-card send-offs: positions that stay empty and players who cannot return this game.
+  const [pendingSendOffs, setPendingSendOffs] = useState<PendingSendOff[]>([]);
+  const handleSendOffRecorded = useCallback(
+    (sendOff: PendingSendOff) => setPendingSendOffs((prev) => [...prev, sendOff]),
+    [],
+  );
+  const sendOffNotes = useMemo(() => withPendingSendOffs(gameNotes, pendingSendOffs), [gameNotes, pendingSendOffs]);
+  const lockedPositionIds = useMemo(() => getLockedPositionIds(sendOffNotes, positions), [sendOffNotes, positions]);
+  const sentOffPlayerIds = useMemo(() => getSentOffPlayerIds(sendOffNotes), [sendOffNotes]);
+  const playersDown = useMemo(() => getPlayersDownCount(sendOffNotes), [sendOffNotes]);
+  const completedSendOffs = useMemo(
+    () => getSendOffSummaries(gameNotes, gameState.elapsedSeconds ?? 0).map((summary) => {
+      const player = players.find((p) => p.id === summary.playerId);
+      return {
+        ...summary,
+        playerLabel: player
+          ? `${player.playerNumber != null ? `#${player.playerNumber} ` : ''}${player.firstName} ${player.lastName}`
+          : 'A player',
+      };
+    }),
+    [gameNotes, gameState.elapsedSeconds, players],
+  );
+  // What the countdown and rotation modal show: planned subs a send-off has made impossible are dropped.
+  const visibleRotations = useMemo(
+    () => filterRotationsForSendOffs(plannedRotations, lockedPositionIds, sentOffPlayerIds),
+    [plannedRotations, lockedPositionIds, sentOffPlayerIds],
+  );
+  const eligiblePlayers = useMemo(
+    () => (sentOffPlayerIds.size === 0 ? effectivePlayers : effectivePlayers.filter((player) => !sentOffPlayerIds.has(player.id))),
+    [effectivePlayers, sentOffPlayerIds],
+  );
+
   // Merged substitution queue: backend records (FIFO) plus optimistic adds, minus optimistic removes
   const substitutionQueue = useMemo<SubQueue[]>(() => {
     // Start with backend records, filter optimistic removes
@@ -529,8 +786,11 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
       .map(id => pendingOptimisticAddsRef.current.get(id))
       .filter((q): q is SubQueue => q != null);
 
-    return [...backendItems, ...optimisticItems];
-  }, [queuedSubstitutions, optimisticAddIds, optimisticRemoveIds]);
+    // A sub queued before a red card must not bring the sent-off player back on or fill the locked slot.
+    return [...backendItems, ...optimisticItems].filter(
+      (item) => !sentOffPlayerIds.has(item.playerId) && !lockedPositionIds.has(item.positionId),
+    );
+  }, [queuedSubstitutions, optimisticAddIds, optimisticRemoveIds, sentOffPlayerIds, lockedPositionIds]);
 
   // When backend confirms an add (item appears in subscription), clear from optimistic set
   useEffect(() => {
@@ -1012,8 +1272,8 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     return conflicts;
   };
 
-  const handleRecalculateRotations = async (options?: GenerateRotationsOptions) => {
-    if (!gamePlan) return;
+  const handleRecalculateRotations = async (options?: GenerateRotationsOptions): Promise<boolean> => {
+    if (!gamePlan) return false;
 
     if (!options?.skipConfirm) {
       const confirmed = await confirm({
@@ -1022,15 +1282,16 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         confirmText: 'Recalculate',
         variant: 'warning',
       });
-      if (!confirmed) return;
+      if (!confirmed) return false;
     }
 
     try {
       setIsRecalculating(true);
 
       // Build available roster from players who are available or late-arrival
-      const availableRoster = players
+      const availableRoster = effectivePlayers
         .filter(p => {
+          if (sentOffPlayerIds.has(p.id)) return false;
           const status = getPlayerAvailability(p.id);
           return status === 'available' || status === 'late-arrival';
         })
@@ -1039,6 +1300,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
           playerId: p.id,
           playerNumber: p.playerNumber || 0,
           preferredPositions: p.preferredPositions,
+          learnedPositionIds: p.learnedPositionIds,
         }));
 
       // Lineup seed priority: plannerSnapshot → saved gamePlan.startingLineup → live starters (compatibility fallback)
@@ -1081,10 +1343,17 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         }
       }
 
+      // A send-off leaves the team a player down: the card holder and the locked position are out of
+      // the seed lineup, and the algorithm is told the smaller field size so it doesn't refill the gap.
+      lineupArray = lineupArray.filter(
+        entry => !sentOffPlayerIds.has(entry.playerId) && !lockedPositionIds.has(entry.positionId),
+      );
+      const maxPlayersForPlan = Math.max(1, (team.maxPlayersOnField || positions.length) - playersDown);
+
       if (lineupArray.length === 0) {
         showWarning('No available players in the starting lineup. Adjust the lineup in the Game Planner first.');
         setIsRecalculating(false);
-        return;
+        return false;
       }
 
       const halfLengthMinutes = options?.plannerSnapshot?.halfLengthMinutes ?? (gameState.halfLengthMinutes ?? team.halfLengthMinutes ?? 30);
@@ -1159,7 +1428,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         lineupArray,
         rotationsToGenerate.length,
         effectiveRotationsPerHalf,
-        team.maxPlayersOnField || positions.length,
+        maxPlayersForPlan,
         goaliePositionId,
         halftimeLineupForAlgorithm,
         { rotationIntervalMinutes, halfLengthMinutes, positions, playerAvailabilities, initialPlayTimeMinutes },
@@ -1179,14 +1448,23 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         .map(({ rotation, generatedIndex }) => {
           return client.models.PlannedRotation.update({
             id: rotation.id,
-            plannedSubstitutions: JSON.stringify(generatedRotations[generatedIndex]?.substitutions || []),
+            plannedSubstitutions: JSON.stringify(
+              filterPlannedSubstitutions(
+                generatedRotations[generatedIndex]?.substitutions || [],
+                lockedPositionIds,
+                sentOffPlayerIds,
+              ),
+            ),
           });
         });
 
       await Promise.all(updates);
 
-      showSuccess('Rotations recalculated based on current availability! Review each rotation to verify.');      trackEvent(AnalyticsEvents.ROTATION_RECALCULATED.category, AnalyticsEvents.ROTATION_RECALCULATED.action);    } catch (error) {
+      showSuccess('Rotations recalculated based on current availability! Review each rotation to verify.');      trackEvent(AnalyticsEvents.ROTATION_RECALCULATED.category, AnalyticsEvents.ROTATION_RECALCULATED.action);
+      return true;
+    } catch (error) {
       handleApiError(error, 'Failed to recalculate rotations');
+      return false;
     } finally {
       setIsRecalculating(false);
     }
@@ -1878,7 +2156,13 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     if (halftimeSubsInProgressRef.current) return;
     halftimeSubsInProgressRef.current = true;
     try {
-      const changes = planHalftimeLineupChanges(lineup, subs);
+      const allowedSubs = subs.filter(
+        (sub) => !lockedPositionIds.has(sub.positionId) && !sentOffPlayerIds.has(sub.playerInId),
+      );
+      if (allowedSubs.length < subs.length) {
+        showWarning('Skipped planned substitutions that target a sent-off player or a position locked by a red card.');
+      }
+      const changes = planHalftimeLineupChanges(lineup, allowedSubs);
       if (changes.skipped.length > 0) {
         showWarning('Some planned halftime substitutions conflict with each other and were not applied.');
       }
@@ -1983,17 +2267,20 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
       // nothing re-syncs local state afterward (no Game write happens), so doing
       // them first would strand the coach on an in-progress-looking screen with
       // no way back except a reload the moment starters are insufficient.
-      const resolvedLocalStarters = lineup.filter(
-        (l): l is typeof l & { playerId: string; positionId: string } =>
-          l.isStarter && !!l.playerId && !!l.positionId
-      );
-      const resolvedLocalStarterCount = resolvedLocalStarters.length;
-      const expectedStarterCount = team.maxPlayersOnField ?? resolvedLocalStarterCount;
+      const {
+        starters: resolvedStarters,
+        expectedCount: fullStrengthCount,
+      } = resolveSecondHalfStarters({
+        // A sent-off player's row can linger if the vacate write failed.
+        lineup: lineup.filter((l) => !sentOffPlayerIds.has(l.playerId)),
+        positions,
+        pendingRemovalIds,
+        maxPlayersOnField: team.maxPlayersOnField,
+      });
 
-      let starters: StarterSelection[] = resolvedLocalStarters.map((starter) => ({
-        playerId: starter.playerId,
-        positionId: starter.positionId,
-      }));
+      let starters: StarterSelection[] = resolvedStarters;
+      // A team with players sent off can only field that many fewer.
+      const expectedStarterCount = Math.max(fullStrengthCount - playersDown, 0);
 
       // Note: unlike handleStartGame, this deliberately does NOT fall back to the
       // saved GamePlan halftimeLineup/startingLineup snapshot when local starters
@@ -2004,17 +2291,18 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
       // subscription plus a direct DB re-query (below) are the only sources of
       // truth for what's actually starting the second half.
       //
-      // Residual gap (not closed by this fix): a removal is only visible here
-      // once `lineup` (the subscription prop) reflects the delete. LineupPanel's
-      // own `pendingRemovalIds` hides a just-removed slot optimistically in its
-      // own state, so `resolvedLocalStarterCount` can still read as "full" for a
-      // brief window — or indefinitely while offline, since the delete mutation
-      // is queued rather than applied — in which case neither this DB re-query
-      // nor the check above ever fires, and a still-queued removed player could
-      // still get a second-half PlayTimeRecord. Closing that gap needs the
-      // removal state lifted out of LineupPanel — not fixed here; file a
-      // follow-up issue before acting on it further.
-      if (resolvedLocalStarterCount < expectedStarterCount) {
+      // Fixed gap (previously residual, now closed): a removal is only visible
+      // here once `lineup` (the subscription prop) reflects the delete, and
+      // LineupPanel's own `pendingRemovalIds` hides a just-removed slot
+      // optimistically in its own state — a brief window, or indefinitely while
+      // offline, since the delete mutation is queued rather than applied. That
+      // state is now lifted out of LineupPanel into this component (see
+      // `pendingRemovalIds` above) and threaded through `resolveSecondHalfStarters`
+      // AND the DB-fallback filter just below, so a removal still in flight or
+      // queued offline is excluded from both the local resolution and the
+      // fallback query — it can no longer be silently reinstated for the second
+      // half (closes the residual gap in the #182/#190 fix).
+      if (starters.length < expectedStarterCount) {
         const fallbackAssignments = await client.models.LineupAssignment.list({
           filter: {
             gameId: { eq: game.id },
@@ -2023,13 +2311,17 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         });
 
         const dbStarters = fallbackAssignments.data.filter(
-          (l): l is typeof l & { playerId: string; positionId: string } => !!l.playerId && !!l.positionId
+          (l): l is typeof l & { playerId: string; positionId: string } =>
+            !!l.playerId
+            && !!l.positionId
+            && !sentOffPlayerIds.has(l.playerId)
+            && !(l.id ? pendingRemovalIds.has(l.id) : false)
         ).map((starter) => ({
           playerId: starter.playerId,
           positionId: starter.positionId,
         }));
 
-        if (dbStarters.length > resolvedLocalStarters.length) {
+        if (dbStarters.length > starters.length) {
           starters = dbStarters;
         }
       }
@@ -2219,11 +2511,49 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     }
   }, [gameState.status, activeTab, refetchCoachProfiles]);
 
-  const handleSubstitute = (position: FormationPosition) => {
+  const requestSubstitution = async (position: FormationPosition) => {
+    if (lockedPositionIds.has(position.id)) {
+      const overrideConfirmed = await confirm({
+        title: 'Position locked',
+        message: `${position.positionName} is locked because its player was sent off, so the team plays a player down. Assign a player anyway?`,
+        confirmText: 'Assign anyway',
+        cancelText: 'Keep it empty',
+        variant: 'warning',
+      });
+      if (!overrideConfirmed) return;
+    } else if (
+      !lineup.some(l => l.positionId === position.id && l.isStarter)
+      && exceedsPlayersDownCap(
+        new Set(lineup.filter(l => l.isStarter).map(l => l.positionId)).size,
+        team.maxPlayersOnField || positions.length,
+        playersDown,
+      )
+    ) {
+      const overrideConfirmed = await confirm({
+        title: 'Field is full',
+        message: `The team is ${playersDown} player${playersDown === 1 ? '' : 's'} down after a red card, so no more players can take the field. Move a player off first (for example, the one covering goal), or add this player anyway?`,
+        confirmText: 'Add anyway',
+        cancelText: 'Cancel',
+        variant: 'warning',
+      });
+      if (!overrideConfirmed) return;
+    }
     setSubstitutionRequest(position);
   };
 
+  const handleSubstitute = (position: FormationPosition) => {
+    void requestSubstitution(position);
+  };
+
   const handleQueueSubstitution = (playerId: string, positionId: string) => {
+    if (sentOffPlayerIds.has(playerId)) {
+      showWarning("This player was sent off and cannot return to the game");
+      return;
+    }
+    if (lockedPositionIds.has(positionId)) {
+      showWarning("That position is locked after a red card");
+      return;
+    }
     // Duplicate check against merged queue
     const alreadyQueued = substitutionQueue.some(
       q => q.playerId === playerId && q.positionId === positionId
@@ -2467,7 +2797,8 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     gameState,
     game,
     team,
-    players,
+    players: gameState.status === 'completed' ? effectivePlayers : eligiblePlayers,
+    lockedPositionIds,
     positions,
     lineup,
     playTimeRecords,
@@ -2478,6 +2809,14 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     viewMode: lineupViewMode,
     onViewModeChange: handleLineupViewModeChange,
     onResetViewPreference: handleResetLineupViewPreference,
+  };
+
+  // Separate from sharedLineupPanelProps, which is also spread into the two
+  // PlanTab mounts above — PlanTabProps has nothing to do with lineup removal,
+  // so only the three LineupPanel mount sites below receive this pair.
+  const lineupRemovalProps = {
+    pendingRemovalIds,
+    onPendingRemovalChange: setPendingRemovalIds,
   };
 
   const sharedGoalTrackerProps = {
@@ -2495,6 +2834,16 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     mutations,
   };
 
+  // Phase 2 PR A — pinned stat bar: a single shared useShotOutcomeFlow()
+  // call, passed to both ShotOutcomeTriggerButtons (mounted inside
+  // .game-stat-bar) and ShotOutcomeModal (mounted as a sibling, outside
+  // .game-stat-bar's DOM subtree) when version === 'new' and the game is
+  // in-progress. Called unconditionally (hooks rule) — its render output is
+  // only used under that gated condition; 'classic' mode and the
+  // pregame/completed layouts keep mounting the unsplit <ShotOutcomeEntry>,
+  // which owns its own independent useShotOutcomeFlow() call.
+  const shotOutcomeFlow = useShotOutcomeFlow(sharedGoalTrackerProps);
+
   const sharedNotesPanelProps = {
     gameState,
     game,
@@ -2505,6 +2854,11 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     mutations,
     currentUserId: userId,
     profileMap,
+    lineup,
+    playTimeRecords,
+    positions,
+    sentOffPlayerIds,
+    onSendOffRecorded: handleSendOffRecorded,
     onNoteSaved: () => setNotesRefreshKey(k => k + 1),
   };
 
@@ -2512,9 +2866,19 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     (note) => note.gameSeconds == null && note.half == null
   );
 
+  // [architect, Major (M2)] 150 is shared with the pre-existing
+  // .field-tab__action-bar/.pregame-start-cta/.halftime-start-cta — this
+  // modifier repositions those three (bottom: var(--game-stat-bar-height))
+  // whenever chrome is hidden, rather than letting .game-stat-bar collide
+  // with them at the hardcoded bottom: 4rem they assume the bottom-nav is
+  // still reserving. Applied for all three gate-able states defensively,
+  // even though the stat bar itself only ever mounts during in-progress.
+  const isChromeHidden = uiVersion === 'new' // UI-VERSION-CLASSIC
+    && (gameState.status === 'in-progress' || gameState.status === 'halftime');
+
   return (
     <AvailabilityProvider availabilities={playerAvailabilities}>
-      <div className="game-management">
+      <div className={`game-management${isChromeHidden ? ' game-management--chrome-hidden' : ''}`}>
         <ArchivedTeamBanner team={team} />
 
         {/* Always-visible sticky command band */}
@@ -2525,7 +2889,9 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
           isRunning={isRunning}
           halfLengthSeconds={halfLengthSeconds}
           gamePlan={gamePlan}
-          plannedRotations={plannedRotations}
+          plannedRotations={visibleRotations}
+          players={players}
+          playersDown={playersDown}
           onPauseTimer={handlePauseTimer}
           onResumeTimer={handleResumeTimer}
           onShowRotationModal={() => { setRotationModalOpen(true); trackEvent(AnalyticsEvents.ROTATION_WIDGET_OPENED.category, AnalyticsEvents.ROTATION_WIDGET_OPENED.action); }}
@@ -2534,13 +2900,23 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
           isStartPending={isStartingGame}
         />
 
+        {/* Phase 2 PR A — shot-outcome modal, kept as a sibling OUTSIDE
+            .game-stat-bar's DOM subtree (never nested inside it) so it
+            falls outside that element's position: fixed; z-index: 150
+            stacking context. Only mounted under 'new' + in-progress — the
+            'classic' path and pregame/completed layouts keep rendering the
+            unsplit <ShotOutcomeEntry> (trigger+modal together) inline. */}
+        {uiVersion === 'new' && gameState.status === 'in-progress' && ( // UI-VERSION-CLASSIC
+          <ShotOutcomeModal flow={shotOutcomeFlow} />
+        )}
+
         {/* Rotation and late-arrival modals (always mounted for in-progress) */}
         <RotationWidget
           gameState={gameState}
           players={players}
           positions={positions}
           gamePlan={gamePlan}
-          plannedRotations={plannedRotations}
+          plannedRotations={visibleRotations}
           currentTime={currentTime}
           lineup={lineup}
           playTimeRecords={playTimeRecords}
@@ -2559,7 +2935,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
           gameState={gameState}
           game={game}
           team={team}
-          players={players}
+          players={eligiblePlayers}
           positions={positions}
           lineup={lineup}
           playTimeRecords={playTimeRecords}
@@ -2650,7 +3026,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                       an assigned role. Assign a role (Goalkeeper, Defender, Midfielder, or Forward) to every position
                       before planning rotations.
                     </p>
-                    <Link to="/manage?section=formations" className="btn-primary">
+                    <Link to={uiVersion === 'new' ? '/manage/formations' : '/manage?section=formations'} className="btn-primary">
                       Go to Formation Editor
                     </Link>
                   </div>
@@ -2710,6 +3086,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
               >
                 <LineupPanel
                   {...sharedLineupPanelProps}
+                  {...lineupRemovalProps}
                   hideAvailablePlayers={true}
                 />
               </div>
@@ -2724,7 +3101,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 tabIndex={0}
               >
                 <BenchTab
-                  players={players}
+                  players={eligiblePlayers}
                   lineup={lineup}
                   playTimeRecords={playTimeRecords}
                   currentTime={currentTime}
@@ -2817,7 +3194,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                       an assigned role. Assign a role (Goalkeeper, Defender, Midfielder, or Forward) to every position
                       before planning rotations.
                     </p>
-                    <Link to="/manage?section=formations" className="btn-primary">
+                    <Link to={uiVersion === 'new' ? '/manage/formations' : '/manage?section=formations'} className="btn-primary">
                       Go to Formation Editor
                     </Link>
                   </div>
@@ -2845,6 +3222,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
               >
                 <LineupPanel
                   {...sharedLineupPanelProps}
+                  {...lineupRemovalProps}
                   hideAvailablePlayers={true}
                 />
                 {import.meta.env.DEV && (
@@ -2866,7 +3244,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                     </button>
                   </div>
                 )}
-                <div className="field-tab__action-bar">
+                <div className="field-tab__action-bar" ref={fieldActionBarRef}>
                   {gameState.currentHalf === 1 && (
                     <button onClick={handleHalftimeWithConfirm} className="btn-secondary">
                       End First Half
@@ -2890,7 +3268,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 tabIndex={0}
               >
                 <BenchTab
-                  players={players}
+                  players={effectivePlayers}
                   lineup={lineup}
                   playTimeRecords={playTimeRecords}
                   currentTime={currentTime}
@@ -2903,7 +3281,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                   isOnline={isOnline}
                   onSelectPlayer={() => {
                     const emptyPosition = positions.find(
-                      pos => !lineup.some(l => l.positionId === pos.id && l.isStarter)
+                      pos => !lockedPositionIds.has(pos.id) && !lineup.some(l => l.positionId === pos.id && l.isStarter)
                     );
                     const targetPosition = emptyPosition ?? positions[0];
                     if (targetPosition) setSubstitutionRequest(targetPosition);
@@ -2920,7 +3298,9 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 aria-labelledby="game-tab-panel-tab-goals"
                 tabIndex={0}
               >
-                <ShotOutcomeEntry {...sharedGoalTrackerProps} />
+                {uiVersion === 'classic' && ( // UI-VERSION-CLASSIC
+                  <ShotOutcomeEntry {...sharedGoalTrackerProps} />
+                )}
                 <StatsSubViewTabs
                   activeSubView={statSubView}
                   onChange={setStatSubView}
@@ -2947,6 +3327,17 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 aria-labelledby="game-tab-panel-tab-notes"
                 tabIndex={0}
               />
+            )}
+
+            {/* Pinned stat-logging bottom bar ('new' only) — visible from
+                every in-game tab, replacing the Goals-tab-only mount above.
+                Shares the one useShotOutcomeFlow() call (shotOutcomeFlow)
+                with <ShotOutcomeModal>, mounted as a sibling outside this
+                bar's DOM subtree (see above, right after CommandBand). */}
+            {uiVersion === 'new' && ( // UI-VERSION-CLASSIC
+              <div className="game-stat-bar" ref={gameStatBarRef}>
+                <ShotOutcomeTriggerButtons flow={shotOutcomeFlow} />
+              </div>
             )}
 
           </>
@@ -2981,7 +3372,15 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
               onApplyHalftimeSubs={handleApplyHalftimeSubs}
               getPlanConflicts={getPlanConflicts}
             />
-            <LineupPanel {...sharedLineupPanelProps} />
+            <LineupPanel {...sharedLineupPanelProps} {...lineupRemovalProps} />
+            {uiVersion === 'new' && (
+              <HalftimeLineupSummary
+                lineup={lineup.filter((l) => !sentOffPlayerIds.has(l.playerId))}
+                positions={positions.filter((position) => !lockedPositionIds.has(position.id))}
+                pendingRemovalIds={pendingRemovalIds}
+                maxPlayersOnField={team.maxPlayersOnField - playersDown}
+              />
+            )}
             <div className="halftime-actions">
               <button
                 onClick={() => {
@@ -3001,7 +3400,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 Add note
               </button>
             </div>
-            <div className="halftime-start-cta">
+            <div className="halftime-start-cta" ref={halftimeStartCtaRef}>
               <button onClick={handleStartSecondHalf} className="btn-primary btn-large">
                 Start Second Half
               </button>
@@ -3015,6 +3414,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
             <CompletedGameStats
               shots={shots}
               opponentName={gameState.opponent ?? 'Opponent'}
+              sendOffs={completedSendOffs}
             />
             <CompletedPlayTimeSummary
               players={players}
@@ -3098,7 +3498,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 </p>
               </div>
               <BenchTab
-                players={players}
+                players={effectivePlayers}
                 lineup={lineup}
                 playTimeRecords={playTimeRecords}
                 currentTime={currentTime}

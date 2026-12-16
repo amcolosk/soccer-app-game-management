@@ -64,7 +64,7 @@ function toLocalDateTimeInputValue(date: Date): string {
 }
 
 async function scheduleSeedGame(page: Page, opponent: string): Promise<void> {
-  await page.locator('a.nav-item', { hasText: 'Games' }).click();
+  await page.locator('a.nav-item', { hasText: /Games|Today/ }).click();
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
   const existingGameCard = page.locator('.game-card').filter({ hasText: opponent }).first();
@@ -102,7 +102,7 @@ async function scheduleSeedGame(page: Page, opponent: string): Promise<void> {
 }
 
 async function openGameByOpponent(page: Page, opponent: string): Promise<boolean> {
-  await page.locator('a.nav-item', { hasText: 'Games' }).click();
+  await page.locator('a.nav-item', { hasText: /Games|Today/ }).click();
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
   const gameCard = page.locator('.game-card').filter({ hasText: opponent }).first();
@@ -205,19 +205,20 @@ async function ensureSeedRoster(page: Page): Promise<void> {
 }
 
 async function ensureStartingLineup(page: Page): Promise<void> {
-  // Ensure all rostered players are marked available before assigning starters.
-  const availabilityCards = page.locator('.availability-grid .availability-card');
-  const availabilityCount = await availabilityCards.count();
-  for (let i = 0; i < availabilityCount; i += 1) {
-    const card = availabilityCards.nth(i);
-    for (let attempts = 0; attempts < 4; attempts += 1) {
-      const status = ((await card.locator('.availability-status').textContent()) ?? '').trim();
-      if (status === '✓') {
-        break;
-      }
-      await card.click();
-      await page.waitForTimeout(UI_TIMING.QUICK);
+  // Ensure all rostered players are marked available before assigning starters —
+  // click "Undo" on every exception row until none remain.
+  for (let attempts = 0; attempts < 20; attempts += 1) {
+    const undoButtons = page.locator('.availability-exception-row .availability-exception-undo');
+    if (await undoButtons.count() === 0) {
+      break;
     }
+    const undoButton = undoButtons.first();
+    await undoButton.click();
+    // The per-player pending guard disables this button while its write is in
+    // flight — wait for it to re-enable (or detach once the row is removed)
+    // rather than a fixed sleep, since the write duration can vary under CI.
+    await undoButton.waitFor({ state: 'detached' }).catch(() => undoButton.isEnabled());
+    await page.waitForTimeout(UI_TIMING.QUICK);
   }
 
   const planTab = page.getByRole('tab', { name: /^Plan$/i });
@@ -436,7 +437,7 @@ async function navigateToInProgressGame(page: Page): Promise<boolean> {
 
   const seededCardOpened = await openGameByOpponent(page, SEED_DATA.inProgressOpponent);
   if (!seededCardOpened) {
-    const homeTab = page.locator('a.nav-item', { hasText: 'Games' });
+    const homeTab = page.locator('a.nav-item', { hasText: /Games|Today/ });
     await homeTab.click();
     await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
@@ -653,5 +654,98 @@ test.describe('Action row parity — tablet/desktop', () => {
     await expect(actionButtons.nth(0)).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(actionButtons.nth(1)).toBeFocused();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+// Phase 2 PR A — in-game chrome collapse + pinned stat-logging bar, and
+// CommandBand rotation chips. Reuses this file's already-seeded in-progress
+// game (SEED_DATA.inProgressOpponent) rather than a second, duplicated seed
+// — same pattern "Action row parity — tablet/desktop" above already uses.
+// ─────────────────────────────────────────────────────────────────────────
+test.describe('In-game chrome collapse (Interface Mode "new") — Mobile', () => {
+  test.use({ ...devices['iPhone 12'], browserName: 'chromium' });
+
+  test.beforeEach(async ({ page }) => {
+    // Stored default for a fresh browser context is 'new' (UIVersionContext's
+    // own readStoredVersion()) — explicit for clarity/documentation even
+    // though it's also the default.
+    await page.addInitScript(() => {
+      window.localStorage.setItem('teamtrack-ui-version', 'new');
+    });
+    await navigateToApp(page);
+  });
+
+  test('app-header/.bottom-nav are hidden and .game-stat-bar is visible while in-progress, across tab switches', async ({ page }) => {
+    test.setTimeout(TEST_CONFIG.timeout.medium);
+    const isReady = await navigateToInProgressGame(page);
+    expect(isReady).toBeTruthy();
+
+    await expect(page.locator('.app-header')).toHaveCount(0);
+    await expect(page.locator('.bottom-nav')).toHaveCount(0);
+    await expect(page.locator('.game-stat-bar')).toBeVisible();
+
+    for (const tabName of ['Field', 'Bench', 'Plan', 'Notes', 'Goals']) {
+      await page.getByRole('tab', { name: tabName }).click();
+      await page.waitForTimeout(UI_TIMING.QUICK);
+      await expect(page.locator('.app-header')).toHaveCount(0);
+      await expect(page.locator('.bottom-nav')).toHaveCount(0);
+      await expect(page.locator('.game-stat-bar')).toBeVisible();
+    }
+  });
+
+  test('tapping a shot-log trigger inside .game-stat-bar opens a modal that stays interactable/on top after switching tabs', async ({ page }) => {
+    test.setTimeout(TEST_CONFIG.timeout.medium);
+    const isReady = await navigateToInProgressGame(page);
+    expect(isReady).toBeTruthy();
+
+    const statBar = page.locator('.game-stat-bar');
+    await expect(statBar).toBeVisible();
+
+    await statBar.getByText(/Log Shot – Us/).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    // The modal must not be a DOM descendant of .game-stat-bar — a real-
+    // browser proof of the stacking-context fix (M1) that a jsdom unit
+    // test can't fully substitute for.
+    const isNestedInStatBar = await dialog.evaluate((el) => el.closest('.game-stat-bar') !== null);
+    expect(isNestedInStatBar).toBe(false);
+
+    // Switching tabs underneath the open modal must not silently dismiss
+    // or bypass it -- it should still be visible and on top.
+    await page.getByRole('tab', { name: 'Field' }).click();
+    await page.waitForTimeout(UI_TIMING.QUICK);
+    await expect(dialog).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).not.toBeVisible();
+  });
+});
+
+test.describe('In-game chrome collapse (Interface Mode "classic") — Mobile', () => {
+  test.use({ ...devices['iPhone 12'], browserName: 'chromium' });
+
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('teamtrack-ui-version', 'classic');
+    });
+    await navigateToApp(page);
+  });
+
+  test("today's header/nav/Goals-tab-only behavior is unchanged under 'classic'", async ({ page }) => {
+    test.setTimeout(TEST_CONFIG.timeout.medium);
+    const isReady = await navigateToInProgressGame(page);
+    expect(isReady).toBeTruthy();
+
+    await expect(page.locator('.app-header')).toBeVisible();
+    await expect(page.locator('.bottom-nav')).toBeVisible();
+    await expect(page.locator('.game-stat-bar')).toHaveCount(0);
+    await expect(page.locator('.stat-buttons')).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Goals' }).click();
+    await page.waitForTimeout(UI_TIMING.QUICK);
+    await expect(page.locator('.app-header')).toBeVisible();
+    await expect(page.locator('.bottom-nav')).toBeVisible();
+    await expect(page.locator('.stat-buttons')).toBeVisible();
   });
 });

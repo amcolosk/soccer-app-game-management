@@ -10,6 +10,7 @@ import {
   navigateToApp,
   navigateToManagement,
   addPlayerToRoster,
+  pinClassicUIVersion,
   swipeToDelete,
   UI_TIMING,
 } from './helpers';
@@ -35,9 +36,11 @@ const BASE_POSITIONS = [
 ];
 
 test.describe('Safe Delete Guards', () => {
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
-    
+    // Management.tsx-specific selectors below only exist under 'classic'
+    // now that the stored default ('new') renders the My Team hub at /manage.
+    await pinClassicUIVersion(page);
   });
 
   test('formation in-use guard is surfaced in browser wiring', async ({ page }, testInfo) => {

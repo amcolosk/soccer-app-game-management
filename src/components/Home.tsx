@@ -20,6 +20,7 @@ import { useHelpFab } from '../contexts/HelpFabContext';
 import { buildFlatDebugSnapshot } from '../utils/debugUtils';
 import type { HomeDebugContext } from '../types/debug';
 import { useOnboarding } from '../contexts/OnboardingContext';
+import { computeOnboardingSignals, isCoachProfileComplete } from '../utils/onboardingSignals';
 import { removeDemoData } from '../services/demoDataService';
 import { createGame } from '../services/gameService';
 import { WelcomeModal } from './Onboarding/WelcomeModal';
@@ -66,7 +67,7 @@ export function Home() {
   const navigate = useNavigate();
   const { authStatus } = useAuthenticator((context) => [context.authStatus]);
   const { setHelpContext, setDebugContext } = useHelpFab();
-  const { welcomed, dismissed, collapsed, markWelcomed, expand, dismiss, clearDismissed } = useOnboarding();
+  const { welcomed, dismissed, collapsed, markWelcomed, expand, dismiss, clearDismissed, setSignals } = useOnboarding();
 
   // Register 'home' help context while this screen is mounted
   useEffect(() => {
@@ -90,6 +91,7 @@ export function Home() {
   const [pendingCreatedGames, setPendingCreatedGames] = useState<Game[]>([]);
   const [gameRefreshKey, setGameRefreshKey] = useState(0);
   const [isSubmittingGame, setIsSubmittingGame] = useState(false);
+  const [gamesTeamFilterId, setGamesTeamFilterId] = useState('');
 
   // Calendar Feed Import (Phase 2: file-upload path). See "Sync interaction
   // flow" in docs/plans/CALENDAR-FEED-GAME-IMPORT-PLAN.md — one CTA slot,
@@ -231,23 +233,24 @@ export function Home() {
     dismissed && isProfileCompletionResolved && isChecklistSourceDataReady;
 
   const checklistStepCompletion = useMemo(
-    () => [
-      activeTeams.length >= 1,
+    () => computeOnboardingSignals({
+      teams: activeTeams as { id: string; formationId?: string | null }[],
+      games: gamesForDisplay as { status?: string }[],
+      teamRosters: teamRosters as { teamId: string }[],
+      gamePlans,
       profileComplete,
-      (teamRosters as { teamId: string }[]).some((r) =>
-        (activeTeams as { id: string }[]).some((t) => t.id === r.teamId)
-      ),
-      (activeTeams as { id: string; formationId?: string | null }[]).some(
-        (t) => t.formationId != null && t.formationId !== ''
-      ),
-      gamesForDisplay.length >= 1,
-      gamePlans.length >= 1,
-      (gamesForDisplay as { status?: string }[]).some(
-        (g) => g.status === 'in-progress' || g.status === 'completed'
-      ),
-    ],
+    }),
     [activeTeams, profileComplete, teamRosters, gamesForDisplay, gamePlans]
   );
+
+  // Home is both a producer and a consumer of OnboardingContext.signals —
+  // setSignals is equality-guarded internally, so this effect doesn't loop.
+  // This is also what gives Management.tsx/UserProfile.tsx a baseline to
+  // merge their own locally-computed signals onto when the coach navigates
+  // there after visiting Home.
+  useEffect(() => {
+    setSignals?.(checklistStepCompletion);
+  }, [checklistStepCompletion, setSignals]);
 
   const readDismissedStepSnapshot = useCallback((): boolean[] | null => {
     if (typeof window === 'undefined') {
@@ -411,8 +414,7 @@ export function Home() {
           return;
         }
 
-        const normalizedFirstName = result.data?.firstName?.trim() ?? '';
-        setProfileComplete(normalizedFirstName.length > 0);
+        setProfileComplete(isCoachProfileComplete(result.data?.firstName));
         setIsProfileCompletionResolved(true);
       })
       .catch(() => {
@@ -854,13 +856,64 @@ export function Home() {
     }
   }, [closeSwipe, confirm]);
 
+  // Teams with at least one game to show in the filter dropdown -- archived
+  // teams are included here (labeled) since they can still have in-progress
+  // or scheduled games left over from before archiving.
+  const gamesTeamFilterOptions = useMemo(() => {
+    const teamIdsWithGames = new Set(gamesForDisplay.map(g => g.teamId));
+    return teams
+      .filter(t => teamIdsWithGames.has(t.id))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [gamesForDisplay, teams]);
+
+  const teamFilteredGames = gamesTeamFilterId
+    ? gamesForDisplay.filter(g => g.teamId === gamesTeamFilterId)
+    : gamesForDisplay;
+
   // Group games by status
-  const inProgressGames = gamesForDisplay.filter(g => {
+  const inProgressGames = teamFilteredGames.filter(g => {
     const status = g.status || 'scheduled';
     return status === 'in-progress' || status === 'halftime';
   });
-  const scheduledGames = gamesForDisplay.filter(g => (g.status || 'scheduled') === 'scheduled');
-  const completedGames = gamesForDisplay.filter(g => g.status === 'completed');
+  const scheduledGames = teamFilteredGames.filter(g => (g.status || 'scheduled') === 'scheduled');
+
+  // Game Day banner (Phase 1 §3): a pinned CTA above the Active/Upcoming/Past
+  // list for the single most-imminent/active qualifying game today. Live
+  // games (in-progress/halftime) win regardless of date — a game left
+  // running since yesterday still surfaces. "Today" is evaluated in local
+  // time. Both lists are reused as-is; nothing is re-derived independently.
+  const todaysScheduledGames = useMemo(() => {
+    const now = new Date();
+    return scheduledGames.filter((g) => {
+      if (!g.gameDate) return false;
+      const gameDay = new Date(g.gameDate);
+      return (
+        gameDay.getFullYear() === now.getFullYear() &&
+        gameDay.getMonth() === now.getMonth() &&
+        gameDay.getDate() === now.getDate()
+      );
+    });
+  }, [scheduledGames]);
+
+  const gameDayBannerGame = useMemo(() => {
+    const byDateAsc = (a: Game, b: Game) => {
+      const da = a.gameDate ? new Date(a.gameDate).getTime() : 0;
+      const db = b.gameDate ? new Date(b.gameDate).getTime() : 0;
+      return da - db;
+    };
+    if (inProgressGames.length > 0) {
+      return [...inProgressGames].sort(byDateAsc)[0];
+    }
+    if (todaysScheduledGames.length > 0) {
+      return [...todaysScheduledGames].sort(byDateAsc)[0];
+    }
+    return null;
+  }, [inProgressGames, todaysScheduledGames]);
+  const completedGames = teamFilteredGames.filter(g => {
+    if (g.status !== 'completed') return false;
+    const team = teams.find(t => t.id === g.teamId);
+    return !!team && isTeamActive(team);
+  });
 
   // Calendar Feed Import CTA state (Phase 3+ relabeling rule): once at least
   // one active team has a saved feed, the trigger becomes "Sync now"; the
@@ -879,6 +932,7 @@ export function Home() {
           preventing a flash for existing users being auto-welcomed */}
       {!welcomed && isTeamsSynced && (
         <WelcomeModal
+          userId={currentUserId ?? ''}
           onClose={markWelcomed}
           onGetStarted={handleOpenQuickStart}
         />
@@ -1154,6 +1208,59 @@ export function Home() {
         </div>
       )}
 
+      {gamesTeamFilterOptions.length > 1 && (
+        <div className="games-team-filter">
+          <label htmlFor="games-team-filter-select">Team</label>
+          {/* Wrapper carries the flex-shrink role instead of the <select>
+              itself — on WebKit/iOS a native <select>'s intrinsic width can
+              be sized off its widest <option> (a long team name) and ignore
+              `flex: 1; min-width: 0` on the control itself, pushing the
+              whole row (and the page) wider than the viewport. */}
+          <div className="games-team-filter__select-wrap">
+            <select
+              id="games-team-filter-select"
+              value={gamesTeamFilterId}
+              onChange={(e) => setGamesTeamFilterId(e.target.value)}
+            >
+              <option value="">All Teams</option>
+              {gamesTeamFilterOptions.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}{isTeamActive(team) ? '' : ' (Archived)'}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+
+      {gamesForDisplay.length > 0 && teamFilteredGames.length === 0 && (
+        <div className="empty-state">
+          <p>No games for this team yet.</p>
+        </div>
+      )}
+
+      {gameDayBannerGame && (() => {
+        const bannerTeam = getTeam(gameDayBannerGame.teamId);
+        const isLive = gameDayBannerGame.status === 'in-progress' || gameDayBannerGame.status === 'halftime';
+        return (
+          <div className="game-day-banner">
+            <div className="game-day-banner-info">
+              <span className="game-day-banner-label">📅 Game Day</span>
+              <h4 className="game-day-banner-title">
+                {bannerTeam ? `${bannerTeam.name} vs ${gameDayBannerGame.opponent}` : gameDayBannerGame.opponent}
+              </h4>
+            </div>
+            <button
+              type="button"
+              className="btn-primary game-day-banner-cta"
+              onClick={() => handleGameClick(gameDayBannerGame)}
+            >
+              {isLive ? 'Resume Game' : 'Start Game'}
+            </button>
+          </div>
+        );
+      })()}
+
       {inProgressGames.length > 0 && (
         <div className="games-group">
           <h3 className="games-group-title">Active Games</h3>
@@ -1295,18 +1402,26 @@ export function Home() {
           {completedGames.map((game) => {
             const team = getTeam(game.teamId);
             if (!team) return null;
-            
+
+            const ourScore = game.ourScore ?? 0;
+            const opponentScore = game.opponentScore ?? 0;
+            const result = ourScore > opponentScore ? 'win' : ourScore < opponentScore ? 'loss' : 'draw';
+            const resultLetter = result === 'win' ? 'W' : result === 'loss' ? 'L' : 'D';
+
             return (
-              <div 
-                key={game.id} 
+              <div
+                key={game.id}
                 className="game-card completed-game"
                 onClick={() => handleGameClick(game)}
               >
-                <div className="game-status">
-                  {getStatusBadge(game.status)}
+                <div className={`past-game-result-chip past-game-result-chip--${result}`}>
+                  {resultLetter}
                 </div>
-                <div className="game-info">
-                  <h4>{team.name} vs {game.opponent}</h4>
+                <div className="past-game-score">
+                  {ourScore}–{opponentScore}
+                </div>
+                <div className="past-game-info">
+                  <h4 className="past-game-opponent">{game.opponent}</h4>
                   <p className="game-meta">
                     {game.isHome ? '🏠 Home' : '✈️ Away'}
                     {game.gameDate && ` • ${formatDate(game.gameDate)}`}

@@ -1,10 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { showSuccess } from "../../utils/toast";
 import { trackEvent } from "../../utils/analytics";
 import { ShotOutcomeEntry } from "./ShotOutcomeEntry";
+import { useShotOutcomeFlow } from "./useShotOutcomeFlow";
+import { ShotOutcomeTriggerButtons } from "./ShotOutcomeTriggerButtons";
+import { ShotOutcomeModal } from "./ShotOutcomeModal";
 
 vi.mock("../../utils/toast", () => ({
   showWarning: vi.fn(),
@@ -120,14 +123,13 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" })); // skip shooter
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: "Continue" })); // skip assist
-      await user.click(screen.getByRole("button", { name: /Log Goal/ }));
+      await user.click(screen.getByRole("button", { name: /Log Goal/ })); // skip assist, submit directly
       await waitFor(() => expect(mockCreateGoal).toHaveBeenCalledWith(expect.objectContaining({
         scoredByUs: true, scorerId: null, assistId: null,
       })));
     });
 
-    it("GOAL requires a confirm step (Back returns to assist without submitting)", async () => {
+    it("GOAL submits directly from the assist step once shooter+assist are picked, with no confirm screen", async () => {
       const user = userEvent.setup();
       render(<ShotOutcomeEntry {...defaultProps} />);
       await user.click(screen.getByText(/Log Shot – Us/));
@@ -135,33 +137,24 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Goal" }));
       await user.selectOptions(screen.getByTestId("shotAssist"), "p2");
-      await user.click(screen.getByRole("button", { name: "Continue" }));
 
-      // Confirm step reached -- nothing submitted yet.
-      expect(screen.getByRole("button", { name: /Log Goal/ })).toBeInTheDocument();
+      // Nothing submitted until the assist step's own "Log Goal" tap.
       expect(mockCreateShot).not.toHaveBeenCalled();
 
-      await user.click(screen.getByRole("button", { name: "Back" }));
-      // Back to assist step, not submitted.
-      expect(screen.getByTestId("shotAssist")).toBeInTheDocument();
-      expect(mockCreateShot).not.toHaveBeenCalled();
-
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
       await waitFor(() => expect(mockCreateShot).toHaveBeenCalledWith(expect.objectContaining({ outcome: "GOAL", playerId: "p1" })));
       await waitFor(() => expect(mockCreateGoal).toHaveBeenCalledWith(expect.objectContaining({ scorerId: "p1", assistId: "p2" })));
     });
 
-    it("Us + Saved skips straight to a plain confirm step reading 'Log Save' (no keeper attribution possible)", async () => {
+    it("Us + Saved submits immediately on tap, no confirm step (no keeper attribution possible)", async () => {
       const user = userEvent.setup();
       render(<ShotOutcomeEntry {...defaultProps} />);
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Saved" }));
-      expect(screen.getByRole("button", { name: /Log Save/ })).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: /Log Save/ }));
       await waitFor(() => expect(mockCreateShot).toHaveBeenCalledWith(expect.objectContaining({ outcome: "SAVED", takenByUs: true })));
       await waitFor(() => expect(mockCreateSave).toHaveBeenCalledWith(expect.objectContaining({ byUs: false, playerId: null })));
+      expect(screen.queryByRole("button", { name: /Log Save/ })).not.toBeInTheDocument();
     });
   });
 
@@ -182,24 +175,22 @@ describe("ShotOutcomeEntry", () => {
       await waitFor(() => expect(mockCreateShot).toHaveBeenCalledWith(expect.objectContaining({ takenByUs: false, outcome: "WIDE" })));
     });
 
-    it("GOAL requires confirm, carries no scorer/assist", async () => {
+    it("GOAL submits immediately with no confirm step, carries no scorer/assist", async () => {
       const user = userEvent.setup();
       render(<ShotOutcomeEntry {...defaultProps} />);
       await user.click(screen.getByText(/Log Shot – Eagles/));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      expect(mockCreateShot).not.toHaveBeenCalled();
-      await user.click(screen.getByRole("button", { name: /Log Goal/ }));
       await waitFor(() => expect(mockCreateGoal).toHaveBeenCalledWith(expect.objectContaining({ scoredByUs: false, scorerId: null, assistId: null })));
+      expect(screen.queryByRole("button", { name: /Log Goal/ })).not.toBeInTheDocument();
     });
 
-    it("SAVED with no resolvable current goalkeeper goes to a keeper picker, then confirm", async () => {
+    it("SAVED with no resolvable current goalkeeper goes to a keeper picker that submits directly, no confirm step", async () => {
       const user = userEvent.setup();
       render(<ShotOutcomeEntry {...defaultProps} />);
       await user.click(screen.getByText(/Log Shot – Eagles/));
       await user.click(screen.getByRole("button", { name: "Saved" }));
       expect(screen.getByTestId("shotKeeper")).toBeInTheDocument();
       await user.selectOptions(screen.getByTestId("shotKeeper"), "gk1");
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Save/ }));
       await waitFor(() => expect(mockCreateSave).toHaveBeenCalledWith(expect.objectContaining({ byUs: true, playerId: "gk1" })));
     });
@@ -224,7 +215,6 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
       await waitFor(() => expect(showSuccess).toHaveBeenCalledWith(expect.stringContaining("Final score updated to 2–0")));
     });
@@ -235,7 +225,6 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
       await waitFor(() => expect(trackEvent).toHaveBeenCalledWith("GameDay", "Goal Recorded", "own"));
       unmount();
@@ -243,7 +232,6 @@ describe("ShotOutcomeEntry", () => {
       render(<ShotOutcomeEntry {...defaultProps} />);
       await user.click(screen.getByText(/Log Shot – Eagles/));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: /Log Goal/ }));
       await waitFor(() => expect(trackEvent).toHaveBeenCalledWith("GameDay", "Goal Recorded", "opponent"));
     });
   });
@@ -256,7 +244,6 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
       await waitFor(() => expect(mockCreateShot).toHaveBeenCalledTimes(1));
       expect(mockCreateGoal).not.toHaveBeenCalled();
@@ -269,7 +256,6 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
 
       await waitFor(() => expect(screen.getByRole("button", { name: /Retry saving goal/ })).toBeInTheDocument());
@@ -307,7 +293,6 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
 
       await waitFor(() => expect(screen.getByRole("button", { name: /Retry saving goal/ })).toBeInTheDocument());
@@ -325,10 +310,67 @@ describe("ShotOutcomeEntry", () => {
       await user.click(screen.getByText(/Log Shot – Us/));
       await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: "Goal" }));
-      await user.click(screen.getByRole("button", { name: "Continue" }));
       await user.click(screen.getByRole("button", { name: /Log Goal/ }));
 
       await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/delete it from the Shots list/));
+    });
+  });
+
+  // ── Phase 2 PR A: trigger/modal split via a single shared useShotOutcomeFlow() ──
+  describe("trigger/modal split (single shared flow hook)", () => {
+    function renderSplit(overrides = {}) {
+      const { result } = renderHook(() => useShotOutcomeFlow({ ...defaultProps, ...overrides }));
+      const { rerender } = render(
+        <>
+          <ShotOutcomeTriggerButtons flow={result.current} />
+          <ShotOutcomeModal flow={result.current} />
+        </>
+      );
+      // Re-render with the latest hook snapshot after any state update so
+      // both halves always see the same, up-to-date `flow` value -- mirrors
+      // how GameManagement.tsx re-renders both consumers from one hook call.
+      const sync = () => rerender(
+        <>
+          <ShotOutcomeTriggerButtons flow={result.current} />
+          <ShotOutcomeModal flow={result.current} />
+        </>
+      );
+      return { result, sync };
+    }
+
+    it("ShotOutcomeTriggerButtons (trigger-only render mode) shows .stat-buttons with no modal JSX present at all", () => {
+      const { result } = renderHook(() => useShotOutcomeFlow(defaultProps));
+      render(<ShotOutcomeTriggerButtons flow={result.current} />);
+      expect(screen.getByText(/Log Shot – Us/)).toBeInTheDocument();
+      expect(screen.getByText(/Log Shot – Eagles/)).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("ShotOutcomeModal renders nothing when the flow is closed", () => {
+      const { result } = renderHook(() => useShotOutcomeFlow(defaultProps));
+      render(<ShotOutcomeModal flow={result.current} />);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("tapping a trigger button opens the modal sharing the same flow state (no desync)", async () => {
+      const user = userEvent.setup();
+      const { sync } = renderSplit();
+      await user.click(screen.getByText(/Log Shot – Us/));
+      sync();
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    });
+
+    it("the full submit flow behaves identically through the split surfaces as through the unsplit component", async () => {
+      const user = userEvent.setup();
+      const { sync } = renderSplit();
+      await user.click(screen.getByText(/Log Shot – Eagles/));
+      sync();
+      await user.click(screen.getByRole("button", { name: "Wide" }));
+      sync();
+      await waitFor(() => expect(mockCreateShot).toHaveBeenCalledWith(expect.objectContaining({
+        takenByUs: false, outcome: "WIDE",
+      })));
     });
   });
 });

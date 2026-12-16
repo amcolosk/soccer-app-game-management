@@ -24,10 +24,38 @@ export async function fillInput(page: Page, selector: string, value: string) {
 }
 
 /**
+ * Pin Interface Mode to 'classic' for a fresh browser context, *before* the
+ * first navigation. The stored default for a context with nothing saved is
+ * 'new' (`UIVersionContext`'s own `readStoredVersion()`), under which
+ * `/manage` now renders the Phase 3 Item 2 "My Team hub"
+ * (`MyTeamHub`/`TeamList`/`TeamPage`) instead of `Management.tsx`'s
+ * tab-based UI.
+ *
+ * Call this in `test.beforeEach` (before `navigateToApp`/`cleanupTestData`)
+ * in any spec that drives `Management.tsx`'s own selectors directly
+ * (`.management`, `clickManagementTab`, `.item-card`, `.team-card-wrapper`,
+ * etc.) — those selectors only exist under 'classic' now. 'new'-mode
+ * coverage of the equivalent flows lives in `e2e/my-team-hub.spec.ts` and
+ * `e2e/formations-library.spec.ts`; `e2e/my-team-hub-classic-regression.spec.ts`
+ * confirms 'classic' stays byte-identical to what these pinned specs exercise.
+ */
+export async function pinClassicUIVersion(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('teamtrack-ui-version', 'classic');
+  });
+}
+
+/**
  * Click button and wait for action to complete
  */
 export async function clickButton(page: Page, text: string) {
-  const buttons = page.getByRole('button', { name: text });
+  // Prefer an exact name match. A string `name` is otherwise a case-insensitive
+  // substring match, so 'Create' would also hit the onboarding nudge
+  // ("Next: Create your team →"), which sits above the Management forms.
+  const exactButtons = page.getByRole('button', { name: text, exact: true });
+  const buttons = (await exactButtons.count()) > 0
+    ? exactButtons
+    : page.getByRole('button', { name: text });
 
   // Pick the first visible match to avoid strict mode conflicts when duplicate
   // button labels exist in the UI.
@@ -175,8 +203,11 @@ export async function loginUser(page: Page, email: string, password: string) {
   // Check if already logged in (bottom nav visible)
   if (await bottomNav.isVisible().catch(() => false)) {
     console.log('User already logged in, signing out...');
-    // Navigate to profile and sign out
-    await page.getByRole('link', { name: 'Profile' }).click();
+    // Navigate to profile and sign out. Under Interface Mode 'classic',
+    // Profile is a labeled bottom-nav <Link>; under 'new' (the stored
+    // default), it's a top-right avatar <button> that opens a slide-over
+    // wrapping the same sign-out control.
+    await page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i })).first().click();
     await page.getByRole('button', { name: 'Sign Out' }).click();
     await expect
       .poll(async () => {
@@ -276,7 +307,10 @@ export async function logout(page: Page) {
     return;
   }
 
-  await page.getByRole('link', { name: /profile/i }).click();
+  // Under Interface Mode 'classic', Profile is a labeled bottom-nav <Link>; under
+  // 'new' (the stored default), it's a top-right avatar <button> that opens a
+  // slide-over wrapping the same sign-out control.
+  await page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i })).first().click();
   await page.getByRole('button', { name: /sign out/i }).click();
 
   // Confirm the session actually ended (a skipped/failed sign-out would otherwise leave the
@@ -506,10 +540,12 @@ export async function navigateToManagement(page: Page) {
     await expect(loadingIndicator).not.toBeVisible({ timeout: 10000 });
   }
 
-  // Wait for Manage button to be visible
-  const manageButton = page.getByRole('link', { name: /manage/i });
+  // Wait for Manage button to be visible. Under Interface Mode 'classic' the
+  // bottom-nav tab is labeled "Manage"; under 'new' (the stored default) it's
+  // relabeled "My Team" and repoints to the same /manage route.
+  const manageButton = page.getByRole('link', { name: /manage/i }).or(page.getByRole('link', { name: /my team/i })).first();
   await manageButton.waitFor({ state: 'visible', timeout: 10000 });
-  
+
   // Click Manage tab in bottom navigation
   await manageButton.click();
   await waitForPageLoad(page);
@@ -524,10 +560,29 @@ export async function navigateToManagement(page: Page) {
  * @param tabName - Name of the tab: 'Teams' | 'Formations' | 'Players' | 'Sharing' | 'App'
  */
 export async function clickManagementTab(page: Page, tabName: 'Teams' | 'Formations' | 'Players' | 'Sharing' | 'App') {
+  // Tab buttons are prefixed with a decorative icon (e.g. "🛡 Teams (3)"), so match the
+  // name anywhere in the button text rather than anchoring to the very start.
   // eslint-disable-next-line security/detect-non-literal-regexp
-  const tab = page.locator('button.management-tab', { hasText: new RegExp(`^${tabName}`) });
+  const tab = page.locator('button.management-tab', { hasText: new RegExp(tabName) });
   await tab.click();
   await expect(tab).toHaveClass(/active/, { timeout: 3000 });
+}
+
+/**
+ * Phase 2 Item 4 ('new' Interface Mode, the stored default for a fresh
+ * browser context): Max Players/Half Length/Formation on the create-team
+ * form now live behind a closed-by-default "Advanced settings" disclosure.
+ * Open it first if present; under 'classic' (no disclosure), these fields
+ * are already visible and this is a no-op. Call this before filling any
+ * of those fields directly, whether or not going through createTeam().
+ */
+export async function openTeamFormAdvancedSettingsIfPresent(page: Page) {
+  const advancedToggle = page.getByRole('button', { name: /Advanced settings/i });
+  if (await advancedToggle.isVisible({ timeout: 1000 }).catch(() => false)) {
+    console.log('  Opening Advanced settings...');
+    await advancedToggle.click();
+    await expect(page.locator('input[placeholder*="max players"]')).toBeVisible({ timeout: 5000 });
+  }
 }
 
 /**
@@ -556,13 +611,15 @@ export async function createTeam(
   console.log('  Clicking Create New Team button...');
   await clickButton(page, '+ Create New Team');
   await expect(page.locator('.create-form').first()).toBeVisible({ timeout: 5000 });
-  
+
+  await openTeamFormAdvancedSettingsIfPresent(page);
+
   console.log('  Filling team form...');
   await fillInput(page, 'input[placeholder*="team name"]', teamData.name);
   await fillInput(page, 'input[placeholder*="max players"]', teamData.maxPlayers);
   await fillInput(page, 'input[placeholder*="half length"]', teamData.halfLength);
   console.log(`    Name: ${teamData.name}, MaxPlayers: ${teamData.maxPlayers}, HalfLength: ${teamData.halfLength}`);
-  
+
   // Select formation if provided
   if (formationName) {
     console.log(`  Selecting formation: ${formationName}...`);

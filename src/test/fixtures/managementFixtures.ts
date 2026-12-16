@@ -24,6 +24,7 @@ export function teamFixture(overrides: Partial<Team> = {}): Team {
     sport: 'Soccer',
     gameFormat: 'Halves',
     coaches: ['test-user-id'],
+    createdAt: '2024-01-01T00:00:00.000Z',
     ...overrides,
   } as Team;
 }

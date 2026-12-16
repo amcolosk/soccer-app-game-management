@@ -11,14 +11,18 @@ import {
   navigateToManagement,
   swipeToDelete,
   UI_TIMING,
+  pinClassicUIVersion,
 } from './helpers';
 import { TEST_CONFIG } from '../test-config';
 
 test.describe('Player Management Smoke', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test.beforeEach(async () => {
+  test.beforeEach(async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
+    // Management.tsx-specific selectors below only exist under 'classic'
+    // now that the stored default ('new') renders the My Team hub at /manage.
+    await pinClassicUIVersion(page);
   });
 
   test('creates a player and verifies delete cancel/confirm', async ({ page }) => {
