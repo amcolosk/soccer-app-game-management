@@ -958,7 +958,16 @@ export function Home() {
       {!isCreatingGame && (
         <button
           ref={scheduleGameButtonRef}
-          onClick={() => setIsCreatingGame(true)}
+          onClick={() => {
+            // Preselect the team when there's only one active team, so a
+            // single-team coach doesn't have to touch the dropdown at all.
+            // Multi-team coaches still start blank -- there's no signal here
+            // (unlike calendar import's calendarFeedHost) for which team they mean.
+            if (activeTeams.length === 1) {
+              setSelectedTeamForGame(activeTeams[0].id);
+            }
+            setIsCreatingGame(true);
+          }}
           className="btn-primary"
         >
           + Schedule New Game

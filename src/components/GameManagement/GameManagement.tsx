@@ -325,7 +325,9 @@ async function normalizeAndCreateRotationSchedule({
           gameMinute: spec.gameMinute,
           half: spec.half,
           plannedSubstitutions: '[]',
-          coaches: [coachId],
+          // A5: union with the team's existing coaches, not just this one
+          // coach's id — a single-id array locks a co-coach out (CLAUDE.md).
+          coaches: Array.from(new Set([...(team.coaches || []), coachId])),
         });
         if (!response.data) {
           throw new Error('Failed to create missing planned rotation record');
@@ -548,6 +550,9 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     saves,
     gameNotes,
     gamePlan,
+    isGamePlanSynced,
+    isLineupSynced,
+    arePlannedRotationsLoaded,
     plannedRotations,
     playerAvailabilities,
     queuedSubstitutions,
@@ -1273,7 +1278,27 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
   };
 
   const handleRecalculateRotations = async (options?: GenerateRotationsOptions): Promise<boolean> => {
-    if (!gamePlan) return false;
+    // Resilient to the same race handleEnsureRotationSchedule already solves: the
+    // component's `gamePlan` prop/state can lag a subscription round-trip behind a
+    // GamePlan row that was just created (e.g. by the very same handler chain, or by
+    // another coach's client). Fetch a fresh plan directly rather than trusting a
+    // possibly-stale `gamePlan` closure value. Uses listAll (every page), not a
+    // single-page `list` call — GamePlan has no gameId secondary index, so a filtered
+    // scan's first page alone can miss the row (A6/m2).
+    let activePlan = gamePlan;
+    if (!activePlan) {
+      try {
+        const results = await listAll<import('./types').GamePlan>(client.models.GamePlan, {
+          gameId: { eq: game.id },
+        });
+        activePlan = results[0] ?? null;
+      } catch {
+        // Fall through to the no-plan guard below.
+      }
+    }
+    if (!activePlan) return false;
+
+    const trigger = options?.trigger ?? 'manual';
 
     if (!options?.skipConfirm) {
       const confirmed = await confirm({
@@ -1317,9 +1342,9 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         // For in-progress/halftime games, skip the plan snapshot and use live starters so future
         // rotations are calculated from the actual current field state.
         let lineupFromPlan: { playerId: string; positionId: string }[] | null = null;
-        if (gamePlan.startingLineup && gameState.status === 'scheduled') {
+        if (activePlan.startingLineup && gameState.status === 'scheduled') {
           try {
-            const sl = JSON.parse(gamePlan.startingLineup as string) as Array<{ playerId: string; positionId: string }>;
+            const sl = JSON.parse(activePlan.startingLineup as string) as Array<{ playerId: string; positionId: string }>;
             const filtered = sl.filter((entry): entry is { playerId: string; positionId: string } => {
               const status = getPlayerAvailability(entry.playerId);
               return Boolean(entry.playerId) && (status === 'available' || status === 'late-arrival') && entry.positionId != null;
@@ -1351,18 +1376,25 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
       const maxPlayersForPlan = Math.max(1, (team.maxPlayersOnField || positions.length) - playersDown);
 
       if (lineupArray.length === 0) {
-        showWarning('No available players in the starting lineup. Adjust the lineup in the Game Planner first.');
+        // U1: the mount effect's own eligibility check already requires a complete
+        // lineup, so this early-return is an expected, silent no-op for 'auto-mount'
+        // — nothing the coach asked for, so no toast. A dial tap ('auto-dial') is
+        // something the coach explicitly asked for, and availability could have
+        // changed between the tap and this call resolving, so it still warns.
+        if (trigger !== 'auto-mount') {
+          showWarning('No available players in the starting lineup. Adjust the lineup in the Game Planner first.');
+        }
         setIsRecalculating(false);
         return false;
       }
 
       const halfLengthMinutes = options?.plannerSnapshot?.halfLengthMinutes ?? (gameState.halfLengthMinutes ?? team.halfLengthMinutes ?? 30);
-      const rotationIntervalMinutes = options?.plannerSnapshot?.rotationIntervalMinutes ?? (gamePlan.rotationIntervalMinutes || 10);
+      const rotationIntervalMinutes = options?.plannerSnapshot?.rotationIntervalMinutes ?? (activePlan.rotationIntervalMinutes || 10);
       const rotationsPerHalf = Math.max(0, Math.floor(halfLengthMinutes / rotationIntervalMinutes) - 1);
 
       // Phase A: normalize schedule rows and create any missing ones
       const allPlannedRotations = await normalizeAndCreateRotationSchedule({
-        gamePlan,
+        gamePlan: activePlan,
         plannedRotations,
         halfLengthMinutes,
         rotationIntervalMinutes,
@@ -1460,7 +1492,19 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
 
       await Promise.all(updates);
 
-      showSuccess('Rotations recalculated based on current availability! Review each rotation to verify.');      trackEvent(AnalyticsEvents.ROTATION_RECALCULATED.category, AnalyticsEvents.ROTATION_RECALCULATED.action);
+      // U1: suppress the generic recalculate toast for BOTH auto triggers — 'auto-dial'
+      // shows its own distinct, intensity-named success toast from PlanTab instead; the
+      // mount effect ('auto-mount') stays fully silent. 'manual' (or omitted) is unchanged.
+      if (trigger === 'manual') {
+        showSuccess('Rotations recalculated based on current availability! Review each rotation to verify.');
+      }
+      // Still fire the analytics event in all three cases, tagging the trigger via the
+      // existing optional `label` param so manual/mount/dial calls are distinguishable.
+      trackEvent(
+        AnalyticsEvents.ROTATION_RECALCULATED.category,
+        AnalyticsEvents.ROTATION_RECALCULATED.action,
+        trigger === 'manual' ? undefined : trigger,
+      );
       return true;
     } catch (error) {
       handleApiError(error, 'Failed to recalculate rotations');
@@ -3043,6 +3087,9 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                     onGenerateRotations={handleRecalculateRotations}
                     onEnsureRotationSchedule={handleEnsureRotationSchedule}
                     onUpdatePlannedRotations={handleUpdatePlannedRotations}
+                    isGamePlanSynced={isGamePlanSynced}
+                    isLineupSynced={isLineupSynced}
+                    arePlannedRotationsLoaded={arePlannedRotationsLoaded}
                     isCopyModalOpen={isCopyModalOpen}
                     previousGamesWithPlans={previousGamesWithPlans ?? undefined}
                     onOpenCopyModal={handleOpenCopyModal}

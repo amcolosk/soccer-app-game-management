@@ -363,11 +363,14 @@ test.describe('Game Planner with Timeline', () => {
     await expect(page.getByText('Keep compact shape when out of possession')).toBeVisible();
   });
 
-  // Phase 2 Item 5 (rotation-intensity dial): the plan calls this the single
-  // most consequential check for this item, since it exercises the actual
-  // save-to-GamePlan path (useGamePlanner.ts), not just the mapping function
-  // or the handler call the unit/component tests already cover.
-  test('Rotation-intensity dial: tapping a preset and saving persists the mapped interval to GamePlan (Phase 2 Item 5)', async ({ page }) => {
+  // Auto-apply rotation settings (docs/plans/AUTO-APPLY-ROTATION-PLAN.md, Req 2): tapping a
+  // dial preset now immediately persists AND regenerates on its own -- there is no separate
+  // manual "Save Plan" step left for the coach to do (that button no longer even renders here
+  // outside the "Rotation timing (advanced)" disclosure -- see Req 3/U3). This is the single
+  // most consequential check for this feature, since it exercises the actual save-to-GamePlan
+  // path (useGamePlanner.ts), not just the mapping function or the handler call the unit/
+  // component tests already cover.
+  test('Rotation-intensity dial: tapping a preset auto-persists the mapped interval to GamePlan with no explicit Save Plan click', async ({ page }) => {
     test.setTimeout(240000);
 
     await setupTestData(page);
@@ -379,12 +382,20 @@ test.describe('Game Planner with Timeline', () => {
     // TEST_DATA.team.halfLength is '20' minutes. "Normally" targets 2
     // rotations/half: floor(20 / (2+1)) = 6 -- see
     // src/utils/rotationIntensityUtils.ts's mapIntensityToRotationInterval.
-    await page.getByRole('button', { name: 'Normally' }).click();
-    await expect(page.getByRole('button', { name: 'Normally' })).toHaveAttribute('aria-pressed', 'true');
+    const normallyButton = page.getByRole('button', { name: 'Normally' });
+    await normallyButton.click();
+    await expect(normallyButton).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.rotation-intensity-dial__custom-note')).not.toBeVisible();
 
-    await page.getByRole('button', { name: /^Save Plan$/i }).click();
-    await expect(page.getByRole('button', { name: /^Save Plan$/i })).toBeDisabled({ timeout: 10000 });
+    // A6/m3: deterministic wait for the save+generate sequence to actually
+    // complete -- NOT a fixed sleep (a race against the save is a flakiness
+    // source). The dial re-enables (isApplyingIntensity clears) only once
+    // applyRotationSettingsAndGenerate's try/finally has run to completion.
+    await expect(normallyButton).toBeEnabled({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Lightly' })).toBeEnabled({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Often' })).toBeEnabled({ timeout: 10000 });
+
+    // No explicit Save Plan click -- persistence is automatic per Req 2.
 
     // Reload and re-open the planner from scratch -- proves the value came
     // back from the persisted GamePlan, not just in-memory draft state.

@@ -20,6 +20,18 @@ const { mockConfirm, mockExportRotationPlanLocally } = vi.hoisted(() => ({
   mockExportRotationPlanLocally: vi.fn().mockReturnValue({ filename: "game-1.rotation-plan.csv" }),
 }));
 
+const { mockShowSuccess, mockShowError } = vi.hoisted(() => ({
+  mockShowSuccess: vi.fn(),
+  mockShowError: vi.fn(),
+}));
+
+vi.mock("../../utils/toast", () => ({
+  showSuccess: mockShowSuccess,
+  showError: mockShowError,
+  showWarning: vi.fn(),
+  showInfo: vi.fn(),
+}));
+
 vi.mock("./shape/exportRotationPlan", () => ({
   exportRotationPlanLocally: mockExportRotationPlanLocally,
 }));
@@ -166,6 +178,7 @@ describe("PlanTab", () => {
     savePlan: vi.fn().mockResolvedValue(undefined),
     updateStartingLineup: vi.fn().mockResolvedValue(undefined),
     computeHalftimeRotation: vi.fn().mockReturnValue(null),
+    isMutating: false,
   };
 
   beforeEach(() => {
@@ -1937,6 +1950,9 @@ describe("PlanTab", () => {
     });
 
     it("styles Save Plan as secondary", () => {
+      // U3: Save Plan only renders for version "new" while advancedTimingOpen or
+      // planner.isDirty is true — isDirty here stands in for an actual unsaved change.
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, isDirty: true });
       render(
         <UIVersionProvider>
           <PlanTab {...defaultProps} gamePlan={null} plannedRotations={[]} />
@@ -2181,6 +2197,246 @@ describe("PlanTab", () => {
       );
 
       expect(screen.queryByText("Rotations generated")).not.toBeInTheDocument();
+    });
+  });
+
+  // ── Auto-apply rotation settings (A1/A3/A6-m1/U1/U2/U3) ──────────────────
+  describe("Auto-apply rotation settings (mount + dial)", () => {
+    const eligibleAutoApplyProps = {
+      ...defaultProps,
+      gamePlan: mockGamePlan,
+      plannedRotations: [] as PlannedRotation[],
+      isGamePlanSynced: true,
+      isLineupSynced: true,
+      arePlannedRotationsLoaded: true,
+    };
+
+    it("mounts eligible (A1: non-null gamePlan, synced, zero rotations, complete lineup) and auto-applies 'Normally' with trigger 'auto-mount', no toast, aria-live announces", async () => {
+      const savePlanMock = vi.fn().mockResolvedValue(true);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await waitFor(() => expect(savePlanMock).toHaveBeenCalledWith({ rotationIntervalMinutes: 10 }));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalledTimes(1));
+      expect(onGenerateRotations).toHaveBeenCalledWith(
+        expect.objectContaining({
+          skipConfirm: true,
+          trigger: "auto-mount",
+          plannerSnapshot: expect.objectContaining({ rotationIntervalMinutes: 10 }),
+        })
+      );
+      expect(mockShowSuccess).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(screen.getByText(/generated/i)).toBeInTheDocument();
+      });
+    });
+
+    it("A1: does NOT auto-apply when gamePlan is null, even with everything else eligible — the effect never creates a GamePlan", async () => {
+      const savePlanMock = vi.fn().mockResolvedValue(true);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} gamePlan={null} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await new Promise((r) => setTimeout(r, 0));
+      expect(savePlanMock).not.toHaveBeenCalled();
+      expect(onGenerateRotations).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["isGamePlanSynced", { isGamePlanSynced: false }],
+      ["isLineupSynced", { isLineupSynced: false }],
+      ["arePlannedRotationsLoaded", { arePlannedRotationsLoaded: false }],
+    ])("does not auto-apply when %s is false", async (_label, override) => {
+      const savePlanMock = vi.fn().mockResolvedValue(true);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} {...override} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await new Promise((r) => setTimeout(r, 0));
+      expect(savePlanMock).not.toHaveBeenCalled();
+      expect(onGenerateRotations).not.toHaveBeenCalled();
+    });
+
+    it("does not auto-apply when plannedRotations is non-empty, even with a non-null gamePlan", async () => {
+      const savePlanMock = vi.fn().mockResolvedValue(true);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab
+            {...eligibleAutoApplyProps}
+            plannedRotations={mockPlannedRotations}
+            onGenerateRotations={onGenerateRotations}
+          />
+        </UIVersionProvider>
+      );
+
+      await new Promise((r) => setTimeout(r, 0));
+      expect(savePlanMock).not.toHaveBeenCalled();
+      expect(onGenerateRotations).not.toHaveBeenCalled();
+    });
+
+    it("does not auto-apply with an incomplete starting lineup, then fires exactly once after a rerender completes it", async () => {
+      const savePlanMock = vi.fn().mockResolvedValue(true);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({
+        ...mockPlannerResult,
+        savePlan: savePlanMock,
+        draft: { ...mockPlannerResult.draft, startingLineup: new Map([["pos-1", "player-1"]]) }, // size 1 < fieldSize 2
+      });
+
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await new Promise((r) => setTimeout(r, 0));
+      expect(savePlanMock).not.toHaveBeenCalled();
+
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock }); // now complete (2 entries)
+      rerender(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await waitFor(() => expect(savePlanMock).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalledTimes(1));
+    });
+
+    it("does not call onGenerateRotations when savePlan resolves false (in-flight guard)", async () => {
+      const savePlanMock = vi.fn().mockResolvedValue(false);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await waitFor(() => expect(savePlanMock).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0));
+      expect(onGenerateRotations).not.toHaveBeenCalled();
+    });
+
+    it("A3: does not auto-apply while planner.isMutating is true, and re-fires exactly once after it clears", async () => {
+      const savePlanMock = vi.fn().mockResolvedValue(true);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock, isMutating: true });
+
+      const { rerender } = render(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await new Promise((r) => setTimeout(r, 0));
+      expect(savePlanMock).not.toHaveBeenCalled();
+
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock, isMutating: false });
+      rerender(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await waitFor(() => expect(savePlanMock).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalledTimes(1));
+    });
+
+    it("A6/m1: a rejecting savePlan inside applyRotationSettingsAndGenerate does not trigger a second showError call from PlanTab itself", async () => {
+      const savePlanMock = vi.fn().mockImplementation(async () => {
+        // Simulates savePlan's own existing error path (useGamePlanner.ts) already
+        // showing the error toast before rethrowing.
+        mockShowError("Save failed");
+        throw new Error("Save failed");
+      });
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab {...eligibleAutoApplyProps} onGenerateRotations={vi.fn().mockResolvedValue(true)} />
+        </UIVersionProvider>
+      );
+
+      await waitFor(() => expect(savePlanMock).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 0));
+      expect(mockShowError).toHaveBeenCalledTimes(1);
+    });
+
+    it("Req 2 — dial click persists + regenerates: calls updateRotationInterval, savePlan, onGenerateRotations with trigger 'auto-dial', shows a distinct success toast naming the intensity, and updates the aria-live message", async () => {
+      const updateRotationIntervalMock = vi.fn().mockResolvedValue(undefined);
+      const savePlanMock = vi.fn().mockResolvedValue(true);
+      const onGenerateRotations = vi.fn().mockResolvedValue(true);
+      (useGamePlanner as any).mockReturnValue({
+        ...mockPlannerResult,
+        updateRotationInterval: updateRotationIntervalMock,
+        savePlan: savePlanMock,
+      });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} onGenerateRotations={onGenerateRotations} />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Often" }));
+
+      await waitFor(() => expect(updateRotationIntervalMock).toHaveBeenCalled());
+      await waitFor(() => expect(savePlanMock).toHaveBeenCalledWith({ rotationIntervalMinutes: expect.any(Number) }));
+      await waitFor(() => expect(onGenerateRotations).toHaveBeenCalledWith(
+        expect.objectContaining({ skipConfirm: true, trigger: "auto-dial" })
+      ));
+      expect(mockShowSuccess).toHaveBeenCalledTimes(1);
+      expect(mockShowSuccess.mock.calls[0][0]).toMatch(/Often/);
+      await waitFor(() => {
+        const liveRegion = document.querySelector('[role="status"][aria-live="polite"].sr-only');
+        expect(liveRegion?.textContent).toMatch(/Often/);
+      });
+    });
+
+    it("a second dial click while the first is still in flight is a no-op (isApplyingIntensity guard) and shows 'Applying…' only on the tapped button", async () => {
+      let resolveSave: ((value: boolean) => void) | null = null;
+      const savePlanMock = vi.fn().mockImplementation(
+        () => new Promise<boolean>((resolve) => { resolveSave = resolve; })
+      );
+      (useGamePlanner as any).mockReturnValue({ ...mockPlannerResult, savePlan: savePlanMock });
+
+      render(
+        <UIVersionProvider>
+          <PlanTab {...defaultProps} onGenerateRotations={vi.fn().mockResolvedValue(true)} />
+        </UIVersionProvider>
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Often" }));
+      await waitFor(() => expect(savePlanMock).toHaveBeenCalledTimes(1));
+
+      expect(screen.getByRole("button", { name: "Applying…" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Lightly" })).toBeDisabled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Lightly" }));
+      expect(savePlanMock).toHaveBeenCalledTimes(1); // still just one — the second click was a no-op
+
+      resolveSave?.(true);
     });
   });
 });
