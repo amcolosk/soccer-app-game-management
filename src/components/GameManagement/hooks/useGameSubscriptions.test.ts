@@ -1659,6 +1659,160 @@ describe('useGameSubscriptions — Game observeQuery handler', () => {
     mockPlannedRotationList.mockReset();
     mockPlannedRotationList.mockResolvedValue({ data: [] });
   });
+
+  // A2/A4: isGamePlanSynced / arePlannedRotationsLoaded signal tests.
+  describe('isGamePlanSynced / arePlannedRotationsLoaded (A2/A4)', () => {
+    it('does not call setGamePlan(null) or flip isGamePlanSynced on an unsynced empty page, but does on a subsequent synced empty page', async () => {
+      const props = createDefaultProps();
+      let capturedGamePlanNext: ((data: { items: Array<{ id: string }>; isSynced: boolean }) => void) | null = null;
+      mockGamePlanObserveQuery.mockReturnValue({
+        subscribe: (handlers: { next: (data: { items: Array<{ id: string }>; isSynced: boolean }) => void }) => {
+          capturedGamePlanNext = handlers.next;
+          return makeNoOpSub();
+        },
+      });
+
+      const { result } = renderHook(() => useGameSubscriptions(props));
+
+      act(() => {
+        capturedGamePlanNext?.({ items: [], isSynced: false });
+      });
+      expect(result.current.gamePlan).toBeNull(); // unchanged (was already null)
+      expect(result.current.isGamePlanSynced).toBe(false);
+      expect(result.current.arePlannedRotationsLoaded).toBe(false);
+
+      act(() => {
+        capturedGamePlanNext?.({ items: [], isSynced: true });
+      });
+      expect(result.current.gamePlan).toBeNull();
+      expect(result.current.isGamePlanSynced).toBe(true);
+      // gamePlan === null + synced -> loaded is true by construction.
+      expect(result.current.arePlannedRotationsLoaded).toBe(true);
+    });
+
+    it('leaves an existing non-null gamePlan unchanged on an unsynced partial-page snapshot', async () => {
+      const props = createDefaultProps();
+      let capturedGamePlanNext: ((data: { items: Array<{ id: string }>; isSynced: boolean }) => void) | null = null;
+      mockGamePlanObserveQuery.mockReturnValue({
+        subscribe: (handlers: { next: (data: { items: Array<{ id: string }>; isSynced: boolean }) => void }) => {
+          capturedGamePlanNext = handlers.next;
+          return makeNoOpSub();
+        },
+      });
+      mockPlannedRotationList.mockResolvedValue({ data: [] });
+
+      const { result } = renderHook(() => useGameSubscriptions(props));
+
+      act(() => {
+        capturedGamePlanNext?.({ items: [{ id: 'gp-1' }], isSynced: true });
+      });
+      await waitFor(() => {
+        expect(result.current.gamePlan?.id).toBe('gp-1');
+      });
+
+      // A later unsynced empty page must not null out the already-known plan.
+      act(() => {
+        capturedGamePlanNext?.({ items: [], isSynced: false });
+      });
+      expect(result.current.gamePlan?.id).toBe('gp-1');
+    });
+
+    it('marks a discarded (superseded) listAll resolution as loaded anyway (A4)', async () => {
+      const props = createDefaultProps();
+      let capturedGamePlanNext: ((data: { items: Array<{ id: string }>; isSynced: boolean }) => void) | null = null;
+      let capturedRotationNext: ((data: { items: Array<Record<string, unknown>>; isSynced: boolean }) => void) | null = null;
+      mockGamePlanObserveQuery.mockReturnValue({
+        subscribe: (handlers: { next: (data: { items: Array<{ id: string }>; isSynced: boolean }) => void }) => {
+          capturedGamePlanNext = handlers.next;
+          return makeNoOpSub();
+        },
+      });
+      mockPlannedRotationObserveQuery.mockReturnValue({
+        subscribe: (handlers: { next: (data: { items: Array<Record<string, unknown>>; isSynced: boolean }) => void }) => {
+          capturedRotationNext = handlers.next;
+          return makeNoOpSub();
+        },
+      });
+
+      let resolveScan: ((value: { data: unknown[] }) => void) | null = null;
+      mockPlannedRotationList.mockImplementation(
+        () => new Promise((resolve) => { resolveScan = resolve; })
+      );
+
+      const { result } = renderHook(() => useGameSubscriptions(props));
+
+      act(() => {
+        capturedGamePlanNext?.({ items: [{ id: 'gp-1' }], isSynced: true });
+      });
+      // Re-emit so the effect's re-subscription (keyed on gamePlan?.id) is live.
+      act(() => {
+        capturedGamePlanNext?.({ items: [{ id: 'gp-1' }], isSynced: true });
+      });
+
+      // A fresher synced subscription push lands first — this supersedes the
+      // still-in-flight listAll scan via rotationPushSeqRef.
+      act(() => {
+        capturedRotationNext?.({
+          items: [{ id: 'r1', gamePlanId: 'gp-1', rotationNumber: 1 }],
+          isSynced: true,
+        });
+      });
+      expect(result.current.arePlannedRotationsLoaded).toBe(true);
+
+      // The slower scan now resolves — its payload is discarded as stale, but
+      // the loaded flag must remain true (not reset to false).
+      await act(async () => {
+        resolveScan?.({ data: [{ id: 'r1', gamePlanId: 'gp-1', rotationNumber: 1 }] });
+      });
+      expect(result.current.arePlannedRotationsLoaded).toBe(true);
+
+      mockPlannedRotationList.mockReset();
+      mockPlannedRotationList.mockResolvedValue({ data: [] });
+    });
+
+    it('sets arePlannedRotationsLoaded from a synced PlannedRotation subscription push alone, with no listAll involved', async () => {
+      const props = createDefaultProps();
+      let capturedGamePlanNext: ((data: { items: Array<{ id: string }>; isSynced: boolean }) => void) | null = null;
+      let capturedRotationNext: ((data: { items: Array<Record<string, unknown>>; isSynced: boolean }) => void) | null = null;
+      mockGamePlanObserveQuery.mockReturnValue({
+        subscribe: (handlers: { next: (data: { items: Array<{ id: string }>; isSynced: boolean }) => void }) => {
+          capturedGamePlanNext = handlers.next;
+          return makeNoOpSub();
+        },
+      });
+      mockPlannedRotationObserveQuery.mockReturnValue({
+        subscribe: (handlers: { next: (data: { items: Array<Record<string, unknown>>; isSynced: boolean }) => void }) => {
+          capturedRotationNext = handlers.next;
+          return makeNoOpSub();
+        },
+      });
+      // listAll never resolves in this test — proves the subscription push
+      // alone is sufficient to set the loaded flag.
+      mockPlannedRotationList.mockImplementation(() => new Promise(() => {}));
+
+      const { result } = renderHook(() => useGameSubscriptions(props));
+
+      act(() => {
+        capturedGamePlanNext?.({ items: [{ id: 'gp-1' }], isSynced: true });
+      });
+      // The subscription effect re-subscribes once gamePlan.id changes (its
+      // deps include gamePlan?.id); re-emit so the NEW closure's
+      // currentGamePlanId is populated before the rotation push below —
+      // same pattern as the existing #213 test above.
+      act(() => {
+        capturedGamePlanNext?.({ items: [{ id: 'gp-1' }], isSynced: true });
+      });
+
+      act(() => {
+        capturedRotationNext?.({
+          items: [{ id: 'r1', gamePlanId: 'gp-1', rotationNumber: 1 }],
+          isSynced: true,
+        });
+      });
+
+      expect(result.current.arePlannedRotationsLoaded).toBe(true);
+    });
+  });
 });
 
 describe('useGameSubscriptions — self-healing duplicate LineupAssignment cleanup (issue #215)', () => {

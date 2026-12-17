@@ -250,6 +250,17 @@ export function useGameSubscriptions({
   const [gamePlan, setGamePlan] = useState<GamePlan | null>(null);
   const [plannedRotations, setPlannedRotations] = useState<PlannedRotation[]>([]);
   const [pendingGapCorrection, setPendingGapCorrection] = useState<PendingGapCorrection | null>(null);
+  // A2: driven by the GamePlan.observeQuery snapshot's own `data.isSynced`
+  // flag — GamePlan has no gameId secondary index, so this is an unindexed
+  // filtered scan that can emit multiple partial pages before `isSynced`
+  // flips true, same documented behavior as the #213 comment below for the
+  // sibling PlannedRotation subscription. Never set unconditionally true on
+  // first emission.
+  const [isGamePlanSynced, setIsGamePlanSynced] = useState(false);
+  // A4: tracks which gamePlan.id's PlannedRotation rows are known-loaded, set
+  // from either the listAll() resolution below or a synced PlannedRotation
+  // subscription push for the same plan id — whichever lands "loaded" first.
+  const [plannedRotationsLoadedForPlanId, setPlannedRotationsLoadedForPlanId] = useState<string | null>(null);
 
   // Simple data subscriptions via reusable hook
   const { data: lineupRaw, isSynced: isLineupSynced } = useAmplifyQuery('LineupAssignment', {
@@ -560,6 +571,9 @@ export function useGameSubscriptions({
       filter: { gameId: { eq: game.id } },
     }).subscribe({
       next: (data) => {
+        // A2: run on every `next` call, not only when items.length > 0.
+        setIsGamePlanSynced(data.isSynced);
+
         if (data.items.length > 0) {
           const plan = data.items[0];
           setGamePlan(plan);
@@ -571,11 +585,31 @@ export function useGameSubscriptions({
           listAll<PlannedRotation>(client.models.PlannedRotation, {
             gamePlanId: { eq: plan.id },
           }).then((rotations) => {
-            if (rotationPushSeqRef.current !== seqAtStart) return;
+            if (rotationPushSeqRef.current !== seqAtStart) {
+              // A4: superseded by a fresher PlannedRotation subscription push
+              // for this same plan — that push already populated the rows, so
+              // still mark this plan id's rotations as loaded even though we
+              // discard this listAll's (now-stale) payload.
+              setPlannedRotationsLoadedForPlanId(plan.id);
+              return;
+            }
             setPlannedRotations(rotations.sort((a, b) => a.rotationNumber - b.rotationNumber));
+            setPlannedRotationsLoadedForPlanId(plan.id);
           }).catch((error) => {
             handleApiError(error, 'Failed to load planned rotations');
           });
+        } else if (data.isSynced) {
+          // A2: confirmed no GamePlan exists for this game (synced empty
+          // page) — distinct from an unsynced partial/empty page, which must
+          // not be treated as authoritative. An unsynced empty page (the
+          // `else` of this branch, implicit below) leaves `gamePlan`
+          // untouched entirely.
+          setGamePlan(null);
+          currentGamePlanId = null;
+          // Nothing to load rotations for — arePlannedRotationsLoaded's
+          // formula treats gamePlan === null as loaded (zero rows) by
+          // construction, so this just resets the per-plan tracker.
+          setPlannedRotationsLoadedForPlanId(null);
         }
       },
     });
@@ -586,6 +620,12 @@ export function useGameSubscriptions({
           const gameRotations = data.items.filter(r => r.gamePlanId === currentGamePlanId);
           rotationPushSeqRef.current += 1;
           setPlannedRotations(gameRotations.sort((a, b) => a.rotationNumber - b.rotationNumber));
+          // A4: a synced subscription push for the current plan id also
+          // counts as "rotations loaded," independent of whether the
+          // listAll() call above has resolved yet.
+          if (data.isSynced) {
+            setPlannedRotationsLoadedForPlanId(currentGamePlanId);
+          }
         }
       },
     });
@@ -759,10 +799,18 @@ export function useGameSubscriptions({
     setPendingGapCorrection(null);
   };
 
+  // A4: unchanged formula from round 1 — `true` immediately when a GamePlan
+  // is confirmed synced-nonexistent (gamePlan === null), zero rows then true
+  // by construction; otherwise true once the current gamePlan.id's rotations
+  // are known-loaded via either write-path above.
+  const arePlannedRotationsLoaded =
+    isGamePlanSynced && (gamePlan === null || plannedRotationsLoadedForPlanId === gamePlan.id);
+
   return {
     gameState,
     setGameState,
     lineup,
+    isLineupSynced,
     duplicateLineupPositionCount: duplicateLineupPositionCount.current,
     playTimeRecords,
     goals,
@@ -770,6 +818,8 @@ export function useGameSubscriptions({
     saves,
     gameNotes,
     gamePlan,
+    isGamePlanSynced,
+    arePlannedRotationsLoaded,
     plannedRotations,
     playerAvailabilities,
     queuedSubstitutions,
