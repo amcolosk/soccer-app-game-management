@@ -78,6 +78,16 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], storageState: '.auth/user1.json' },
     },
     {
+      // Isolates home-page-width.spec.ts's fastest case (tagged '@smoke')
+      // from its full-suite-only My Team/profile-slideover cases, same
+      // pattern as nav-shell.spec.ts above.
+      name: 'smoke',
+      testMatch: ['**/home-page-width.spec.ts'],
+      grep: /@smoke\b/,
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], storageState: '.auth/user1.json' },
+    },
+    {
       name: 'full',
       dependencies: ['setup'],
       testIgnore: [

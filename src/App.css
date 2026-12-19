@@ -503,8 +503,13 @@
 /* User Profile */
 .user-profile {
   max-width: 600px;
+  /* Same fix as `.home` (see its comment): without an explicit width, auto
+     margins opt this flex item out of stretch, letting it size off its
+     own content and grow past the viewport. */
+  width: 100%;
   margin: 0 auto;
   padding: 1rem 0;
+  overflow-x: hidden;
 }
 
 .user-profile h2 {
@@ -1154,8 +1159,22 @@
 /* Home */
 .home {
   max-width: 800px;
+  /* Without an explicit width, this flex item (`.app-container` is
+     `flex-direction: column`) isn't stretched to the container's width:
+     `margin: 0 auto`'s auto margins opt it out of the default stretch
+     alignment, so it falls back to sizing off its own content instead.
+     Any sufficiently wide, non-wrapping descendant (a <select> sized off
+     its widest <option> on WebKit, a long unbroken string, etc.) could
+     then grow this whole page wider than the viewport with nothing to
+     stop it. `width: 100%` restores the intended stretch regardless of
+     the auto margins; `overflow-x: hidden` then clips anything that
+     still doesn't shrink. (Previously fixed in PR #244; lost in the
+     App.css merge conflict resolution for PR #226 — see
+     e2e/home-page-width.spec.ts for the regression guard.) */
+  width: 100%;
   margin: 0 auto;
   padding-bottom: 5rem; /* Buffer for bottom navigation */
+  overflow-x: hidden;
 }
 
 .home h2 {
