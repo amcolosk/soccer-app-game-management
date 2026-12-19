@@ -423,7 +423,15 @@ export function useGamePlanner(
         );
       }
 
-      setDirtyKeys(new Set());
+      // Don't clear dirtyKeys here: the subscription hasn't delivered the
+      // updated GamePlan yet, so `gamePlan` (and remoteFingerprint) still
+      // reflect the pre-save value. Clearing now opens a window where the
+      // hydration effect below sees dirtyKeys empty + remoteFingerprint !==
+      // localFingerprint and "rehydrates" draft.rotationIntervalMinutes back
+      // to the stale remote value — reverting a dial pick made right after a
+      // previous one (e.g. Often -> Normally snaps back to Often) before the
+      // subscription round-trip completes. Leave dirtyKeys dirty; the effect
+      // already clears it itself once remoteFingerprint catches up.
       return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
