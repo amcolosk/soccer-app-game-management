@@ -4703,7 +4703,7 @@
 }
 
 .planner-section {
-  background: white;
+  background: var(--card-background);
   border: 2px solid var(--border-color);
   border-radius: 8px;
   padding: 1.5rem;
@@ -4955,7 +4955,7 @@
   border-radius: 8px;
   padding: 1rem;
   min-height: 150px;
-  background: #fafafa;
+  background: var(--card-background);
 }
 
 .bench-area h4 {
@@ -4975,7 +4975,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
-  background: white;
+  background: var(--card-background);
   border: 2px solid var(--border-color);
   border-radius: 6px;
   cursor: move;
@@ -4991,7 +4991,7 @@
 
 .bench-player .player-number {
   font-weight: bold;
-  color: var(--text-secondary);
+  color: white;
   font-size: 0.85rem;
 }
 
@@ -5003,7 +5003,7 @@
 
 .bench-player.unavailable {
   opacity: 0.6;
-  background: #fff3f3;
+  background: var(--status-error-bg);
 }
 
 .bench-player.unavailable .player-name {
