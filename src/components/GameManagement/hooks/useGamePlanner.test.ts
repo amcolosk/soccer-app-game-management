@@ -234,6 +234,52 @@ describe("useGamePlanner", () => {
       );
     });
 
+    it("does not revert rotationIntervalMinutes to a stale gamePlan prop after savePlan (dial-tap regression)", async () => {
+      // Reproduces "selecting Often saves, then selecting Normally snaps back
+      // to Often": savePlan used to clear dirtyKeys unconditionally on
+      // success, before the gamePlan subscription prop actually caught up.
+      // If the rerender below (simulating that lag) overwrites draft back to
+      // the pre-save value, the regression is back.
+      const { result, rerender } = renderHook(
+        ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>
+          useGamePlanner(game, team, gamePlan, [], assignments),
+        {
+          initialProps: {
+            gamePlan: createGamePlan("player-1", 10),
+            assignments: createAssignments("player-1"),
+          },
+        }
+      );
+
+      // Mirrors handleIntensitySelect: updateRotationInterval syncs the local
+      // draft first, then savePlan persists it.
+      await act(async () => {
+        await result.current.updateRotationInterval(7);
+        await result.current.savePlan({ rotationIntervalMinutes: 7 });
+      });
+
+      expect(result.current.draft.rotationIntervalMinutes).toBe(7);
+
+      // Subscription hasn't delivered the updated GamePlan yet — same stale
+      // rotationIntervalMinutes: 10 as before the save.
+      rerender({
+        gamePlan: createGamePlan("player-1", 10),
+        assignments: createAssignments("player-1"),
+      });
+
+      expect(result.current.draft.rotationIntervalMinutes).toBe(7);
+
+      // Once the subscription actually catches up, the draft should still
+      // read 7 (now backed by remote, not just the dirty guard).
+      rerender({
+        gamePlan: createGamePlan("player-1", 7),
+        assignments: createAssignments("player-1"),
+      });
+
+      expect(result.current.draft.rotationIntervalMinutes).toBe(7);
+      expect(result.current.isDirty).toBe(false);
+    });
+
     it("savePlan() resolves false and performs no mutation when a mutation is already in flight", async () => {
       // Make the Game.get call hang so updateStartingLineup's mutation stays in flight.
       let resolveGameGet: ((value: { data: { id: string; status: string } }) => void) | null = null;

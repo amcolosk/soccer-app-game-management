@@ -1133,8 +1133,17 @@ export function PlanTab({
     const minutes = mapIntensityToRotationInterval(intensity, halfLengthInput);
     setPendingIntensityButton(intensity); // Minor (b): which button shows "Applying…"
     void (async () => {
-      await planner.updateRotationInterval(minutes); // local UI sync only
-      await applyRotationSettingsAndGenerate(minutes, 'auto-dial', label);
+      try {
+        await planner.updateRotationInterval(minutes); // local UI sync only
+        await applyRotationSettingsAndGenerate(minutes, 'auto-dial', label);
+      } finally {
+        // applyRotationSettingsAndGenerate already clears this on its own
+        // success/failure paths, but if updateRotationInterval itself throws
+        // (or applyRotationSettingsAndGenerate's own early-return guard fires
+        // before its try block), nothing else would — leaving this button
+        // stuck on "Applying…" forever.
+        setPendingIntensityButton(null);
+      }
     })();
   }, [isScheduled, readOnly, isApplyingIntensity, halfLengthInput, planner, applyRotationSettingsAndGenerate]);
 
