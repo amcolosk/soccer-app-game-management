@@ -2540,17 +2540,22 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
     }
   }, [gameState.status]);
 
-  // Clean up shared queue when game completes (delete any remaining queued substitutions)
+  // Clean up shared queue when the game completes, or when a half ends (delete
+  // any remaining queued substitutions). A sub queued but never executed
+  // before the half ended would otherwise linger indefinitely (QueuedSubstitution
+  // has no half field and is never cleared on this transition), and its
+  // playerId is excluded from every position picker in SubstitutionPanel
+  // regardless of position, making that player unassignable at halftime.
   useEffect(() => {
-    if (gameState.status !== 'completed') return;
+    if (gameState.status !== 'completed' && gameState.status !== 'halftime') return;
     if (queuedSubstitutions.length === 0) return;
 
     for (const item of queuedSubstitutions) {
       void mutations.deleteQueuedSubstitution(item.id).catch((err) => {
-        console.warn('[GameManagement] Failed to clean up queued substitution on completion:', err);
+        console.warn('[GameManagement] Failed to clean up queued substitution on status change:', err);
       });
     }
-  // Only run when status transitions to 'completed'
+  // Only run when status transitions to 'completed' or 'halftime'
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState.status]);
 
