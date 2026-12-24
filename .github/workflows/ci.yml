@@ -7,6 +7,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    # Nightly Full E2E against main, ~1am US Central (UTC-6/-5 depending on DST).
+    - cron: '0 7 * * *'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,6 +30,7 @@ jobs:
       is_push_main: ${{ steps.mode.outputs.is_push_main }}
       is_merge_group: ${{ steps.mode.outputs.is_merge_group }}
       is_workflow_dispatch: ${{ steps.mode.outputs.is_workflow_dispatch }}
+      is_schedule: ${{ steps.mode.outputs.is_schedule }}
       is_mainline: ${{ steps.mode.outputs.is_mainline }}
       full_label: ${{ steps.mode.outputs.full_label }}
       smoke_label: ${{ steps.mode.outputs.smoke_label }}
@@ -79,9 +83,15 @@ jobs:
             is_workflow_dispatch=true
           fi
 
+          is_schedule=false
+          if [[ "$event_name" == "schedule" ]]; then
+            is_schedule=true
+          fi
+
           is_mainline=false
           if [[ "$is_merge_group" == "true" || \
-                "$is_workflow_dispatch" == "true" ]]; then
+                "$is_workflow_dispatch" == "true" || \
+                "$is_schedule" == "true" ]]; then
             is_mainline=true
           fi
 
@@ -90,6 +100,7 @@ jobs:
           echo "is_push_main=$is_push_main" >> "$GITHUB_OUTPUT"
           echo "is_merge_group=$is_merge_group" >> "$GITHUB_OUTPUT"
           echo "is_workflow_dispatch=$is_workflow_dispatch" >> "$GITHUB_OUTPUT"
+          echo "is_schedule=$is_schedule" >> "$GITHUB_OUTPUT"
           echo "is_mainline=$is_mainline" >> "$GITHUB_OUTPUT"
           echo "full_label=$full_label" >> "$GITHUB_OUTPUT"
           echo "smoke_label=$smoke_label" >> "$GITHUB_OUTPUT"
