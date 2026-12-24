@@ -16,12 +16,13 @@ import {
 } from "./lineupShapeDeterminism";
 import {
   createLineupInteractionAdapter,
-  playerPreferredForPosition,
+  getPreferredPositionFit,
   sortBenchPlayersByPriority,
 } from "./lineupInteractionAdapter";
 import { exportLineupShapeLocally, type ExportBenchPlayer } from "./exportLineupShape";
 import { SoccerPitchSurface } from "../../shared/SoccerPitchSurface";
 import { formatJerseyPrefix } from "../../../utils/playerUtils";
+import { PreferredPositionBadge } from "../../shared/PreferredPositionBadge";
 
 interface LineupShapeViewProps {
   gameState: Game;
@@ -36,6 +37,7 @@ interface LineupShapeViewProps {
   onQuickReplace: (params: { assignmentId: string; playerId: string; positionId: string }) => Promise<"success" | "conflict" | "error">;
   onClearSlot: (params: { assignmentId: string; positionName: string; playerName: string }) => Promise<"success" | "conflict" | "error" | "cancelled">;
   isReadOnly?: boolean;
+  lockedPositionIds?: ReadonlySet<string>;
 }
 
 type QuickReplaceStatus = "idle" | "loading" | "success" | "error" | "conflict";
@@ -84,6 +86,7 @@ export function LineupShapeView({
   onQuickReplace,
   onClearSlot,
   isReadOnly = false,
+  lockedPositionIds,
 }: LineupShapeViewProps) {
   const [selectedPositionId, setSelectedPositionId] = useState<string | null>(null);
   const [quickReplaceTarget, setQuickReplaceTarget] = useState<QuickReplaceTarget | null>(null);
@@ -140,8 +143,9 @@ export function LineupShapeView({
         setQuickReplaceStatus("idle");
       },
       onStarterLimitReached: (message) => showError(message),
+      lockedPositionIds,
     });
-  }, [gameState.status, lineupByPosition, onSubstitute, playersById, startersCount, teamMaxPlayersOnField]);
+  }, [gameState.status, lineupByPosition, lockedPositionIds, onSubstitute, playersById, startersCount, teamMaxPlayersOnField]);
 
   const benchPlayers = useMemo(() => {
     const bench = players.filter((player) => !lineup.some((entry) => entry.playerId === player.id && entry.isStarter));
@@ -436,9 +440,12 @@ export function LineupShapeView({
           const assignment = lineupByPosition.get(node.positionId);
           const player = assignment?.playerId ? playersById.get(assignment.playerId) : undefined;
           const playerName = getPlayerName(player);
+          const isLocked = !assignment && (lockedPositionIds?.has(node.positionId) ?? false);
           const nodePlayerLabel = assignment
             ? formatPlayerShortLabel(player)
-            : "Empty";
+            : isLocked
+              ? "Sent off"
+              : "Empty";
           const nodePlayerTitle = assignment && player
             ? `${player.playerNumber ? `#${player.playerNumber} ` : ""}${playerName}`
             : nodePlayerLabel;
@@ -452,14 +459,14 @@ export function LineupShapeView({
           return (
             <div
               key={node.positionId}
-              className={`lineup-shape-node ${assignment ? "lineup-shape-node--assigned" : "lineup-shape-node--empty"} ${selectedPositionId === node.positionId ? "lineup-shape-node--selected" : ""}`}
+              className={`lineup-shape-node ${assignment ? "lineup-shape-node--assigned" : "lineup-shape-node--empty"} ${isLocked ? "lineup-shape-node--locked" : ""} ${selectedPositionId === node.positionId ? "lineup-shape-node--selected" : ""}`}
               style={{ "--lineup-shape-node-x": `${node.xPct}%`, top: `${node.yPct}%` } as CSSProperties}
             >
               <button
                 type="button"
                 className="lineup-shape-node__tap-target"
                 onClick={() => handleNodeTap(node, assignment)}
-                aria-label={`${node.positionName}: ${assignment ? playerName : "empty"}`}
+                aria-label={`${node.positionName}: ${assignment ? playerName : isLocked ? "sent off, position locked" : "empty"}`}
                 title={interaction?.title ?? "Unavailable"}
                 disabled={isReadOnly || !interaction?.canTap}
               >
@@ -496,14 +503,19 @@ export function LineupShapeView({
         <ul className="lineup-shape-view__bench-list">
           {benchPlayers.map((player) => {
             const playTimeSeconds = calculatePlayerPlayTime(player.id, playTimeRecords, currentTime);
-            const preferred = selectedPositionId
-              ? playerPreferredForPosition(player, selectedPositionId)
-              : false;
+            const fit = selectedPositionId
+              ? getPreferredPositionFit(player, selectedPositionId)
+              : null;
+            const fitAbbr = selectedPositionId ? positionsById.get(selectedPositionId)?.abbreviation ?? "Fit" : "Fit";
             return (
               <li key={player.id} className="lineup-shape-view__bench-item">
                 <span>{formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}</span>
                 <span>{formatPlayTime(playTimeSeconds, "short")}</span>
-                {preferred && <span className="lineup-shape-view__bench-fit">Fit</span>}
+                {fit && (
+                  <span className="lineup-shape-view__bench-fit">
+                    <PreferredPositionBadge abbr={fitAbbr} source={fit} />
+                  </span>
+                )}
               </li>
             );
           })}
@@ -534,7 +546,8 @@ export function LineupShapeView({
             <ul className="lineup-shape-view__quick-replace-list" aria-label="Bench players sorted by replacement priority">
               {quickReplaceBenchPlayers.map((player) => {
                 const playTimeSeconds = calculatePlayerPlayTime(player.id, playTimeRecords, currentTime);
-                const preferred = playerPreferredForPosition(player, quickReplaceTarget.positionId);
+                const fit = getPreferredPositionFit(player, quickReplaceTarget.positionId);
+                const fitAbbr = positionsById.get(quickReplaceTarget.positionId)?.abbreviation ?? "Fit";
                 return (
                   <li key={player.id}>
                     <button
@@ -545,7 +558,11 @@ export function LineupShapeView({
                     >
                       <span className="lineup-shape-view__quick-replace-player">{formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}</span>
                       <span className="lineup-shape-view__quick-replace-meta">{formatPlayTime(playTimeSeconds, "short")}</span>
-                      {preferred && <span className="lineup-shape-view__bench-fit">Fit</span>}
+                      {fit && (
+                        <span className="lineup-shape-view__bench-fit">
+                          <PreferredPositionBadge abbr={fitAbbr} source={fit} />
+                        </span>
+                      )}
                     </button>
                   </li>
                 );

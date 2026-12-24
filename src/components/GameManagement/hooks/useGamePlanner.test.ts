@@ -184,4 +184,228 @@ describe("useGamePlanner", () => {
 
     expect(result.current.draft.halftimeLineup.get("pos-1")).toBe("player-2");
   });
+
+  // A3/A5: savePlan override contract, isMutating reactive state, coaches[] union fix.
+  describe("savePlan overrides / isMutating / coaches[] union (A3/A5)", () => {
+    it("savePlan({ rotationIntervalMinutes: N }) persists N, not draft.rotationIntervalMinutes, and resolves true", async () => {
+      const { result } = renderHook(
+        ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>
+          useGamePlanner(game, team, gamePlan, [], assignments),
+        {
+          initialProps: {
+            gamePlan: createGamePlan("player-1", 10),
+            assignments: createAssignments("player-1"),
+          },
+        }
+      );
+
+      // draft.rotationIntervalMinutes is 10 (from the GamePlan); override with 7.
+      let saveResult: boolean | undefined;
+      await act(async () => {
+        saveResult = await result.current.savePlan({ rotationIntervalMinutes: 7 });
+      });
+
+      expect(saveResult).toBe(true);
+      expect(mockGamePlanUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ rotationIntervalMinutes: 7 })
+      );
+    });
+
+    it("savePlan() with no argument keeps today's behavior (persists draft.rotationIntervalMinutes) and resolves true", async () => {
+      const { result } = renderHook(
+        ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>
+          useGamePlanner(game, team, gamePlan, [], assignments),
+        {
+          initialProps: {
+            gamePlan: createGamePlan("player-1", 10),
+            assignments: createAssignments("player-1"),
+          },
+        }
+      );
+
+      let saveResult: boolean | undefined;
+      await act(async () => {
+        saveResult = await result.current.savePlan();
+      });
+
+      expect(saveResult).toBe(true);
+      expect(mockGamePlanUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ rotationIntervalMinutes: 10 })
+      );
+    });
+
+    it("does not revert rotationIntervalMinutes to a stale gamePlan prop after savePlan (dial-tap regression)", async () => {
+      // Reproduces "selecting Often saves, then selecting Normally snaps back
+      // to Often": savePlan used to clear dirtyKeys unconditionally on
+      // success, before the gamePlan subscription prop actually caught up.
+      // If the rerender below (simulating that lag) overwrites draft back to
+      // the pre-save value, the regression is back.
+      const { result, rerender } = renderHook(
+        ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>
+          useGamePlanner(game, team, gamePlan, [], assignments),
+        {
+          initialProps: {
+            gamePlan: createGamePlan("player-1", 10),
+            assignments: createAssignments("player-1"),
+          },
+        }
+      );
+
+      // Mirrors handleIntensitySelect: updateRotationInterval syncs the local
+      // draft first, then savePlan persists it.
+      await act(async () => {
+        await result.current.updateRotationInterval(7);
+        await result.current.savePlan({ rotationIntervalMinutes: 7 });
+      });
+
+      expect(result.current.draft.rotationIntervalMinutes).toBe(7);
+
+      // Subscription hasn't delivered the updated GamePlan yet — same stale
+      // rotationIntervalMinutes: 10 as before the save.
+      rerender({
+        gamePlan: createGamePlan("player-1", 10),
+        assignments: createAssignments("player-1"),
+      });
+
+      expect(result.current.draft.rotationIntervalMinutes).toBe(7);
+
+      // Once the subscription actually catches up, the draft should still
+      // read 7 (now backed by remote, not just the dirty guard).
+      rerender({
+        gamePlan: createGamePlan("player-1", 7),
+        assignments: createAssignments("player-1"),
+      });
+
+      expect(result.current.draft.rotationIntervalMinutes).toBe(7);
+      expect(result.current.isDirty).toBe(false);
+    });
+
+    it("savePlan() resolves false and performs no mutation when a mutation is already in flight", async () => {
+      // Make the Game.get call hang so updateStartingLineup's mutation stays in flight.
+      let resolveGameGet: ((value: { data: { id: string; status: string } }) => void) | null = null;
+      mockGameGet.mockImplementation(
+        () => new Promise((resolve) => { resolveGameGet = resolve; })
+      );
+
+      const { result } = renderHook(
+        ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>
+          useGamePlanner(game, team, gamePlan, [], assignments),
+        {
+          initialProps: {
+            gamePlan: createGamePlan("player-1", 10),
+            assignments: createAssignments("player-1"),
+          },
+        }
+      );
+
+      let firstCallResolved = false;
+      let secondResult: boolean | undefined;
+      act(() => {
+        void result.current.updateStartingLineup(new Map([["pos-1", "player-1"]])).then(() => {
+          firstCallResolved = true;
+        });
+      });
+
+      await act(async () => {
+        secondResult = await result.current.savePlan();
+      });
+
+      expect(secondResult).toBe(false);
+      expect(mockGamePlanUpdate).not.toHaveBeenCalled();
+      expect(mockGamePlanCreate).not.toHaveBeenCalled();
+
+      // Clean up the still-pending first call so it doesn't leak into other tests.
+      await act(async () => {
+        resolveGameGet?.({ data: { id: "game-1", status: "scheduled" } });
+      });
+      expect(firstCallResolved).toBe(true);
+    });
+
+    it("savePlan's create branch writes coaches as the union of team.coaches and the current user's id, not [user.userId] alone", async () => {
+      const multiCoachTeam = { id: "team-1", coaches: ["coach-1", "coach-2"] } as Team;
+      const { result } = renderHook(
+        ({ assignments }) => useGamePlanner(game, multiCoachTeam, null, [], assignments),
+        { initialProps: { assignments: createAssignments("player-1") } }
+      );
+
+      await act(async () => {
+        await result.current.savePlan();
+      });
+
+      expect(mockGamePlanCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ coaches: expect.arrayContaining(["coach-1", "coach-2"]) })
+      );
+      const payload = mockGamePlanCreate.mock.calls[0][0] as { coaches: string[] };
+      expect(new Set(payload.coaches)).toEqual(new Set(["coach-1", "coach-2"]));
+    });
+
+    it("isMutating is false at rest, becomes true synchronously once a mutator is invoked, and returns to false after it settles", async () => {
+      // Only the FIRST Game.get call hangs — savePlan calls Game.get twice
+      // (fresh-status check + final-status check), so subsequent calls must
+      // resolve normally or the second call would hang forever.
+      let resolveFirstGameGet: ((value: { data: { id: string; status: string } }) => void) | null = null;
+      mockGameGet.mockImplementationOnce(
+        () => new Promise((resolve) => { resolveFirstGameGet = resolve; })
+      );
+
+      const { result } = renderHook(
+        ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>
+          useGamePlanner(game, team, gamePlan, [], assignments),
+        {
+          initialProps: {
+            gamePlan: createGamePlan("player-1", 10),
+            assignments: createAssignments("player-1"),
+          },
+        }
+      );
+
+      expect(result.current.isMutating).toBe(false);
+
+      let pending: Promise<void>;
+      act(() => {
+        pending = result.current.savePlan().then(() => undefined);
+      });
+
+      expect(result.current.isMutating).toBe(true);
+
+      await act(async () => {
+        resolveFirstGameGet?.({ data: { id: "game-1", status: "scheduled" } });
+        await pending;
+      });
+
+      expect(result.current.isMutating).toBe(false);
+    });
+
+    it("updateStartingLineup's GamePlan.create call writes coaches as the union of team.coaches and the current user's id", async () => {
+      const multiCoachTeam = { id: "team-1", coaches: ["coach-1", "coach-2"] } as Team;
+      const { result } = renderHook(
+        ({ assignments }) => useGamePlanner(game, multiCoachTeam, null, [], assignments),
+        { initialProps: { assignments: createAssignments("player-1") } }
+      );
+
+      await act(async () => {
+        await result.current.updateStartingLineup(new Map([["pos-1", "player-2"]]));
+      });
+
+      expect(mockGamePlanCreate).toHaveBeenCalledTimes(1);
+      const payload = mockGamePlanCreate.mock.calls[0][0] as { coaches: string[] };
+      expect(new Set(payload.coaches)).toEqual(new Set(["coach-1", "coach-2"]));
+    });
+
+    it("updateHalftimeLineup's GamePlan.create call writes coaches as the union of team.coaches and the current user's id", async () => {
+      const multiCoachTeam = { id: "team-1", coaches: ["coach-1", "coach-2"] } as Team;
+      const { result } = renderHook(
+        ({ assignments }) => useGamePlanner(game, multiCoachTeam, null, [], assignments),
+        { initialProps: { assignments: createAssignments("player-1") } }
+      );
+
+      await act(async () => {
+        await result.current.updateHalftimeLineup(new Map([["pos-1", "player-2"]]));
+      });
+
+      expect(mockGamePlanCreate).toHaveBeenCalledTimes(1);
+      const payload = mockGamePlanCreate.mock.calls[0][0] as { coaches: string[] };
+      expect(new Set(payload.coaches)).toEqual(new Set(["coach-1", "coach-2"]));
+    });
+  });
 });

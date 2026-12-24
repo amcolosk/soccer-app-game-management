@@ -15,12 +15,15 @@ export interface RotationTimelineItem {
   displayIndex?: number;
 }
 
-function parsePlannedSubstitutions(
+export function parsePlannedSubstitutions(
   plannedSubstitutions: PlannedRotation['plannedSubstitutions'],
 ): PlannedSubstitution[] {
   try {
     const parsed = JSON.parse((plannedSubstitutions as string) ?? '[]') as unknown;
-    return Array.isArray(parsed) ? parsed as PlannedSubstitution[] : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is PlannedSubstitution => typeof item === 'object' && item !== null,
+    );
   } catch {
     return [];
   }
@@ -30,7 +33,7 @@ function getRotationSubstitutionsCount(rotation: Pick<PlannedRotation, 'plannedS
   return parsePlannedSubstitutions(rotation.plannedSubstitutions).length;
 }
 
-function getRotationsPerHalf(halfLengthMinutes: number, intervalMinutes: number): number {
+export function getRotationsPerHalf(halfLengthMinutes: number, intervalMinutes: number): number {
   return Math.max(0, Math.floor(halfLengthMinutes / intervalMinutes) - 1);
 }
 

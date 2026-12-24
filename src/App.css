@@ -43,7 +43,7 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: var(--card-background);
+  background: white;
   border-top: 2px solid var(--border-color);
   display: flex;
   justify-content: space-around;
@@ -184,7 +184,7 @@
 }
 
 .update-prompt {
-  background: var(--card-background);
+  background: white;
   border-radius: 12px;
   padding: 2rem;
   max-width: 400px;
@@ -246,7 +246,7 @@
 }
 
 .confirm-modal {
-  background: var(--card-background);
+  background: white;
   border-radius: 12px;
   padding: 1.5rem;
   max-width: 400px;
@@ -259,27 +259,27 @@
   margin: 0 0 0.5rem 0;
   font-size: 1.1rem;
   font-weight: 600;
-  color: var(--text-primary);
+  color: #1a1a1a;
 }
 
 .confirm-modal--danger .confirm-title {
-  color: var(--danger-red);
+  color: #dc3545;
 }
 
 .confirm-modal--warning .confirm-title {
-  color: var(--status-warning-solid);
+  color: #e67e22;
 }
 
 .confirm-message {
   margin: 0 0 1.25rem 0;
-  color: var(--text-secondary);
+  color: #555;
   font-size: 0.95rem;
   line-height: 1.5;
   white-space: pre-line;
 }
 
 .confirm-message--secondary {
-  color: var(--color-text-muted);
+  color: #777;
   font-size: 0.875rem;
 }
 
@@ -304,39 +304,39 @@
 }
 
 .confirm-btn--cancel {
-  background: var(--hover-background);
-  color: var(--text-primary);
+  background: #f0f0f0;
+  color: #333;
 }
 
 .confirm-btn--cancel:hover {
-  background: var(--border-color);
+  background: #e0e0e0;
 }
 
 .confirm-btn--confirm.confirm-btn--danger {
-  background: var(--danger-red);
+  background: #dc3545;
   color: white;
 }
 
 .confirm-btn--confirm.confirm-btn--danger:hover {
-  background: var(--danger-red-hover);
+  background: #c82333;
 }
 
 .confirm-btn--confirm.confirm-btn--warning {
-  background: var(--status-warning-solid);
+  background: #e67e22;
   color: white;
 }
 
 .confirm-btn--confirm.confirm-btn--warning:hover {
-  background: var(--status-warning-hover);
+  background: #d35400;
 }
 
 .confirm-btn--confirm.confirm-btn--default {
-  background: var(--status-info-solid);
+  background: #007bff;
   color: white;
 }
 
 .confirm-btn--confirm.confirm-btn--default:hover {
-  background: var(--status-info-hover);
+  background: #0069d9;
 }
 
 @keyframes fadeIn {
@@ -366,7 +366,7 @@
 }
 
 .bug-report-modal {
-  background: var(--card-background);
+  background: white;
   border-radius: 12px;
   width: 100%;
   max-width: 500px;
@@ -428,7 +428,7 @@
 }
 
 .form-group .required {
-  color: var(--danger-red);
+  color: #d32f2f;
 }
 
 .form-group .char-count {
@@ -503,8 +503,13 @@
 /* User Profile */
 .user-profile {
   max-width: 600px;
+  /* Same fix as `.home` (see its comment): without an explicit width, auto
+     margins opt this flex item out of stretch, letting it size off its
+     own content and grow past the viewport. */
+  width: 100%;
   margin: 0 auto;
   padding: 1rem 0;
+  overflow-x: hidden;
 }
 
 .user-profile h2 {
@@ -542,7 +547,7 @@
   color: var(--text-primary);
   font-size: 1rem;
   padding: 0.75rem;
-  background: var(--card-background);
+  background: white;
   border: 1px solid var(--border-color);
   border-radius: 6px;
 }
@@ -643,23 +648,23 @@
 }
 
 .message-success {
-  background: var(--status-success-bg);
-  color: var(--status-success-text);
-  border: 1px solid var(--accent-green);
+  background: #e8f5e9;
+  color: #2e7d32;
+  border: 1px solid #4caf50;
 }
 
 .message-error {
-  background: var(--status-error-bg);
-  color: var(--status-error-text);
-  border: 1px solid var(--danger-red);
+  background: #ffebee;
+  color: #c62828;
+  border: 1px solid #f44336;
 }
 
 .danger-zone {
-  border-color: var(--danger-red);
+  border-color: #f44336;
 }
 
 .danger-zone h3 {
-  color: var(--status-error-text);
+  color: #c62828;
 }
 
 .warning-text {
@@ -669,7 +674,7 @@
 }
 
 .btn-danger {
-  background: var(--danger-red);
+  background: #f44336;
   color: white;
   border: none;
   padding: 0.75rem 1.5rem;
@@ -681,7 +686,7 @@
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: var(--danger-red);
+  background: #d32f2f;
 }
 
 .btn-danger:disabled {
@@ -692,7 +697,7 @@
 .btn-signout-profile {
   width: 100%;
   padding: 12px;
-  background: var(--danger-red);
+  background: #f44336;
   color: white;
   border: none;
   border-radius: 8px;
@@ -703,7 +708,7 @@
 }
 
 .btn-signout-profile:hover {
-  background: var(--danger-red);
+  background: #d32f2f;
 }
 
 /* Management */
@@ -779,10 +784,10 @@
 .view-toggle button {
   padding: 0.25rem 0.75rem;
   border: none;
-  background: var(--card-background);
+  background: white;
   font-size: 0.85rem;
   cursor: pointer;
-  color: var(--text-secondary);
+  color: #666;
 }
 
 .view-toggle button.active {
@@ -797,7 +802,7 @@
 }
 
 .position-assignment-card {
-  background: var(--color-surface-light);
+  background: #f9f9f9;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 0.75rem;
@@ -834,7 +839,7 @@
   display: flex;
   align-items: center;
   gap: 0.25rem;
-  background: var(--card-background);
+  background: white;
   border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 0.2rem 0.5rem;
@@ -845,14 +850,14 @@
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--color-text-muted);
+  color: #999;
   font-size: 0.75rem;
   padding: 0;
   line-height: 1;
 }
 
 .btn-remove-tag:hover {
-  color: var(--danger-red);
+  color: #d32f2f;
 }
 
 .position-assignment-card .player-select {
@@ -915,7 +920,7 @@
 
 .item-card.archived {
   opacity: 0.7;
-  background: linear-gradient(135deg, var(--card-background) 0%, var(--hover-background) 100%);
+  background: linear-gradient(135deg, var(--card-background) 0%, #f5f5f5 100%);
 }
 
 .item-info h3 {
@@ -1008,7 +1013,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--danger-red);
+  background: #dc3545;
   z-index: 1;
 }
 
@@ -1070,7 +1075,7 @@
 }
 
 .btn-delete-swipe-game:hover {
-  background: var(--danger-red-hover);
+  background: #b71c1c;
 }
 
 .btn-edit-game-trigger {
@@ -1154,8 +1159,22 @@
 /* Home */
 .home {
   max-width: 800px;
+  /* Without an explicit width, this flex item (`.app-container` is
+     `flex-direction: column`) isn't stretched to the container's width:
+     `margin: 0 auto`'s auto margins opt it out of the default stretch
+     alignment, so it falls back to sizing off its own content instead.
+     Any sufficiently wide, non-wrapping descendant (a <select> sized off
+     its widest <option> on WebKit, a long unbroken string, etc.) could
+     then grow this whole page wider than the viewport with nothing to
+     stop it. `width: 100%` restores the intended stretch regardless of
+     the auto margins; `overflow-x: hidden` then clips anything that
+     still doesn't shrink. (Previously fixed in PR #244; lost in the
+     App.css merge conflict resolution for PR #226 — see
+     e2e/home-page-width.spec.ts for the regression guard.) */
+  width: 100%;
   margin: 0 auto;
   padding-bottom: 5rem; /* Buffer for bottom navigation */
+  overflow-x: hidden;
 }
 
 .home h2 {
@@ -1205,7 +1224,7 @@
 .game-card-actions {
   border-top: 2px solid var(--border-color);
   padding: 0.75rem 1.5rem;
-  background: var(--color-surface-light);
+  background: #f9fafb;
   display: flex;
   gap: 0.5rem;
 }
@@ -1213,7 +1232,7 @@
 .plan-button {
   flex: 1;
   padding: 0.5rem 1rem;
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--primary-green);
   color: var(--primary-green);
   border-radius: 6px;
@@ -1246,7 +1265,7 @@
 
 .game-card.active-game {
   border-color: var(--primary-green);
-  background: linear-gradient(to right, var(--status-success-bg-hover), var(--card-background));
+  background: linear-gradient(to right, #f0f9f4, var(--card-background));
 }
 
 .game-card.completed-game {
@@ -1445,7 +1464,7 @@
   border: none;
   padding: 0;
   font-size: 0.85em;
-  color: var(--primary-green, var(--primary-green));
+  color: var(--primary-green, #1a472a);
   cursor: pointer;
   text-decoration: underline;
   font-weight: 500;
@@ -1477,8 +1496,8 @@
 }
 
 .position-role-select--error {
-  border-color: var(--danger-red);
-  outline: 1px solid var(--danger-red);
+  border-color: #f44336;
+  outline: 1px solid #f44336;
 }
 
 /* Players and Positions */
@@ -1618,7 +1637,7 @@
 
 .location-badge.away {
   background: rgba(33, 150, 243, 0.1);
-  color: var(--status-info-solid);
+  color: #2196f3;
 }
 
 .game-date {
@@ -1641,7 +1660,7 @@
 
 .status-planned {
   background: rgba(102, 126, 234, 0.1);
-  color: var(--accent-purple);
+  color: #667eea;
 }
 
 .status-in-progress {
@@ -1652,12 +1671,12 @@
 
 .status-halftime {
   background: rgba(255, 152, 0, 0.1);
-  color: var(--status-warning-solid);
+  color: #ff9800;
 }
 
 .status-completed {
   background: rgba(33, 150, 243, 0.1);
-  color: var(--status-info-solid);
+  color: #2196f3;
 }
 
 @keyframes pulse {
@@ -1711,22 +1730,22 @@
   margin-bottom: 1.5rem;
   padding: 0.75rem;
   background: rgba(255, 152, 0, 0.1);
-  border: 1px dashed var(--status-warning-solid);
+  border: 1px dashed #ff9800;
   border-radius: 8px;
 }
 
 .testing-label {
   font-size: 0.9em;
   font-weight: 600;
-  color: var(--status-warning-hover);
+  color: #f57c00;
   margin-right: 0.5rem;
 }
 
 .btn-test-time {
   padding: 0.5rem 1rem;
-  background: var(--card-background);
-  color: var(--status-warning-solid);
-  border: 2px solid var(--status-warning-solid);
+  background: white;
+  color: #ff9800;
+  border: 2px solid #ff9800;
   border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
@@ -1735,7 +1754,7 @@
 }
 
 .btn-test-time:hover {
-  background: var(--status-warning-solid);
+  background: #ff9800;
   color: white;
   transform: translateY(-1px);
   box-shadow: 0 2px 8px rgba(255, 152, 0, 0.3);
@@ -1765,12 +1784,12 @@
   padding: 1rem;
   background: rgba(25, 118, 210, 0.1);
   border-radius: 8px;
-  border: 2px solid var(--status-info-solid);
+  border: 2px solid #1976d2;
 }
 
 .halftime-message h3 {
   margin: 0 0 0.5rem 0;
-  color: var(--status-info-solid);
+  color: #1976d2;
   font-size: 1.3em;
 }
 
@@ -1800,7 +1819,7 @@
   background: rgba(25, 118, 210, 0.1);
   padding: 1rem;
   border-radius: 8px;
-  border-left: 4px solid var(--status-info-solid);
+  border-left: 4px solid #1976d2;
   color: var(--text-primary);
   font-weight: 500;
   margin-bottom: 1rem;
@@ -2460,7 +2479,7 @@
 }
 
 .lineup-shape-node__tap-target:focus-visible {
-  outline: 3px solid var(--status-info-hover);
+  outline: 3px solid #0d47a1;
   outline-offset: 2px;
 }
 
@@ -2565,19 +2584,19 @@
 }
 
 .lineup-shape-node--selected .lineup-shape-node__tap-target {
-  border-color: var(--status-info-solid);
+  border-color: #1976d2;
   box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.3);
 }
 
 .lineup-shape-node--assigned.lineup-shape-node--selected .lineup-shape-node__jersey,
 .lineup-shape-node--assigned.lineup-shape-node--selected .lineup-shape-node__name-strip {
-  border-color: var(--status-info-solid);
+  border-color: #1976d2;
   box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.28);
 }
 
 .lineup-shape-node--empty .lineup-shape-node__tap-target {
   border-style: dashed;
-  color: var(--status-success-text);
+  color: #2e7d32;
 }
 
 .lineup-shape-view__bench-strip {
@@ -2639,7 +2658,7 @@
 }
 
 .lineup-shape-view__quick-replace-status--loading {
-  color: var(--status-info-hover);
+  color: #0d47a1;
 }
 
 .lineup-shape-view__quick-replace-status--success {
@@ -2703,9 +2722,9 @@
 
 .btn-clear-lineup {
   padding: 0.75rem 1.5rem;
-  background: var(--card-background);
-  color: var(--danger-red);
-  border: 2px solid var(--danger-red);
+  background: white;
+  color: #d32f2f;
+  border: 2px solid #d32f2f;
   border-radius: 8px;
   font-weight: 600;
   cursor: pointer;
@@ -2714,7 +2733,7 @@
 }
 
 .btn-clear-lineup:hover {
-  background: var(--danger-red);
+  background: #d32f2f;
   color: white;
   transform: translateY(-1px);
   box-shadow: 0 2px 8px rgba(211, 47, 47, 0.3);
@@ -3214,7 +3233,7 @@
 }
 
 .btn-substitute:hover {
-  background: var(--status-success-text);
+  background: #155f2e;
 }
 
 .assigned-player-slot {
@@ -3328,18 +3347,18 @@
 }
 
 .btn-goal-us:hover {
-  background: var(--status-success-text);
+  background: #155f2e;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(26, 71, 42, 0.3);
 }
 
 .btn-goal-opponent {
-  background: var(--danger-red);
+  background: #d32f2f;
   color: white;
 }
 
 .btn-goal-opponent:hover {
-  background: var(--danger-red-hover);
+  background: #b71c1c;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(211, 47, 47, 0.3);
 }
@@ -3380,7 +3399,7 @@
 
 .goal-card.goal-opponent {
   background: rgba(211, 47, 47, 0.05);
-  border-left-color: var(--danger-red);
+  border-left-color: #d32f2f;
 }
 
 .goal-icon {
@@ -3448,7 +3467,7 @@
 
 .goal-opponent-label {
   font-weight: 600;
-  color: var(--danger-red);
+  color: #d32f2f;
 }
 
 .goal-notes {
@@ -3481,7 +3500,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background: var(--card-background);
+  background: white;
 }
 
 .btn-note-gold {
@@ -3498,7 +3517,7 @@
 
 .btn-note-yellow {
   border-color: #ffc107;
-  color: var(--status-warning-hover);
+  color: #f57c00;
 }
 
 .btn-note-yellow:hover {
@@ -3509,24 +3528,24 @@
 }
 
 .btn-note-red {
-  border-color: var(--danger-red);
-  color: var(--danger-red-hover);
+  border-color: #d32f2f;
+  color: #b71c1c;
 }
 
 .btn-note-red:hover {
-  background: var(--danger-red);
+  background: #d32f2f;
   color: white;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(211, 47, 47, 0.3);
 }
 
 .btn-note-other {
-  border-color: var(--status-info-solid);
-  color: var(--status-info-hover);
+  border-color: #1976d2;
+  color: #0d47a1;
 }
 
 .btn-note-other:hover {
-  background: var(--status-info-solid);
+  background: #1976d2;
   color: white;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(25, 118, 210, 0.3);
@@ -3579,12 +3598,12 @@
 }
 
 .note-card.note-red-card {
-  border-left-color: var(--danger-red);
+  border-left-color: #d32f2f;
   background: rgba(211, 47, 47, 0.05);
 }
 
 .note-card.note-other {
-  border-left-color: var(--status-info-solid);
+  border-left-color: #1976d2;
   background: rgba(25, 118, 210, 0.05);
 }
 
@@ -3759,7 +3778,7 @@
   margin: 1.5rem 0;
   padding: 1.5rem;
   background: var(--card-background);
-  border: 2px solid var(--status-warning-solid);
+  border: 2px solid #ff9800;
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(255, 152, 0, 0.1);
 }
@@ -3773,7 +3792,7 @@
 
 .sub-queue-section h3 {
   margin: 0;
-  color: var(--status-warning-hover);
+  color: #f57c00;
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -3781,7 +3800,7 @@
 
 .btn-sub-all {
   padding: 0.75rem 1.5rem;
-  background: var(--accent-green);
+  background: #4caf50;
   color: white;
   border: none;
   border-radius: 8px;
@@ -3796,7 +3815,7 @@
 }
 
 .btn-sub-all:hover {
-  background: var(--light-green);
+  background: #388e3c;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
 }
@@ -3819,9 +3838,9 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 1rem;
-  background: var(--card-background);
+  background: white;
   border-radius: 8px;
-  border: 1px solid var(--border-color);
+  border: 1px solid #e0e0e0;
 }
 
 .sub-queue-info {
@@ -3843,7 +3862,7 @@
 }
 
 .player-out {
-  color: var(--danger-red);
+  color: #d32f2f;
   font-weight: 500;
 }
 
@@ -3853,7 +3872,7 @@
 }
 
 .player-in {
-  color: var(--status-info-solid);
+  color: #1976d2;
   font-weight: 600;
 }
 
@@ -3864,7 +3883,7 @@
 
 .btn-execute-sub {
   padding: 0.5rem 1rem;
-  background: var(--accent-green);
+  background: #4caf50;
   color: white;
   border: none;
   border-radius: 6px;
@@ -3874,16 +3893,16 @@
 }
 
 .btn-execute-sub:hover {
-  background: var(--light-green);
+  background: #388e3c;
   transform: translateY(-1px);
   box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
 }
 
 .btn-remove-queue {
   padding: 0.5rem 0.75rem;
-  background: var(--card-background);
-  color: var(--danger-red);
-  border: 2px solid var(--danger-red);
+  background: white;
+  color: #d32f2f;
+  border: 2px solid #d32f2f;
   border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
@@ -3891,7 +3910,7 @@
 }
 
 .btn-remove-queue:hover {
-  background: var(--danger-red);
+  background: #d32f2f;
   color: white;
   transform: translateY(-1px);
 }
@@ -3925,8 +3944,8 @@
   justify-content: space-between;
   padding: 0.75rem;
   border-radius: 6px;
-  background: var(--card-background);
-  border: 1px solid var(--border-color);
+  background: white;
+  border: 1px solid #e0e0e0;
   margin-bottom: 0.5rem;
 }
 
@@ -3951,9 +3970,9 @@
 
 .btn-queue {
   padding: 0.5rem 0.75rem;
-  background: var(--card-background);
-  color: var(--status-warning-solid);
-  border: 2px solid var(--status-warning-solid);
+  background: white;
+  color: #ff9800;
+  border: 2px solid #ff9800;
   border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
@@ -3962,7 +3981,7 @@
 }
 
 .btn-queue:hover {
-  background: var(--status-warning-solid);
+  background: #ff9800;
   color: white;
   transform: translateY(-1px);
   box-shadow: 0 2px 8px rgba(255, 152, 0, 0.3);
@@ -3970,9 +3989,9 @@
 
 .btn-sub-now {
   padding: 0.5rem 0.75rem;
-  background: var(--accent-green);
+  background: #4caf50;
   color: white;
-  border: 2px solid var(--accent-green);
+  border: 2px solid #4caf50;
   border-radius: 6px;
   font-weight: 600;
   cursor: pointer;
@@ -3981,15 +4000,15 @@
 }
 
 .btn-sub-now:hover {
-  background: var(--light-green);
+  background: #388e3c;
   transform: translateY(-1px);
   box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
 }
 
 .queued-indicator {
   padding: 0.5rem 0.75rem;
-  background: var(--status-success-bg);
-  color: var(--status-success-text);
+  background: #e8f5e9;
+  color: #2e7d32;
   border-radius: 6px;
   font-weight: 600;
   font-size: 0.9em;
@@ -4018,7 +4037,7 @@
 }
 
 .btn-delete-game:hover {
-  background: var(--status-error-text);
+  background: #c62828;
   transform: translateY(-2px);
   box-shadow: 0 4px 8px rgba(211, 47, 47, 0.3);
 }
@@ -4183,7 +4202,7 @@
 }
 
 .stats-table tbody tr:hover td.player-name {
-  background: var(--status-success-bg);
+  background: #e8f5e9;
 }
 
 .player-name {
@@ -4222,7 +4241,7 @@
 }
 
 .stats-table tbody tr:hover th.sticky-first-col {
-  background: var(--status-success-bg);
+  background: #e8f5e9;
 }
 
 /* Team-level Goals & Assists by Position section */
@@ -4303,7 +4322,7 @@
 }
 
 .stat-assists {
-  color: var(--status-info-solid);
+  color: #2196f3;
 }
 
 .stat-stars {
@@ -4334,7 +4353,7 @@
 }
 
 .stat-goals-against {
-  color: var(--danger-red);
+  color: #f44336;
 }
 
 .stat-save-percent {
@@ -4591,14 +4610,14 @@
 }
 /* Invitation Cards in Profile */
 .invitations-section {
-  background: linear-gradient(135deg, var(--accent-purple)15 0%, var(--accent-purple-dark)15 100%);
-  border: 2px solid var(--accent-purple);
+  background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+  border: 2px solid #667eea;
   padding: 20px;
 }
 
 .invitations-section h3 {
   margin-top: 0;
-  color: var(--accent-purple);
+  color: #667eea;
 }
 
 .section-hint {
@@ -4607,11 +4626,11 @@
 }
 
 .invitation-card {
-  background: var(--card-background);
+  background: white;
   padding: 15px;
   border-radius: 8px;
   margin-bottom: 15px;
-  border: 1px solid var(--border-color);
+  border: 1px solid #ddd;
 }
 
 .invitation-card:last-child {
@@ -4631,7 +4650,7 @@
 }
 
 .invitation-role {
-  background: var(--accent-purple);
+  background: #667eea;
   color: white;
   padding: 4px 12px;
   border-radius: 12px;
@@ -4740,7 +4759,7 @@
   padding: 0.75rem;
   border: 3px solid;
   border-radius: 8px;
-  background: var(--card-background);
+  background: white;
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -4818,13 +4837,13 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  background: var(--color-surface-light);
+  background: #f9fafb;
   transition: all 0.2s;
 }
 
 .position-slot:hover {
   border-color: var(--primary-green);
-  background: var(--status-success-bg-hover);
+  background: #f0f9f4;
 }
 
 .position-label {
@@ -4840,7 +4859,7 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.4rem 0.6rem;
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--primary-green);
   border-radius: 6px;
   cursor: move;
@@ -4878,13 +4897,13 @@
 }
 
 .remove-player:hover {
-  background: var(--hover-background);
+  background: #f5f5f5;
   color: var(--danger-red);
 }
 
 .assigned-player.unavailable {
-  border-color: var(--danger-red);
-  background: var(--status-error-bg);
+  border-color: #f44336;
+  background: #fff3f3;
   opacity: 0.85;
 }
 
@@ -4896,17 +4915,17 @@
   margin-top: -2px;
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--danger-red);
-  background: var(--status-error-bg);
-  border-left: 3px solid var(--danger-red);
+  color: #d32f2f;
+  background: #fff3f3;
+  border-left: 3px solid #f44336;
   border-radius: 0 0 6px 6px;
 }
 
 /* Plan conflict banner */
 .plan-conflict-banner {
-  background: var(--status-error-bg);
-  border: 1px solid var(--danger-red);
-  border-left: 4px solid var(--danger-red);
+  background: #fff3f3;
+  border: 1px solid #f44336;
+  border-left: 4px solid #f44336;
   border-radius: 8px;
   padding: 1rem 1.25rem;
   margin-bottom: 1rem;
@@ -4914,14 +4933,14 @@
 
 .plan-conflict-banner h4 {
   margin: 0 0 0.5rem 0;
-  color: var(--danger-red);
+  color: #d32f2f;
   font-size: 1rem;
 }
 
 .plan-conflict-banner p {
   margin: 0 0 0.5rem 0;
   font-size: 0.9rem;
-  color: var(--text-secondary);
+  color: #555;
 }
 
 .plan-conflict-banner ul {
@@ -4932,12 +4951,12 @@
 .plan-conflict-banner li {
   font-size: 0.9rem;
   margin-bottom: 0.25rem;
-  color: var(--text-primary);
+  color: #333;
 }
 
 .plan-conflict-banner .conflict-hint {
   font-style: italic;
-  color: var(--color-text-muted);
+  color: #888;
   font-size: 0.85rem;
   margin-bottom: 0;
 }
@@ -4947,7 +4966,7 @@
   border: 2px solid var(--border-color);
   border-radius: 6px;
   font-size: 0.9rem;
-  background: var(--card-background);
+  background: white;
 }
 
 .bench-area {
@@ -4955,7 +4974,7 @@
   border-radius: 8px;
   padding: 1rem;
   min-height: 150px;
-  background: var(--color-surface-light);
+  background: var(--card-background);
 }
 
 .bench-area h4 {
@@ -4991,7 +5010,7 @@
 
 .bench-player .player-number {
   font-weight: bold;
-  color: var(--text-secondary);
+  color: white;
   font-size: 0.85rem;
 }
 
@@ -5018,7 +5037,7 @@
 /* Rotation Timeline */
 .timeline-container {
   overflow-x: auto;
-  background: var(--color-surface-light);
+  background: #f9fafb;
   border: 2px solid var(--border-color);
   border-radius: 8px;
   padding: 1rem;
@@ -5048,7 +5067,7 @@
 }
 
 .halftime-marker {
-  background: var(--status-warning-solid);
+  background: #ff9800;
 }
 
 .timeline-rotations {
@@ -5068,7 +5087,7 @@
 
 .rotation-button {
   padding: 0.75rem;
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--border-color);
   border-radius: 6px;
   cursor: pointer;
@@ -5079,23 +5098,23 @@
 
 .rotation-button:hover, .rotation-button.active {
   border-color: var(--primary-green);
-  background: var(--status-success-bg-hover);
+  background: #f0f9f4;
 }
 
 .halftime-column .rotation-button {
-  background: var(--status-warning-bg);
-  border-color: var(--status-warning-solid);
+  background: #fff3e0;
+  border-color: #ff9800;
 }
 
 .halftime-column .rotation-button:hover, .halftime-column .rotation-button.active {
   background: #ffe0b2;
-  border-color: var(--status-warning-hover);
+  border-color: #f57c00;
 }
 
 /* New Details Panel */
 .rotation-details-panel {
   margin-top: 1rem;
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--primary-green);
   border-radius: 8px;
   padding: 1.5rem;
@@ -5161,7 +5180,7 @@
 }
 
 .lineup-position-card {
-  background: var(--color-surface-light);
+  background: #f9fafb;
   border: 1px solid var(--border-color);
   border-radius: 6px;
   overflow: hidden;
@@ -5169,17 +5188,17 @@
 }
 
 .lineup-position-card.subbing-out {
-  border-color: var(--danger-red);
-  background: var(--status-error-bg);
+  border-color: #f44336;
+  background: #fff5f5;
 }
 
 .lineup-position-card.subbing-in {
   border-color: var(--primary-green);
-  background: var(--status-success-bg-hover);
+  background: #f0f9f4;
 }
 
 .position-header {
-  background: var(--border-color);
+  background: #e0e0e0;
   padding: 0.25rem 0.5rem;
   font-weight: bold;
   font-size: 0.85rem;
@@ -5188,13 +5207,13 @@
 }
 
 .lineup-position-card.subbing-out .position-header {
-  background: var(--status-error-border);
-  color: var(--status-error-text);
+  background: #ffcdd2;
+  color: #c62828;
 }
 
 .lineup-position-card.subbing-in .position-header {
-  background: var(--status-success-bg);
-  color: var(--status-success-text);
+  background: #c8e6c9;
+  color: #2e7d32;
 }
 
 .player-content {
@@ -5221,7 +5240,7 @@
 }
 
 .status-badge.out {
-  background: var(--danger-red);
+  background: #f44336;
   color: white;
 }
 
@@ -5257,13 +5276,13 @@
   border: 1px solid var(--border-color);
   border-radius: 4px;
   font-size: 0.85rem;
-  background: var(--card-background);
+  background: white;
 }
 
 /* Remove old styles */
 /*
 .rotation-details {
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--primary-green);
   border-radius: 6px;
   padding: 0.75rem;
@@ -5277,7 +5296,7 @@
   left: 0;
   right: 0;
   top: calc(100% + 0.5rem);
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--primary-green);
   border-radius: 6px;
   padding: 1rem;
@@ -5292,7 +5311,7 @@
   align-items: center;
   gap: 1rem;
   padding: 0.75rem;
-  background: var(--color-surface-light);
+  background: #f9fafb;
   border-radius: 6px;
   border: 1px solid var(--border-color);
 }
@@ -5311,15 +5330,15 @@
 }
 
 .player-in-position.subbing-out {
-  color: var(--danger-red);
-  background: var(--status-error-bg);
+  color: #f44336;
+  background: #ffebee;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
 }
 
 .player-in-position.subbing-in {
   color: var(--primary-green);
-  background: var(--status-success-bg);
+  background: #e8f5e9;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
 }
@@ -5373,7 +5392,7 @@
 
 .playtime-bar-wrapper {
   flex: 1;
-  background: var(--border-color);
+  background: #e0e0e0;
   border-radius: 4px;
   height: 28px;
   overflow: hidden;
@@ -5381,7 +5400,7 @@
 
 .playtime-bar {
   height: 100%;
-  background: linear-gradient(90deg, var(--primary-green), var(--accent-green));
+  background: linear-gradient(90deg, var(--primary-green), #4caf50);
   border-radius: 4px;
   transition: width 0.3s ease;
 }
@@ -5396,8 +5415,8 @@
 }
 
 .validation-errors {
-  background: var(--status-error-bg);
-  border: 2px solid var(--danger-red);
+  background: #ffebee;
+  border: 2px solid #f44336;
   border-radius: 8px;
   padding: 1rem;
   margin-bottom: 1.5rem;
@@ -5405,7 +5424,7 @@
 
 .validation-errors h4 {
   margin-top: 0;
-  color: var(--danger-red);
+  color: #f44336;
 }
 
 .validation-errors ul {
@@ -5414,7 +5433,7 @@
 }
 
 .validation-errors li {
-  color: var(--danger-red);
+  color: #d32f2f;
   margin-bottom: 0.25rem;
 }
 
@@ -5429,7 +5448,7 @@
 
 .game-option {
   padding: 1rem;
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--border-color);
   border-radius: 8px;
   cursor: pointer;
@@ -5439,7 +5458,7 @@
 
 .game-option:hover {
   border-color: var(--primary-green);
-  background: var(--status-success-bg-hover);
+  background: #f0f9f4;
 }
 
 .game-option .game-info {
@@ -5460,7 +5479,7 @@
 
 /* Game Management - Rotation Integration */
 .rotation-countdown-banner {
-  background: linear-gradient(135deg, var(--accent-purple) 0%, var(--accent-purple-dark) 100%);
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   color: white;
   padding: 1rem 1.5rem;
   border-radius: 12px;
@@ -5493,8 +5512,8 @@
 }
 
 .btn-view-rotation {
-  background: var(--card-background);
-  color: var(--accent-purple);
+  background: white;
+  color: #667eea;
   border: none;
   padding: 0.5rem 1rem;
   border-radius: 6px;
@@ -5504,7 +5523,7 @@
 }
 
 .btn-view-rotation:hover {
-  background: var(--hover-background);
+  background: #f0f0f0;
   transform: translateY(-1px);
 }
 
@@ -5519,7 +5538,7 @@
 }
 
 .rotation-countdown-banner.has-conflicts {
-  background: linear-gradient(135deg, var(--status-warning-text) 0%, #bf360c 100%);
+  background: linear-gradient(135deg, #e65100 0%, #bf360c 100%);
   box-shadow: 0 4px 12px rgba(230, 81, 0, 0.3);
 }
 
@@ -5536,7 +5555,7 @@
 
 .btn-mark-injured {
   padding: 0.25rem 0.5rem;
-  background: var(--status-warning-solid);
+  background: #ff9800;
   border: none;
   border-radius: 4px;
   cursor: pointer;
@@ -5545,7 +5564,7 @@
 }
 
 .btn-mark-injured:hover {
-  background: var(--status-warning-hover);
+  background: #f57c00;
   transform: scale(1.1);
 }
 
@@ -5575,7 +5594,7 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.5rem 0.75rem;
-  background: var(--color-surface-light);
+  background: #f9fafb;
   border-radius: 8px;
 }
 
@@ -5618,7 +5637,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.4rem 0.6rem;
-  background: var(--color-surface-light);
+  background: #f9fafb;
   border: 2px solid var(--border-color);
   border-radius: 8px;
   flex-wrap: wrap;
@@ -5663,7 +5682,7 @@
 }
 
 .sub-out {
-  color: var(--danger-red);
+  color: #f44336;
 }
 
 .sub-in {
@@ -5692,7 +5711,7 @@
 
 .availability-badge.unavailable {
   background: rgba(244, 67, 54, 0.1);
-  color: var(--danger-red);
+  color: #f44336;
 }
 
 .availability-badge.late {
@@ -5721,13 +5740,13 @@
 }
 
 .btn-queue-sub:disabled {
-  background: var(--border-color);
+  background: #ccc;
   cursor: not-allowed;
   opacity: 0.7;
 }
 
 .btn-queue-sub.queued {
-  background: var(--status-success-bg);
+  background: #e8f5e9;
   color: var(--accent-green);
   border: 2px solid var(--accent-green);
 }
@@ -5761,22 +5780,22 @@
 }
 
 .sub-direction-pill--out {
-  background: var(--status-error-bg);
-  color: var(--status-error-text);
-  border: 1px solid var(--status-error-border);
+  background: #fde8e8;
+  color: #c62828;
+  border: 1px solid #ef9a9a;
 }
 
 .sub-direction-pill--in {
-  background: var(--status-success-bg);
-  color: var(--status-success-text);
-  border: 1px solid var(--status-success-border);
+  background: #e8f5e9;
+  color: #2e7d32;
+  border: 1px solid #a5d6a7;
 }
 
 .sub-player-row--out .player-number,
-.sub-player-row--out .player-name { color: var(--status-error-text); }
+.sub-player-row--out .player-name { color: #c62828; }
 
 .sub-player-row--in .player-number,
-.sub-player-row--in .player-name { color: var(--status-info-text); }
+.sub-player-row--in .player-name { color: #1565c0; }
 
 .sub-availability-slot {
   margin-left: auto;
@@ -5788,7 +5807,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--status-info-text);
+  background: #1565c0;
   color: #ffffff;
   font-weight: 800;
   font-size: 0.8rem;
@@ -5811,7 +5830,7 @@
 
 .sub-queue-position-abbr {
   display: inline-block;
-  background: var(--status-info-text);
+  background: #1565c0;
   color: #fff;
   font-weight: 800;
   font-size: 0.8rem;
@@ -5821,7 +5840,7 @@
 
 .sub-queue-position-full {
   font-size: 0.8rem;
-  color: var(--text-secondary, var(--text-secondary));
+  color: var(--text-secondary, #666);
 }
 
 /* === On-field conflict banner === */
@@ -5857,7 +5876,7 @@
   align-items: center;
   gap: 1rem;
   padding: 1rem;
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--border-color);
   border-radius: 8px;
   cursor: pointer;
@@ -5867,7 +5886,7 @@
 
 .late-arrival-option:hover {
   border-color: var(--primary-green);
-  background: var(--status-success-bg-hover);
+  background: #f0f9f4;
   transform: translateY(-1px);
 }
 
@@ -6169,12 +6188,12 @@
 
 .command-band__status-halftime {
   background: rgba(255, 152, 0, 0.3);
-  border-color: var(--status-warning-solid);
+  border-color: #ff9800;
 }
 
 .command-band__status-final {
   background: rgba(33, 150, 243, 0.3);
-  border-color: var(--status-info-solid);
+  border-color: #2196f3;
 }
 
 .command-band__status-pregame {
@@ -6557,11 +6576,11 @@
 }
 
 .bench-tab__progress-fill--red {
-  background: var(--danger-red);
+  background: #f44336;
 }
 
 .bench-tab__progress-fill--orange {
-  background: var(--status-warning-solid);
+  background: #ff9800;
 }
 
 .bench-tab__progress-fill--green {
@@ -6616,7 +6635,7 @@
   border: 1px solid var(--border-color);
   border-radius: 999px;
   padding: 0.45rem 0.8rem;
-  background: var(--card-background);
+  background: white;
   cursor: pointer;
   font-size: 0.9rem;
 }
@@ -6954,13 +6973,13 @@
 }
 
 .rotation-subs-list__label--out {
-  color: var(--status-error-text);
-  background: var(--status-error-bg);
+  color: #7f1d1d;
+  background: #fee2e2;
 }
 
 .rotation-subs-list__label--in {
-  color: var(--status-success-text);
-  background: var(--status-success-bg);
+  color: #14532d;
+  background: #dcfce7;
 }
 
 .rotation-subs-list__out {
@@ -7114,7 +7133,7 @@
   position: absolute;
   right: 0;
   top: calc(100% + 4px);
-  background: var(--card-background);
+  background: white;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0,0,0,0.15);
@@ -7132,7 +7151,7 @@
   cursor: pointer;
   font-size: 0.95rem;
 }
-.planner-overflow-item:hover { background: var(--hover-background); }
+.planner-overflow-item:hover { background: #f5f5f5; }
 
 /* Planner Tab Nav */
 .planner-tab-nav {
@@ -7278,7 +7297,7 @@
 }
 
 .cgt-halftime-divider--header {
-  background: var(--text-secondary, var(--text-secondary));
+  background: var(--text-secondary, #757575);
   opacity: 0.6;
 }
 
@@ -7287,7 +7306,7 @@
   position: absolute;
   bottom: 4px;
   font-size: 0.62rem;
-  color: var(--text-secondary, var(--text-secondary));
+  color: var(--text-secondary, #757575);
   transform: translateX(-50%);
   white-space: nowrap;
   user-select: none;
@@ -7354,7 +7373,7 @@
 
 /* Setup Card */
 .planner-setup-card {
-  background: var(--card-background);
+  background: white;
   border: 2px solid var(--border-color);
   border-radius: 12px;
   padding: 1.25rem;
@@ -7476,7 +7495,7 @@
   padding: 0 0.75rem;
   border: 2px solid var(--border-color);
   border-radius: 10px;
-  background: var(--card-background);
+  background: white;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -7498,10 +7517,10 @@
   outline-offset: 2px;
 }
 .planner-timeline-pill--halftime {
-  border-color: var(--status-warning-solid);
+  border-color: #f59e0b;
 }
 .planner-timeline-pill--halftime.planner-timeline-pill--active {
-  background: var(--status-warning-solid);
+  background: #f59e0b;
 }
 .planner-sub-badge {
   font-size: 0.7rem;
@@ -7514,21 +7533,21 @@
   text-align: center;
 }
 .planner-timeline-pill--active .planner-sub-badge {
-  background: var(--card-background);
+  background: white;
   color: var(--primary-green);
 }
 .planner-timeline-pill--halftime .planner-sub-badge {
-  background: var(--status-warning-solid);
+  background: #f59e0b;
 }
 .planner-timeline-pill--halftime.planner-timeline-pill--active .planner-sub-badge {
-  background: var(--card-background);
-  color: var(--status-warning-solid);
+  background: white;
+  color: #f59e0b;
 }
 .assigned-player--readonly {
   cursor: default;
 }
 .assigned-player--readonly:hover {
-  background: var(--card-background);
+  background: white;
   border-color: var(--primary-green);
 }
 .bench-player--readonly {
@@ -7544,7 +7563,7 @@
   border-radius: 6px;
   color: var(--text-secondary);
   font-size: 0.9rem;
-  background: var(--card-background);
+  background: white;
 }
 
 /* Collapsible Play Time */
@@ -7582,7 +7601,7 @@
   width: 100%;
   max-width: min(900px, 100vw);
   max-height: 85vh;
-  background: var(--card-background);
+  background: white;
   border-radius: 16px 16px 0 0;
   box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.2);
   z-index: 300;
@@ -7596,7 +7615,7 @@
 .planner-sheet-handle {
   width: 40px;
   height: 4px;
-  background: var(--border-color);
+  background: #d1d5db;
   border-radius: 2px;
   margin: 0.75rem auto 0.5rem;
   flex-shrink: 0;
@@ -7664,7 +7683,7 @@
   align-items: center;
   gap: 0.75rem;
   margin: 1.5rem 0;
-  color: var(--status-warning-solid);
+  color: #ff9800;
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -7675,17 +7694,17 @@
   content: '';
   flex: 1;
   height: 2px;
-  background: var(--status-warning-solid);
+  background: #ff9800;
   border-radius: 1px;
   opacity: 0.4;
 }
 .planner-section--second-half {
-  border-left: 4px solid var(--status-warning-solid);
+  border-left: 4px solid #ff9800;
   padding-left: 0.75rem;
   background: #fffdf7;
 }
 .planner-section--second-half .panel-header h4 {
-  color: var(--status-warning-text);
+  color: #e65100;
 }
 .planner-section-subtitle {
   font-size: 0.8rem;
@@ -7697,9 +7716,9 @@
 .ht-edit-link {
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--status-warning-text);
-  background: var(--status-warning-bg);
-  border: 1px solid var(--status-warning-border);
+  color: #e65100;
+  background: #fff3e0;
+  border: 1px solid #ffcc80;
   border-radius: 6px;
   padding: 0.25rem 0.65rem;
   min-height: 44px;
@@ -8390,13 +8409,13 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background: var(--status-warning-bg);
-  border: 1px solid var(--status-warning-border);
+  background: #fff3e0;
+  border: 1px solid #ffcc80;
   border-left: 4px solid #ffa726;
   border-radius: 8px;
   padding: 0.75rem 1rem;
   margin: 0 0 0.75rem;
-  color: var(--status-warning-text);
+  color: #e65100;
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -8504,7 +8523,7 @@
 
 .status-unverified-home-away {
   background: rgba(255, 152, 0, 0.12);
-  color: var(--status-warning-text);
+  color: #e65100;
 }
 
 .import-adopted-tag {
@@ -8665,18 +8684,18 @@
 }
 
 .btn-stat-us:hover {
-  background: var(--status-success-text);
+  background: #155f2e;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(26, 71, 42, 0.3);
 }
 
 .btn-stat-opponent {
-  background: var(--danger-red);
+  background: #d32f2f;
   color: white;
 }
 
 .btn-stat-opponent:hover {
-  background: var(--danger-red-hover);
+  background: #b71c1c;
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(211, 47, 47, 0.3);
 }
@@ -8722,7 +8741,7 @@
 
 .stat-card.stat-opponent {
   background: rgba(211, 47, 47, 0.05);
-  border-left-color: var(--danger-red);
+  border-left-color: #d32f2f;
 }
 
 .stat-icon {
@@ -8815,12 +8834,12 @@
 }
 
 .shot-outcome-btn--goal:hover {
-  background: var(--status-success-text);
+  background: #155f2e;
   box-shadow: 0 4px 12px rgba(26, 71, 42, 0.3);
 }
 
 .shot-outcome-btn--saved {
-  background: var(--status-info-solid);
+  background: #2196f3;
 }
 
 .shot-outcome-btn--saved:hover {
@@ -8830,12 +8849,12 @@
 
 .shot-outcome-btn--blocked,
 .shot-outcome-btn--wide {
-  background: var(--text-secondary);
+  background: #6c6c6c;
 }
 
 .shot-outcome-btn--blocked:hover,
 .shot-outcome-btn--wide:hover {
-  background: var(--text-secondary);
+  background: #575757;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
@@ -8868,7 +8887,7 @@
 
 .shot-outcome-badge--saved {
   background: rgba(33, 150, 243, 0.1);
-  color: var(--status-info-solid);
+  color: #2196f3;
 }
 
 .shot-outcome-badge--neutral {
@@ -9062,8 +9081,180 @@
 }
 
 .form-hint {
+
+/* Lineup templates (Plan tab) */
+.plan-tab__template-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.copy-modal-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.copy-modal-tab {
+  flex: 1;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  background: var(--card-background);
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.copy-modal-tab.is-active {
+  border-color: var(--primary-green);
+  background: var(--light-green);
+}
+
+.lineup-template-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.lineup-template-row__select {
+  width: 100%;
+  min-height: 44px;
+}
+
+.lineup-template-row__select.is-selected {
+  border-color: var(--primary-green);
+  background: var(--light-green);
+}
+
+.lineup-template-row__select.is-other-formation {
+  border-style: dashed;
+}
+
+.lineup-template-row__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.lineup-template-row__actions .btn-secondary {
+  flex: 1;
+  min-height: 44px;
+}
+
+.lineup-template-row__delete {
+  color: var(--danger-red);
+}
+
+.lineup-templates:focus {
+  outline: none;
+}
+
+.lineup-templates__error {
+  color: var(--danger-red);
+}
+
+.lineup-templates__error p {
+  margin: 0 0 0.5rem;
+}
+
+.template-preview {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.template-preview h3 {
+  margin: 0 0 0.5rem;
+}
+
+.template-preview__heading {
+  margin: 0.5rem 0 0.25rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.template-preview__list {
+  list-style: none;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.template-preview__warning,
+.template-preview__note {
+  color: var(--text-primary);
+  border-left: 3px solid var(--color-strategy);
+  padding: 0.25rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.template-preview .btn-primary,
+.template-preview .btn-secondary {
+  min-height: 44px;
+}
+
+.save-template-modal__hint {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.save-template-modal__error {
+  color: var(--danger-red);
+}
+.keeper-breakout-value {
+  font-size: 1.4rem;
+  font-weight: 700;
+  color: var(--primary-green);
+}
+
+.keeper-breakout-label {
   font-size: 0.8rem;
   color: var(--text-secondary);
+}
+
+/* ── Completed Game Stats (post-game Shots on Goal) ───────────────────── */
+
+.completed-game-stats {
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.completed-game-stats__heading {
+  margin: 0 0 0.75rem 0;
+  font-size: 1.1em;
+  font-weight: 600;
+  color: var(--primary-green);
+}
+
+.completed-game-stats__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.completed-game-stats__row:last-child {
+  border-bottom: none;
+}
+
+.completed-game-stats__label {
+  font-size: 0.95em;
+  color: var(--text-secondary);
+}
+
+.completed-game-stats__value {
+  font-size: 1.1em;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
 /* ===== Theme Toggle (Appearance, UserProfile) ===== */
@@ -9091,6 +9282,105 @@
   color: #fff;
 }
 
+/* ── Red card send-off ───────────────────────────────────────────── */
+.empty-slot.empty-slot--locked,
+.empty-slot.empty-slot--locked.clickable:hover {
+  border: 2px solid #b71c1c;
+  background: #fff0f0;
+  color: #b71c1c;
+  font-style: normal;
+  font-weight: 700;
+  transform: none;
+}
+
+.position-picker-btn--locked {
+  border-color: #b71c1c;
+}
+
+.position-picker-btn--locked .occupied-by {
+  color: #b71c1c;
+  font-weight: 700;
+}
+
+.lineup-shape-node--locked .lineup-shape-node__tap-target {
+  border-color: #b71c1c;
+  background: #fff0f0;
+}
+
+.lineup-shape-node--locked .lineup-shape-node__player {
+  color: #b71c1c;
+  font-weight: 700;
+}
+
+.lineup-shape-node--locked .lineup-shape-node__player::before {
+  content: "\1F7E5\00a0";
+}
+
+.note-card.note-rescinded {
+  border-left-color: var(--text-secondary);
+  background: transparent;
+}
+
+.note-card.note-rescinded .note-text,
+.note-card.note-rescinded .note-player {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+
+.note-rescinded-badge {
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--text-primary);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* ── Red card: players-down badge in the command band ───────────── */
+.command-band__down-badge {
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--danger-red);
+  background: rgba(211, 47, 47, 0.12);
+  color: var(--danger-red);
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ===== Interface Mode Toggle (UserProfile) =====
+   Deliberately distinct from .theme-toggle above: this flag gates behavior
+   (not just color), so it gets a bolder, bordered pair of buttons rather
+   than the softer segmented-pill look used for the theme preference. */
+.ui-version-toggle {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ui-version-toggle__option {
+  flex: 1;
+  min-width: 100px;
+  padding: 0.75em 1em;
+  background: var(--card-background);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.ui-version-toggle__option:hover:not(.ui-version-toggle__option--active) {
+  border-color: var(--accent-green);
+}
+
+.ui-version-toggle__option--active {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+  color: #fff;
+}
+
 .game-score {
   margin: 0.25rem 0 0;
   color: var(--text-primary);
@@ -9112,8 +9402,14 @@
   white-space: nowrap;
 }
 
-.games-team-filter select {
+.games-team-filter__select-wrap {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.games-team-filter select {
+  width: 100%;
   min-width: 0;
   padding: 0.5rem 0.75rem;
   border: 2px solid var(--border-color);
@@ -9127,4 +9423,1100 @@
   outline: none;
   border-color: var(--primary-green);
   box-shadow: 0 0 0 3px rgba(76, 175, 80, 0.2);
+}
+
+/* Game Day banner (Phase 1 §3) — pinned CTA above the Active/Upcoming/Past
+   list when a game is scheduled today, or already in-progress/halftime. */
+.game-day-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(76, 175, 80, 0.08);
+  border: 2px solid var(--accent-green);
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin: 1rem 0;
+}
+
+.game-day-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.game-day-banner-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary-green);
+}
+
+.game-day-banner-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-day-banner-cta {
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .game-day-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .game-day-banner-cta {
+    width: 100%;
+  }
+}
+
+/* Teams -> Formations cross-link target highlight (Management.tsx) */
+.item-cross-link {
+  margin-top: 0.25rem;
+}
+
+.item-cross-link .btn-link {
+  font-size: 0.9em;
+}
+
+.formation-row-highlight .item-card {
+  animation: formation-row-flash 1.5s ease-out;
+}
+
+@keyframes formation-row-flash {
+  0% {
+    background-color: var(--light-green);
+    box-shadow: 0 0 0 2px var(--accent-green);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* Halftime anomaly summary strip (GameManagement.tsx HalftimeLineupSummary,
+   'new' Interface Mode only) — compact, anomaly-only, sits between
+   LineupPanel and the halftime action buttons. */
+.halftime-lineup-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+}
+
+.halftime-lineup-summary__line {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.halftime-lineup-summary__line--ok {
+  color: var(--text-secondary);
+}
+
+.halftime-lineup-summary__line--warning {
+  color: var(--danger-red);
+  font-weight: 500;
+}
+
+/* Game Planner CTA reorder + post-generate summary (PlanTab.tsx, 'new'
+   Interface Mode only, Phase 1 §6). */
+.rotation-advanced-disclosure {
+  margin: 0.75rem 0;
+}
+
+.rotation-advanced-toggle {
+  width: 100%;
+  text-align: left;
+}
+
+.rotation-advanced-content {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.plan-tab__generate-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.plan-tab__generated-summary {
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+}
+
+.plan-tab__generated-summary h4 {
+  margin: 0 0 0.4rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.plan-tab__generated-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.plan-tab__generated-summary-row {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.plan-tab__generated-summary-row:hover:not(:disabled) {
+  background: var(--hover-background);
+}
+
+.plan-tab__generated-summary-row:disabled {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+/* ==========================================================================
+   OnboardingNudge
+   Dismissible "Next: {step} ->" banner mounted on destination screens
+   (Management, UserProfile) in Interface Mode 'new' only. Same component/
+   style on every screen it appears on — see CLAUDE.md onboarding section.
+   ========================================================================== */
+
+.onboarding-nudge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--light-green);
+  border: 1px solid var(--accent-green);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 12px 0;
+}
+
+.onboarding-nudge-link {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: var(--primary-green);
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.onboarding-nudge-dismiss {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 2px 6px;
+  line-height: 1;
+  font-family: inherit;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   InvitationManagement (Sharing & Permissions panel)
+   Moved out of a per-component inline <style> block to comply with the
+   "all CSS lives in App.css" convention. Badge sizing/shape follows the
+   existing .status-badge pill convention (UI-SPEC §5.7) rather than
+   inventing a new visual language.
+   ========================================================================== */
+
+.invitation-management {
+  margin-top: 20px;
+}
+
+.invite-form {
+  background: #f5f5f5;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.invite-form h4 {
+  margin-top: 0;
+}
+
+.invite-form input,
+.invite-form select {
+  margin-right: 10px;
+  margin-bottom: 10px;
+}
+
+.permissions-section,
+.invitations-section {
+  margin-top: 20px;
+}
+
+.permissions-list,
+.invitations-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.permission-item,
+.invitation-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.permission-info,
+.invitation-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.permission-role {
+  font-weight: 600;
+  color: #2196f3;
+}
+
+.invitation-role {
+  background: #667eea;
+  color: white;
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.permission-date,
+.invitation-expiry {
+  font-size: 0.85em;
+  color: #666;
+}
+
+.permission-user,
+.invitation-email {
+  font-weight: 500;
+}
+
+.invitation-management .message {
+  padding: 10px 15px;
+  border-radius: 4px;
+  margin-top: 10px;
+}
+
+.invitation-management .message-success {
+  background: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
+}
+
+.invitation-management .message-error {
+  background: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+.invitation-management .empty-message {
+  text-align: center;
+  color: #666;
+  padding: 20px;
+  font-style: italic;
+}
+
+.share-links-divider {
+  margin: 24px 0;
+  border: none;
+  border-top: 1px solid #ddd;
+}
+
+.share-links-section {
+  margin-top: 10px;
+}
+
+.share-links-section h4 {
+  margin-top: 0;
+}
+
+.share-link-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 15px;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.share-link-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.share-link-label {
+  font-weight: 600;
+}
+
+.share-link-url {
+  font-size: 0.85em;
+  color: #666;
+  word-break: break-all;
+}
+
+.share-link-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sharing-group {
+  margin-bottom: 10px;
+}
+
+.sharing-group-heading {
+  margin-bottom: 4px;
+}
+
+.sharing-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.invite-role-hint {
+  margin-top: 8px;
+  font-size: 0.85em;
+}
+
+.share-link-row {
+  margin-top: 12px;
+}
+
+.share-link-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.share-link-status-text {
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+/* Per-link-type collapse toggle (§7.9) — one independent toggle for the Fan
+   link and one for the Stat Tracker link, each only rendered while that
+   specific link is active, so collapsing one never hides the other link
+   type's still-unused Generate call-to-action. */
+.share-links-toggle {
+  font-size: 0.85em;
+  padding: 0.3em 0.8em;
+}
+
+/* Badge: reuses .status-badge's pill shape/sizing (padding, radius, font
+   size/weight — UI-SPEC §5.7) with its own success/warning color coding. */
+.badge {
+  display: inline-block;
+  padding: 0.3em 0.8em;
+  border-radius: 6px;
+  font-size: 0.85em;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.badge-success {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  border: 1px solid var(--status-success-border);
+}
+
+.badge-warning {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border: 1px solid var(--status-warning-border);
+}
+
+/* -----------------------------------------------------------------------
+   Phase 2 PR A, Item 1 — in-game chrome collapse + pinned stat bar
+   ('new' Interface Mode only). --game-stat-bar-height and
+   --chrome-bottom-reserved-height are runtime-measured values written onto
+   document.documentElement by GameManagement.tsx's useLayoutEffect — not
+   declared here, since they are not static CSS (see CLAUDE.md's
+   GameManagement state-machine z-index note for the full stack, and
+   docs/specs/UI-SPEC.md §10).
+   ----------------------------------------------------------------------- */
+
+.game-stat-bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 150;
+  background: var(--card-background);
+  border-top: 2px solid var(--border-color);
+  padding: 0.75rem 1rem;
+  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Reuses .stat-buttons' existing button styles from inside, but zeroes out
+   its own margin-bottom so the bar doesn't balloon past the height its own
+   fixed-positioning math (--game-stat-bar-height) assumes. */
+.game-stat-bar .stat-buttons {
+  margin-bottom: 0;
+}
+
+/* [architect, Major (M2) — fixed] z-index 150 was already in use by
+   .field-tab__action-bar/.pregame-start-cta/.halftime-start-cta (all
+   bottom: 4rem-offset, sized assuming the bottom-nav is visible beneath
+   them). Scoped under .game-management--chrome-hidden (applied whenever
+   GameManagement's chrome is hidden) so those three reposition to stack
+   above .game-stat-bar instead of colliding with it. Written defensively
+   for all three states chrome can hide in, even though pregame never
+   actually coexists with chrome-hidden (chrome never hides while
+   scheduled). */
+.game-management--chrome-hidden .field-tab__action-bar,
+.game-management--chrome-hidden .pregame-start-cta,
+.game-management--chrome-hidden .halftime-start-cta {
+  bottom: var(--game-stat-bar-height, 0);
+}
+
+/* ============================================================
+   Phase 2 PR B — Item 3: Teams roster-add modal
+   ============================================================ */
+
+/* Sticky Add/Cancel footer for the roster-add modal, reusing
+   .note-modal__footer-actions' exact declarations (App.css, Live Note
+   Modal) since .form-actions is reused non-modally elsewhere and must stay
+   scoped rather than becoming global. */
+.roster-add-modal .form-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--card-background);
+  padding-top: 0.6rem;
+  padding-bottom: calc(0.45rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border-color);
+}
+
+.roster-add-modal {
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+/* ============================================================
+   Phase 2 PR B — Item 4: Team-creation collapsed-advanced defaults
+   ('new' Interface Mode only)
+   ============================================================ */
+
+/* Same disclosure visual pattern as PlanTab.tsx's .rotation-advanced-* */
+.team-create-advanced-disclosure {
+  margin: 0.75rem 0;
+}
+
+.team-create-advanced-toggle {
+  width: 100%;
+  text-align: left;
+}
+
+.team-create-advanced-content {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.team-create-age-group-hint {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+/* Rotation-intensity dial (Game Planner, Rotation Settings card, Interface Mode 'new' only).
+   Same visual family as `.ui-version-toggle`, extended to 3 options instead of 2. A 3-option row
+   at the `.ui-version-toggle__option`'s own 100px min-width would risk wrapping at 375px
+   (3 x 100px + 2 x 12px gap = 324px), so this uses a reduced 80px min-width instead
+   (3 x 80px + 2 x 12px gap = 264px). */
+.rotation-intensity-dial {
+  margin-bottom: 1rem;
+}
+
+.rotation-intensity-dial__options {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.rotation-intensity-dial__option {
+  flex: 1;
+  min-width: 80px;
+  padding: 0.75em 1em;
+  background: var(--card-background);
+  color: var(--text-primary);
+  border: 2px solid var(--border-color);
+  border-radius: 8px;
+  font-weight: 600;
+}
+
+.rotation-intensity-dial__option:hover:not(.rotation-intensity-dial__option--active) {
+  border-color: var(--accent-green);
+}
+
+.rotation-intensity-dial__option--active {
+  background: var(--accent-green);
+  border-color: var(--accent-green);
+  color: #fff;
+}
+
+.rotation-intensity-dial__custom-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+/* Phase 3 Item 1 — 3-tab nav shell, avatar + Profile slide-over, and the
+   global live/imminent-game override banner. All gated behind
+   UIVersionContext version 'new' only — 'classic' keeps today's 4-tab
+   shell byte-for-byte (see AppLayout.tsx). .bottom-nav/.nav-item/.app-header
+   rules above are untouched and keep applying to both versions as-is. */
+
+.nav-avatar-button {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--primary-green);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+
+.nav-avatar-button:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* Profile slide-over — reuses .modal-overlay's dim/overlay treatment and
+   z-index tier (1000) as new rules, without restyling .modal-overlay itself. */
+.profile-slideover-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1000;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.profile-slideover-panel {
+  background: var(--card-background);
+  color: var(--text-primary);
+  border-left: 1px solid var(--border-color);
+  width: 100%;
+  max-width: 420px;
+  height: 100%;
+  overflow-y: auto;
+  /* Matches .help-modal-body/.welcome-modal's existing convention: without
+     this, scrolling to the end of the panel's own content hands the
+     gesture off to the page behind it (or the reverse), which can read as
+     the page "periodically" not scrolling. */
+  overscroll-behavior: contain;
+  padding: 1rem;
+  /* Same gap this fix closes for .app-header/.command-band: this panel
+     sits inside a `position: fixed; inset: 0` backdrop, so it draws from
+     the true top of the screen — under the iOS status bar — unless its
+     own top padding accounts for the inset. Without this, the close
+     button (the first thing in the panel) renders hidden behind the
+     status bar. */
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.15);
+}
+
+.profile-slideover-panel:focus {
+  outline: none;
+}
+
+.profile-slideover-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.5rem;
+}
+
+.profile-slideover-close {
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+/* Global live/imminent-game override banner. z-index 150, same tier as
+   .game-stat-bar/.field-tab__action-bar/.pregame-start-cta/.halftime-start-cta
+   (see CLAUDE.md's documented stack) — safe to share because this banner is
+   route-suppressed on /game/* entirely (see useLiveGameBanner.ts), not
+   because of hideChrome mutual exclusivity. */
+.live-game-banner {
+  position: fixed;
+  bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  left: 0;
+  right: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.6rem 1rem;
+  margin: 0 auto;
+  max-width: 900px;
+}
+
+.live-game-banner--live {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-top: 1px solid var(--status-error-border);
+}
+
+.live-game-banner--imminent {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border-top: 1px solid var(--status-warning-border);
+}
+
+.live-game-banner__pill {
+  font-weight: 700;
+  font-size: 0.85em;
+}
+
+.live-game-banner__title {
+  font-weight: 600;
+  flex: 1;
+}
+
+.live-game-banner__elapsed,
+.live-game-banner__kickoff {
+  font-size: 0.85em;
+  opacity: 0.85;
+}
+
+.live-game-banner__cta {
+  flex-shrink: 0;
+}
+
+/* Past Games list: compact score-first row (replaces the old badge +
+   two-line title + repeated-team-names score line). */
+.past-game-result-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.past-game-result-chip--win {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.past-game-result-chip--loss {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+}
+
+.past-game-result-chip--draw {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+.past-game-score {
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 2.75rem;
+  text-align: center;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.past-game-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.past-game-opponent {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------------------------------------------------------------------------
+   Phase 3 Item 2 -- My Team hub ('new' Interface Mode only).
+   Step A: shared list-row base class + the archived-team disabled-control
+   convention, used by both the new hub components (Step B) and reused
+   wherever a list-of-cards-with-a-meta-line shape recurs.
+   --------------------------------------------------------------------------- */
+
+/* Shared base for TeamList/AllPlayersView/FormationsLibrary list rows --
+   name, a meta-line slot, and an action-row slot. Each view supplies only
+   its own meta-line content and actions; this class just keeps the three
+   independent list implementations from drifting into subtly different
+   card treatments. */
+.manage-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  margin-bottom: 0.5rem;
+}
+
+.manage-list-item__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.manage-list-item__meta {
+  font-size: 0.85em;
+  color: var(--text-secondary);
+}
+
+.manage-list-item__actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* Revision 4 (Major finding 1)/Revision 5 -- an archived TeamPage's write
+   controls stay visible (not hidden) but get this treatment: the same
+   opacity-based ":disabled" look already used elsewhere in this file (e.g.
+   .btn-danger:disabled/.nav-item:disabled above), PLUS pointer-events: none
+   so the browser itself blocks pointer activation, not just the visual cue.
+   This is paired with a handler-level guard (each control's own click/
+   activation handler also checks archived state and no-ops) to cover
+   keyboard activation (Enter/Space), which pointer-events: none does not --
+   see TeamPage.tsx. First use of this convention anywhere in src/ -- not a
+   reuse of docs/plans/TEAM-ARCHIVE-STEP9-REPORTS-READONLY-BANNERS.md, which
+   explicitly deferred it. */
+[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* My Team hub layout shells. */
+.my-team-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.team-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.team-page__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.team-page__section--highlight {
+  /* Reuses the existing .formation-row-highlight flash treatment,
+     generalized from "one formation row" to "one named TeamPage section". */
+  animation: formation-row-flash 1.5s ease-out;
+}
+
+/* Revision 4 -- slim sticky jump-link row below TeamPage's header, serving
+   sighted/motor-impaired scrollers (heading-based AT navigation is the
+   primary accessibility fix; this is the secondary, visible one). Reuses
+   CommandBand's sticky-header positioning convention. */
+.team-page__mini-nav {
+  position: sticky;
+  top: 0;
+  z-index: 190;
+  display: flex;
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--card-background);
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: auto;
+}
+
+.team-page__mini-nav a,
+.team-page__mini-nav button {
+  background: none;
+  border: none;
+  color: var(--primary-green);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.team-overflow-menu__backdrop {
+  /* Reuses .modal-overlay's dim/z-index convention -- not a new overlay
+     shape, see UI-SPEC.md §8. */
+}
+
+.team-overflow-menu {
+  background: var(--card-background);
+  border-radius: 8px;
+  padding: 0.5rem;
+  min-width: 220px;
+}
+
+.team-overflow-menu__item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 0.6rem 0.75rem;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.team-overflow-menu__item:hover {
+  background: var(--hover-background);
+}
+
+.all-players-view,
+.formations-library {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.roster-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+}
+
+/* Learned Player Positions (docs/specs/UI-SPEC.md §5.8): shared hand-set
+   (★) vs. learned (☆) preferred-position badge, backing
+   src/components/shared/PreferredPositionBadge.tsx. Each consuming file
+   keeps its own existing wrapper class around/alongside this badge rather
+   than replacing it -- this only supplies the inner badge markup/color. */
+.preferred-position-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2em;
+  font-weight: inherit;
+}
+
+.preferred-position-badge--hand-set {
+  /* Default (full-strength) text color/weight -- matches today's existing
+     hand-set styling at each call site, so no override is needed here. */
+}
+
+.preferred-position-badge--learned {
+  color: var(--text-secondary);
+}
+
+/* Pre-Game Player Availability — "Exceptions Only" redesign
+   (docs/plans/pregame-availability-exceptions-ui-plan.md).
+   Replaces the old always-rendered .availability-grid/.availability-card UI. */
+.availability-banner {
+  margin: 0.5rem 0 0.75rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.availability-banner__count {
+  font-size: 0.95rem;
+}
+
+.availability-exceptions-list {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.availability-exception-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-background);
+}
+
+.availability-exception-row .player-info {
+  flex: 1 1 auto;
+  min-width: 140px;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* Status-to-token mapping (deliberate, see implementation plan Design Decision 5):
+   absent -> error, injured -> warning, late-arrival -> info. */
+.availability-exception-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.availability-exception-pill--absent {
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  border-color: var(--status-error-border);
+}
+
+.availability-exception-pill--injured {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+  border-color: var(--status-warning-border);
+}
+
+.availability-exception-pill--late-arrival {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+  border-color: var(--status-info-border);
+}
+
+.availability-exception-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.availability-exception-undo {
+  min-height: 44px;
+  padding: 0.5rem 0.9rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: var(--card-background);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.availability-exception-undo:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.availability-mark-unavailable-trigger {
+  margin-top: 0.25rem;
+}
+
+.availability-player-picker,
+.availability-status-picker {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.availability-player-picker button,
+.availability-status-picker button {
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.9rem;
+  min-height: 44px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--card-background);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.availability-player-picker button:disabled,
+.availability-status-picker button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

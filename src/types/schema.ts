@@ -30,6 +30,14 @@ export interface PlayerWithRoster extends Player {
   playerNumber?: number;
   preferredPositions?: string;
   isGuest?: boolean;
+  /** Client-side-only, in-memory learned-position fallback ids (already
+   * resolved via getLearnedPositions + capped at MAX_LEARNED_POSITIONS),
+   * populated by GameManagement.tsx's `effectivePlayers` memo (see Item 12).
+   * Never written to TeamRoster.preferredPositions or any stored field, and
+   * never present on the raw roster records returned by a direct
+   * TeamRoster/Player query — only on the derived objects GameManagement
+   * constructs for its descendants. */
+  learnedPositionIds?: string[];
 }
 
 export interface PlannedSubstitution {

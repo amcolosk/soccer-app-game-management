@@ -45,9 +45,23 @@ export interface UseGamePlannerResult {
   updateStartingLineup: (lineup: Map<string, string>) => Promise<void>;
   updateHalftimeLineup: (lineup: Map<string, string>) => Promise<void>;
   selectTimelineKey: (key: string | null) => void;
-  /** Saves rotationIntervalMinutes + current startingLineup + current halftimeLineup to GamePlan. Does not write PlannedRotation records. */
-  savePlan: () => Promise<void>;
+  /**
+   * Saves rotationIntervalMinutes + current startingLineup + current halftimeLineup
+   * to GamePlan. Does not write PlannedRotation records. `overrides.rotationIntervalMinutes`,
+   * when provided, is used instead of `draft.rotationIntervalMinutes` for this call only
+   * (fixes the closure-staleness problem where a just-dispatched `updateRotationInterval`
+   * hasn't re-rendered yet by the time a caller in the same handler invokes `savePlan`).
+   * Resolves `false` (no-op, not an error) when another mutation is already in flight;
+   * resolves `true` after a successful create/update; still throws on a genuine failure.
+   */
+  savePlan: (overrides?: { rotationIntervalMinutes?: number }) => Promise<boolean>;
   computeHalftimeRotation: () => PlannedRotation | null;
+  /** Reactive (state-backed, not just a ref) flag — true while updateStartingLineup/
+   * updateHalftimeLineup/savePlan has a mutation in flight. Exists alongside
+   * mutationInFlightRef (kept for its own synchronous re-entrancy check) because a ref
+   * alone can't be depended on to re-trigger an external effect (e.g. PlanTab's mount
+   * auto-apply effect). */
+  isMutating: boolean;
 }
 
 interface PlannerDraftState {
@@ -147,6 +161,10 @@ export function useGamePlanner(
   const [dirtyKeys, setDirtyKeys] = useState<Set<keyof PlannerDraftState>>(new Set());
   const [errors, setErrors] = useState<string[]>([]);
   const mutationInFlightRef = useRef(false);
+  // A3: reactive twin of mutationInFlightRef — set/cleared alongside the ref in
+  // all three mutators below so external consumers (e.g. PlanTab's mount
+  // auto-apply effect) can depend on it in their own effect deps.
+  const [isMutating, setIsMutating] = useState(false);
 
   const remoteFingerprint = useMemo(
     () => computePlannerRemoteFingerprint(gamePlan, plannedRotations, startingLineupAssignments),
@@ -202,6 +220,7 @@ export function useGamePlanner(
 
       try {
         mutationInFlightRef.current = true;
+        setIsMutating(true);
         setErrors([]);
 
         // Optimistically update local state.
@@ -228,7 +247,9 @@ export function useGamePlanner(
             totalRotations: 0,
             startingLineup: startingLineupStr,
             halftimeLineup: halftimeLineupStr,
-            coaches: [user.userId],
+            // A5: union with the team's existing coaches, not just this coach's id —
+            // a single-id array locks a co-coach out of this GamePlan (CLAUDE.md).
+            coaches: Array.from(new Set([...(team.coaches || []), user.userId])),
           } as Parameters<typeof client.models.GamePlan.create>[0]);
           const createdPlan = createResult?.data as GamePlan | null;
           if (!createdPlan?.id) throw new Error("Failed to create GamePlan");
@@ -248,9 +269,10 @@ export function useGamePlanner(
         throw err;
       } finally {
         mutationInFlightRef.current = false;
+        setIsMutating(false);
       }
     },
-    [game, draft, gamePlan, assertScheduledStatus]
+    [game, draft, gamePlan, team, assertScheduledStatus]
   );
 
   const updateHalftimeLineup = useCallback(
@@ -260,6 +282,7 @@ export function useGamePlanner(
 
       try {
         mutationInFlightRef.current = true;
+        setIsMutating(true);
         setErrors([]);
 
         // Optimistically update local state.
@@ -289,7 +312,8 @@ export function useGamePlanner(
             totalRotations: 0,
             startingLineup: startingLineupStr,
             halftimeLineup: halftimeLineupStr,
-            coaches: [user.userId],
+            // A5: same coaches[] union fix as updateStartingLineup above.
+            coaches: Array.from(new Set([...(team.coaches || []), user.userId])),
           } as Parameters<typeof client.models.GamePlan.create>[0]);
           const createdPlan = createResult?.data as GamePlan | null;
           if (!createdPlan?.id) throw new Error("Failed to create GamePlan");
@@ -309,9 +333,10 @@ export function useGamePlanner(
         throw err;
       } finally {
         mutationInFlightRef.current = false;
+        setIsMutating(false);
       }
     },
-    [game, draft, gamePlan, assertScheduledStatus]
+    [game, draft, gamePlan, team, assertScheduledStatus]
   );
 
   const selectTimelineKey = useCallback((key: string | null) => {
@@ -333,12 +358,16 @@ export function useGamePlanner(
     } as unknown as PlannedRotation;
   }, [draft.startingLineup, draft.halftimeLineup, gamePlan, team]);
 
-  const savePlan = useCallback(async () => {
+  const savePlan = useCallback(async (overrides?: { rotationIntervalMinutes?: number }): Promise<boolean> => {
     assertScheduledStatus();
-    if (mutationInFlightRef.current) return;
+    // Not an error — a normal "someone else's save/generate is already in
+    // flight" signal. Callers (e.g. PlanTab's applyRotationSettingsAndGenerate)
+    // treat `false` as "abort cleanly," not a failure.
+    if (mutationInFlightRef.current) return false;
 
     try {
       mutationInFlightRef.current = true;
+      setIsMutating(true);
       setErrors([]);
 
       const freshGameResp = await client.models.Game.get({ id: game.id });
@@ -348,6 +377,8 @@ export function useGamePlanner(
           `Status changed during save: ${freshGame?.status || "unknown"}`
         );
       }
+
+      const rotationIntervalMinutes = overrides?.rotationIntervalMinutes ?? draft.rotationIntervalMinutes;
 
       const startingLineupStr = JSON.stringify(
         Array.from(draft.startingLineup.entries()).map(([posId, playerId]) => ({
@@ -363,11 +394,12 @@ export function useGamePlanner(
         const user = await getCurrentUser();
         const createResult = await client.models.GamePlan.create({
           gameId: game.id,
-          rotationIntervalMinutes: draft.rotationIntervalMinutes,
+          rotationIntervalMinutes,
           totalRotations: 0,
           startingLineup: startingLineupStr,
           halftimeLineup: halftimeLineupStr,
-          coaches: [user.userId],
+          // A5: union with the team's existing coaches, not just this coach's id.
+          coaches: Array.from(new Set([...(team.coaches || []), user.userId])),
         } as Parameters<typeof client.models.GamePlan.create>[0]);
         const createdPlan = createResult?.data as GamePlan | null;
         if (!createdPlan?.id) {
@@ -377,7 +409,7 @@ export function useGamePlanner(
       } else {
         await client.models.GamePlan.update({
           id: planId,
-          rotationIntervalMinutes: draft.rotationIntervalMinutes,
+          rotationIntervalMinutes,
           startingLineup: startingLineupStr,
           halftimeLineup: halftimeLineupStr,
         });
@@ -391,7 +423,16 @@ export function useGamePlanner(
         );
       }
 
-      setDirtyKeys(new Set());
+      // Don't clear dirtyKeys here: the subscription hasn't delivered the
+      // updated GamePlan yet, so `gamePlan` (and remoteFingerprint) still
+      // reflect the pre-save value. Clearing now opens a window where the
+      // hydration effect below sees dirtyKeys empty + remoteFingerprint !==
+      // localFingerprint and "rehydrates" draft.rotationIntervalMinutes back
+      // to the stale remote value — reverting a dial pick made right after a
+      // previous one (e.g. Often -> Normally snaps back to Often) before the
+      // subscription round-trip completes. Leave dirtyKeys dirty; the effect
+      // already clears it itself once remoteFingerprint catches up.
+      return true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setErrors([msg]);
@@ -399,8 +440,9 @@ export function useGamePlanner(
       throw err;
     } finally {
       mutationInFlightRef.current = false;
+      setIsMutating(false);
     }
-  }, [game, draft, gamePlan, assertScheduledStatus]);
+  }, [game, draft, gamePlan, team, assertScheduledStatus]);
 
   useEffect(() => {
     if (dirtyKeys.size > 0) {
@@ -485,5 +527,6 @@ export function useGamePlanner(
     selectTimelineKey,
     savePlan,
     computeHalftimeRotation,
+    isMutating,
   };
 }

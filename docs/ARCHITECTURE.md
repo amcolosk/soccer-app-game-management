@@ -104,6 +104,7 @@ A team with formation reference and configuration.
 - `sport`: String — default "Soccer"
 - `gameFormat`: String — default "Halves"
 - `coaches`: String[] — all coaches with access
+- `lineupTemplates`: JSON — array (max 10) of saved lineup templates `{id, name, formationId?, startingLineup, halftimeLineup?, savedAt, updatedAt}`; lineups are arrays of `{playerId, positionId}` using `FormationPosition` ids, and `halftimeLineup` is the full effective halftime lineup (`""` playerId = empty slot), not the stored overrides. Stored on `Team` so it inherits `coaches` with no extra Lambda or IAM wiring; every write is read-modify-write of the whole array from a fresh `Team.get` (last-write-wins if two coaches write at the same instant; the generated client does not expose a conditional `condition`, so no compare-and-set is used). The 10-template cap, 60-character names and entry limits are enforced client-side only. The display path (`parseLineupTemplatesLenient`) drops malformed entries so the rest stay visible; the write path (`parseLineupTemplates`) refuses to overwrite unreadable data, so a malformed entry makes save/rename/delete error until it is repaired. Trade-off: the team list is an unfiltered scan, so every `Team` read carries the blob — move to a dedicated model if the average Team item exceeds ~20 KB or teams exceed ~500. The public share-link Lambdas read `Team` with a `ProjectionExpression` so template data is never loaded per poll.
 
 **Relationships**: Belongs to `Formation`, has many `TeamRoster`, `FieldPosition`, `Game`, `TeamInvitation`
 
@@ -125,7 +126,7 @@ Junction table linking a `Player` to a `Team` with team-specific data.
 - `teamId`, `playerId`: ID (FKs)
 - `playerNumber`: Int (optional) — jersey number; required in the UI except for guests
 - `isGuest`: Boolean (default false) — guest-ness is per team, so it lives here rather than on `Player`; existing rows read back `null`, normalize with `?? false`
-- `preferredPositions`: String — comma-separated `FieldPosition` IDs
+- `preferredPositions`: String — comma-separated `FormationPosition` IDs
 - `isActive`: Boolean
 - `coaches`: String[]
 
@@ -565,7 +566,7 @@ The live-game screen holds two independent sources of truth for game state — l
 Individual enter/exit records rather than aggregated totals. This provides a complete audit trail, enables per-position breakdowns, and powers the fair play algorithm. Records store game clock seconds (not wall clock) for accuracy across pauses.
 
 ### 6. Pre-Game Rotation Planning
-`GamePlan` and `PlannedRotation` store a complete rotation schedule before the game starts. The `rotationPlannerService` generates balanced rotations that equalize play time across available players while respecting preferred positions. Coaches can accept, modify, or ignore the plan during the game.
+`GamePlan` and `PlannedRotation` store a complete rotation schedule before the game starts. The `rotationPlannerService` generates balanced rotations that equalize play time across available players while respecting preferred positions. Coaches can accept, modify, or ignore the plan during the game. When a player has no hand-set preferred position, the planner falls back to a learned-position hint derived purely from that player's existing `PlayTimeRecord` history (`getLearnedPositions`/`getEffectivePreferredPositions` in `playTimeCalculations.ts`); this fallback is outfield-only and never feeds goalkeeper locking/auto-fill decisions.
 
 ### 7. Progressive Web App
 Installable on mobile and desktop. Service worker caching via Workbox enables offline access for in-progress games. Coaches often have limited connectivity on the sideline.

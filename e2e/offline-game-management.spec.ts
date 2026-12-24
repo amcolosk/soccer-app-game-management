@@ -142,7 +142,9 @@ test.describe('Offline game management (Issue A regression)', () => {
     // it), and Hannah's post-sub segment closes at 40' (not orphaned open past
     // the halftime boundary it crossed while offline).
     await page.waitForTimeout(3000);
-    await page.locator('a.nav-item[aria-label="Reports"]').click();
+    // Under Interface Mode 'classic' this tab is labeled "Reports"; under
+    // 'new' it's relabeled "Stats".
+    await page.getByRole('link', { name: /reports|stats/i }).click();
     await waitForPageLoad(page);
 
     const teamSelect = page.locator('#team-select');

@@ -49,6 +49,22 @@
   }
 }
 
+/* Phase 2 PR A, Item 1 — in-game chrome collapse. Scoped under the
+   app-container--chrome-hidden class AppLayout.tsx applies to its
+   <main className="app-container"> wrapper whenever hideChrome is true, so
+   the unscoped .help-fab rule above stays the untouched default for every
+   chrome-visible state ('classic', scheduled, completed).
+   --chrome-bottom-reserved-height is the combined height of whichever of
+   .game-stat-bar/.field-tab__action-bar/.halftime-start-cta are currently
+   mounted (written imperatively by GameManagement.tsx's useLayoutEffect
+   onto document.documentElement) — not .game-stat-bar alone, since
+   .field-tab__action-bar stacks above it on the Field tab, and
+   .halftime-start-cta occupies the bottom alone at halftime (no stat bar
+   mounted there). */
+.app-container--chrome-hidden .help-fab {
+  bottom: calc(var(--chrome-bottom-reserved-height, 0px) + 16px + env(safe-area-inset-bottom, 0px));
+}
+
 /* -----------------------------------------------------------------------
    Help FAB — Bottom Sheet
    ----------------------------------------------------------------------- */

@@ -6,6 +6,7 @@ import {
   loginUser,
   navigateToApp,
   navigateToManagement,
+  pinClassicUIVersion,
   UI_TIMING,
   waitForPageLoad,
 } from './helpers';
@@ -33,6 +34,9 @@ test.describe.serial('Data isolation smoke wiring', () => {
   test('switching users wires visibility to owner-scoped data', async ({ page }, testInfo) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
     const teamName = `Isolation Smoke Team ${runSuffix(testInfo.workerIndex)}`;
+    // Management.tsx-specific selectors below only exist under 'classic'
+    // now that the stored default ('new') renders the My Team hub at /manage.
+    await pinClassicUIVersion(page);
 
     await navigateToApp(page);
     await navigateToManagement(page);

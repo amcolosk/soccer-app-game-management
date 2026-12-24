@@ -158,7 +158,7 @@ async function createGame(page: Page) {
 }
 
 async function openGamePlanner(page: Page) {
-  await page.locator('a.nav-item', { hasText: 'Games' }).click();
+  await page.locator('a.nav-item', { hasText: /Games|Today/ }).click();
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
   const gameCard = page.locator('.game-card', { hasText: TEST_DATA.game.opponent });
@@ -249,7 +249,7 @@ test.describe('Game Planner with Timeline', () => {
     await expect(page.getByRole('tab', { name: /^Plan$/i })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('.game-management')).toBeVisible({ timeout: 5000 });
     await expect(page.getByRole('heading', { name: /Player Availability/i })).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('.availability-grid')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.availability-banner')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.position-lineup-grid')).toBeVisible({ timeout: 5000 });
 
     await assignStartingLineup(page);
@@ -262,6 +262,40 @@ test.describe('Game Planner with Timeline', () => {
     await page.getByRole('tab', { name: /^Plan$/i }).click();
     await expect(page.getByRole('tab', { name: /^Plan$/i })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText(/plan is read-only during live play/i)).toBeVisible();
+  });
+
+  test('Saved lineup templates: save, persist across reload, then delete', async ({ page }) => {
+    test.setTimeout(240000);
+
+    await setupTestData(page);
+    await openGamePlanner(page);
+    await assignStartingLineup(page);
+
+    const templateName = 'E2E standard lineup';
+    const saveButton = page.getByRole('button', { name: /save as template/i });
+    await expect(saveButton).toBeEnabled({ timeout: 15000 });
+    await saveButton.click();
+    await page.getByLabel('Template name').fill(templateName);
+    await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Template saved')).toBeVisible({ timeout: 10000 });
+
+    await page.reload();
+    await waitForPageLoad(page);
+    await expect(page.locator('.game-management')).toBeVisible({ timeout: 15000 });
+
+    await page.getByRole('button', { name: /^load plan$/i }).click();
+    await page.getByRole('button', { name: /^templates$/i }).click();
+    await expect(page.getByRole('button', { name: new RegExp(`^${templateName}`) })).toBeVisible({ timeout: 10000 });
+
+    await page.getByRole('button', { name: `Delete ${templateName}` }).click();
+    await page.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.getByText(/no saved templates yet/i)).toBeVisible({ timeout: 10000 });
+
+    await page.reload();
+    await waitForPageLoad(page);
+    await page.getByRole('button', { name: /^load plan$/i }).click();
+    await page.getByRole('button', { name: /^templates$/i }).click();
+    await expect(page.getByText(/no saved templates yet/i)).toBeVisible({ timeout: 10000 });
   });
 
   test('Legacy /game/:id/plan route redirects to merged /game/:id view', async ({ page }) => {
@@ -327,5 +361,54 @@ test.describe('Game Planner with Timeline', () => {
     await expect(cancelDialog).toBeVisible();
     await cancelDialog.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByText('Keep compact shape when out of possession')).toBeVisible();
+  });
+
+  // Auto-apply rotation settings (docs/plans/AUTO-APPLY-ROTATION-PLAN.md, Req 2): tapping a
+  // dial preset now immediately persists AND regenerates on its own -- there is no separate
+  // manual "Save Plan" step left for the coach to do (that button no longer even renders here
+  // outside the "Rotation timing (advanced)" disclosure -- see Req 3/U3). This is the single
+  // most consequential check for this feature, since it exercises the actual save-to-GamePlan
+  // path (useGamePlanner.ts), not just the mapping function or the handler call the unit/
+  // component tests already cover.
+  test('Rotation-intensity dial: tapping a preset auto-persists the mapped interval to GamePlan with no explicit Save Plan click', async ({ page }) => {
+    test.setTimeout(240000);
+
+    await setupTestData(page);
+    await openGamePlanner(page);
+
+    await page.getByRole('tab', { name: /^Plan$/i }).click();
+    await expect(page.getByRole('group', { name: 'Rotation frequency' })).toBeVisible({ timeout: 10000 });
+
+    // TEST_DATA.team.halfLength is '20' minutes. "Normally" targets 2
+    // rotations/half: floor(20 / (2+1)) = 6 -- see
+    // src/utils/rotationIntensityUtils.ts's mapIntensityToRotationInterval.
+    const normallyButton = page.getByRole('button', { name: 'Normally' });
+    await normallyButton.click();
+    await expect(normallyButton).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.rotation-intensity-dial__custom-note')).not.toBeVisible();
+
+    // A6/m3: deterministic wait for the save+generate sequence to actually
+    // complete -- NOT a fixed sleep (a race against the save is a flakiness
+    // source). The dial re-enables (isApplyingIntensity clears) only once
+    // applyRotationSettingsAndGenerate's try/finally has run to completion.
+    await expect(normallyButton).toBeEnabled({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Lightly' })).toBeEnabled({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Often' })).toBeEnabled({ timeout: 10000 });
+
+    // No explicit Save Plan click -- persistence is automatic per Req 2.
+
+    // Reload and re-open the planner from scratch -- proves the value came
+    // back from the persisted GamePlan, not just in-memory draft state.
+    await page.reload();
+    await waitForPageLoad(page);
+    await closePWAPrompt(page);
+    await openGamePlanner(page);
+    await page.getByRole('tab', { name: /^Plan$/i }).click();
+
+    await expect(page.getByRole('group', { name: 'Rotation frequency' })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('button', { name: 'Normally' })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: /Rotation timing \(advanced\)/i }).click();
+    await expect(page.locator('#rotation-interval-input')).toHaveValue('6', { timeout: 5000 });
   });
 });

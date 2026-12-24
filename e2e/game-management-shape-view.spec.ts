@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { navigateToApp, waitForPageLoad } from "./helpers";
 
 async function openFirstShapeCompatibleGame(page: Parameters<typeof test>[0]["page"]): Promise<boolean> {
-  await page.locator("a.nav-item", { hasText: "Games" }).click();
+  await page.locator("a.nav-item", { hasText: /Games|Today/ }).click();
   await waitForPageLoad(page);
 
   const gameCards = page.locator(".game-card");
@@ -21,7 +21,7 @@ async function openFirstShapeCompatibleGame(page: Parameters<typeof test>[0]["pa
       return true;
     }
 
-    await page.locator("a.nav-item", { hasText: "Games" }).click();
+    await page.locator("a.nav-item", { hasText: /Games|Today/ }).click();
     await waitForPageLoad(page);
   }
 

@@ -756,7 +756,7 @@ function StatFlowSheet({
 
 function playerLabel(roster: RosterPlayer[], playerId: string | null, skipLabel = 'Skip / unknown player'): string {
   const player = playerId ? roster.find((p) => p.id === playerId) : null;
-  return player ? `#${player.playerNumber ?? '?'} ${player.firstName} ${player.lastName}` : skipLabel;
+  return player ? `${formatJerseyPrefix(player.playerNumber)}${player.firstName} ${player.lastName}` : skipLabel;
 }
 
 // Shown instead of the live player/keeper picker once a PARTIAL_WRITE has

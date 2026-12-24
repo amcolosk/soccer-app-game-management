@@ -1313,3 +1313,198 @@ describe('hasGoalkeeperPlayTime', () => {
     expect(hasGoalkeeperPlayTime('a', [], gkPositions)).toBe(false);
   });
 });
+
+// -- Learned Player Positions -----------------------------------------------
+
+import {
+  getLearnedPositions,
+  getEffectivePreferredPositions,
+  MIN_LEARNED_POSITION_GAMES,
+  MAX_LEARNED_POSITIONS,
+  LEARNED_POSITION_HALF_LIFE_GAMES,
+} from './playTimeCalculations';
+
+interface GamePick {
+  id: string;
+  gameDate: string | null;
+}
+
+function decay(rank: number): number {
+  return Math.max(0.05, Math.pow(0.5, rank / LEARNED_POSITION_HALF_LIFE_GAMES));
+}
+
+describe('getLearnedPositions', () => {
+  const formationPositionIds = new Set(['posA', 'posB']);
+
+  // 4 games, newest first by gameDate.
+  const games: GamePick[] = [
+    { id: 'g1', gameDate: '2024-04-04T00:00:00Z' }, // rank 0
+    { id: 'g2', gameDate: '2024-04-03T00:00:00Z' }, // rank 1
+    { id: 'g3', gameDate: '2024-04-02T00:00:00Z' }, // rank 2
+    { id: 'g4', gameDate: '2024-04-01T00:00:00Z' }, // rank 3
+  ];
+
+  it('ranks a position with equal raw minutes but more-recent games higher (recency weighting)', () => {
+    // Position A: recent games (rank 0, 1), 10 minutes each -> raw total 20 min
+    // Position B: older games (rank 2, 3), 10 minutes each -> raw total 20 min
+    const records = [
+      ptr({ id: 'rA1', playerId: 'p1', gameId: 'g1', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 600 }),
+      ptr({ id: 'rA2', playerId: 'p1', gameId: 'g2', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 600 }),
+      ptr({ id: 'rB1', playerId: 'p1', gameId: 'g3', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 600 }),
+      ptr({ id: 'rB2', playerId: 'p1', gameId: 'g4', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 600 }),
+    ];
+
+    const result = getLearnedPositions(records as never, games, formationPositionIds);
+    const p1 = result.get('p1')!;
+    const scoreA = p1.find((s) => s.positionId === 'posA')!.score;
+    const scoreB = p1.find((s) => s.positionId === 'posB')!.score;
+    expect(scoreA).toBeGreaterThan(scoreB);
+  });
+
+  it('excludes a position with only 1 qualifying game even with high minutes', () => {
+    const records = [
+      ptr({ id: 'r1', playerId: 'p1', gameId: 'g1', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 3600 }),
+    ];
+    const result = getLearnedPositions(records as never, games, formationPositionIds);
+    expect(result.has('p1')).toBe(false);
+  });
+
+  it('qualifies a position with 2 distinct games, even if short', () => {
+    const records = [
+      ptr({ id: 'r1', playerId: 'p1', gameId: 'g1', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 60 }),
+      ptr({ id: 'r2', playerId: 'p1', gameId: 'g2', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 60 }),
+    ];
+    const result = getLearnedPositions(records as never, games, formationPositionIds);
+    expect(result.has('p1')).toBe(true);
+    expect(MIN_LEARNED_POSITION_GAMES).toBe(2);
+  });
+
+  it('silently skips records whose positionId is not in the current formationPositionIds set (dual-id tolerance)', () => {
+    const records = [
+      ptr({ id: 'r1', playerId: 'p1', gameId: 'g1', positionId: 'legacy-field-position-id', startGameSeconds: 0, endGameSeconds: 600 }),
+      ptr({ id: 'r2', playerId: 'p1', gameId: 'g2', positionId: 'legacy-field-position-id', startGameSeconds: 0, endGameSeconds: 600 }),
+    ];
+    expect(() => getLearnedPositions(records as never, games, formationPositionIds)).not.toThrow();
+    const result = getLearnedPositions(records as never, games, formationPositionIds);
+    expect(result.has('p1')).toBe(false);
+  });
+
+  it('returns multiple qualifying positions for one player, correctly ordered by score', () => {
+    const records = [
+      ptr({ id: 'rA1', playerId: 'p1', gameId: 'g1', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 1800 }),
+      ptr({ id: 'rA2', playerId: 'p1', gameId: 'g2', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 1800 }),
+      ptr({ id: 'rB1', playerId: 'p1', gameId: 'g3', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 60 }),
+      ptr({ id: 'rB2', playerId: 'p1', gameId: 'g4', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 60 }),
+    ];
+    const result = getLearnedPositions(records as never, games, formationPositionIds);
+    const p1 = result.get('p1')!;
+    expect(p1.map((s) => s.positionId)).toEqual(['posA', 'posB']);
+  });
+
+  it('truncates to the top MAX_LEARNED_POSITIONS (2) entries for a utility player with 4 qualifying positions', () => {
+    const manyFormationPositionIds = new Set(['posA', 'posB', 'posC', 'posD']);
+    const manyGames: GamePick[] = [
+      ...games,
+      { id: 'g5', gameDate: '2024-03-31T00:00:00Z' },
+      { id: 'g6', gameDate: '2024-03-30T00:00:00Z' },
+      { id: 'g7', gameDate: '2024-03-29T00:00:00Z' },
+      { id: 'g8', gameDate: '2024-03-28T00:00:00Z' },
+    ];
+    const records = [
+      ptr({ id: 'rA1', playerId: 'p1', gameId: 'g1', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 3600 }),
+      ptr({ id: 'rA2', playerId: 'p1', gameId: 'g2', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 3600 }),
+      ptr({ id: 'rB1', playerId: 'p1', gameId: 'g3', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 1800 }),
+      ptr({ id: 'rB2', playerId: 'p1', gameId: 'g4', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 1800 }),
+      ptr({ id: 'rC1', playerId: 'p1', gameId: 'g5', positionId: 'posC', startGameSeconds: 0, endGameSeconds: 600 }),
+      ptr({ id: 'rC2', playerId: 'p1', gameId: 'g6', positionId: 'posC', startGameSeconds: 0, endGameSeconds: 600 }),
+      ptr({ id: 'rD1', playerId: 'p1', gameId: 'g7', positionId: 'posD', startGameSeconds: 0, endGameSeconds: 300 }),
+      ptr({ id: 'rD2', playerId: 'p1', gameId: 'g8', positionId: 'posD', startGameSeconds: 0, endGameSeconds: 300 }),
+    ];
+    const result = getLearnedPositions(records as never, manyGames, manyFormationPositionIds);
+    const p1 = result.get('p1')!;
+    expect(p1.length).toBe(MAX_LEARNED_POSITIONS);
+    expect(p1.map((s) => s.positionId)).toEqual(['posA', 'posB']);
+  });
+
+  it('counts a normalized open record for its full game minutes once run through normalizeCompletedGamesRecords', () => {
+    // Keeper's record is still open (no endGameSeconds) in an otherwise-completed game.
+    const rawRecords = [
+      ptr({ id: 'r1', playerId: 'keeper1', gameId: 'g1', positionId: 'posA', startGameSeconds: 0, endGameSeconds: null }),
+      ptr({ id: 'r2', playerId: 'keeper1', gameId: 'g2', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 1800 }),
+    ];
+    const completedGameEndSeconds = new Map([['g1', 1800]]);
+    const normalized = normalizeCompletedGamesRecords(rawRecords as never, completedGameEndSeconds);
+    const result = getLearnedPositions(normalized, games, formationPositionIds);
+    expect(result.has('keeper1')).toBe(true);
+    const score = result.get('keeper1')!.find((s) => s.positionId === 'posA')!.score;
+    // Full 1800s (30 min) counted for g1 once normalized, same as g2.
+    const expectedScore = 30 * decay(0) + 30 * decay(1);
+    expect(score).toBeCloseTo(expectedScore, 10);
+  });
+
+  it('cold start: returns a Map with no entry (not an empty array) for a player with no qualifying history', () => {
+    const result = getLearnedPositions([], games, formationPositionIds);
+    expect(result.has('player-with-no-history')).toBe(false);
+  });
+
+  it("computes each position's score independently, with no cross-position recency interaction", () => {
+    // Position A: fewer games (2), more recent (ranks 0, 1), 12 minutes each.
+    // Position B: more games (3), older (ranks 1, 2, 3 via its own games), 8 minutes each.
+    // Both positions are fed to the same player so any cross-position interaction
+    // (e.g. a "due for variety" boost) would show up in either score.
+    const localGames: GamePick[] = [
+      { id: 'g1', gameDate: '2024-04-05T00:00:00Z' }, // rank 0
+      { id: 'g2', gameDate: '2024-04-04T00:00:00Z' }, // rank 1
+      { id: 'g3', gameDate: '2024-04-03T00:00:00Z' }, // rank 2
+      { id: 'g4', gameDate: '2024-04-02T00:00:00Z' }, // rank 3
+    ];
+    const records = [
+      ptr({ id: 'rA1', playerId: 'p1', gameId: 'g1', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 720 }),
+      ptr({ id: 'rA2', playerId: 'p1', gameId: 'g2', positionId: 'posA', startGameSeconds: 0, endGameSeconds: 720 }),
+      ptr({ id: 'rB1', playerId: 'p1', gameId: 'g2', positionId: 'posB', startGameSeconds: 720, endGameSeconds: 1200 }),
+      ptr({ id: 'rB2', playerId: 'p1', gameId: 'g3', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 480 }),
+      ptr({ id: 'rB3', playerId: 'p1', gameId: 'g4', positionId: 'posB', startGameSeconds: 0, endGameSeconds: 480 }),
+    ];
+
+    const result = getLearnedPositions(records as never, localGames, formationPositionIds);
+    const p1 = result.get('p1')!;
+    const scoreA = p1.find((s) => s.positionId === 'posA')!.score;
+    const scoreB = p1.find((s) => s.positionId === 'posB')!.score;
+
+    const expectedScoreA = 12 * decay(0) + 12 * decay(1);
+    // rB1 is a second, shorter record within game g2 (rank 1): (1200-720)/60 = 8 minutes.
+    const expectedScoreB = 8 * decay(1) + 8 * decay(2) + 8 * decay(3);
+
+    expect(scoreA).toBeCloseTo(expectedScoreA, 10);
+    expect(scoreB).toBeCloseTo(expectedScoreB, 10);
+  });
+});
+
+describe('getEffectivePreferredPositions', () => {
+  it('returns hand-set tokens verbatim, winning even when learned data exists and disagrees', () => {
+    const result = getEffectivePreferredPositions('posA,posB', ['posC', 'posD']);
+    expect(result).toEqual({ positionIds: ['posA', 'posB'], source: 'hand-set' });
+  });
+
+  it('falls back to learned data when hand-set is empty', () => {
+    const result = getEffectivePreferredPositions('', ['posC']);
+    expect(result).toEqual({ positionIds: ['posC'], source: 'learned' });
+  });
+
+  it('falls back to learned data when hand-set is null/undefined', () => {
+    expect(getEffectivePreferredPositions(null, ['posC'])).toEqual({ positionIds: ['posC'], source: 'learned' });
+    expect(getEffectivePreferredPositions(undefined, ['posC'])).toEqual({ positionIds: ['posC'], source: 'learned' });
+  });
+
+  it('returns none when neither hand-set nor learned data is present', () => {
+    expect(getEffectivePreferredPositions(undefined, undefined)).toEqual({ positionIds: [], source: 'none' });
+    expect(getEffectivePreferredPositions('', [])).toEqual({ positionIds: [], source: 'none' });
+  });
+
+  it('returns hand-set tokens verbatim including a legacy name/abbreviation token not in any current FormationPosition set (risk 4 regression)', () => {
+    // No FormationPosition-id filtering is applied to the hand-set branch -- this
+    // proves the verbatim pass-through holds even for tokens that aren't current ids.
+    const result = getEffectivePreferredPositions('LegacyAbbrGK, posB', ['posC']);
+    expect(result).toEqual({ positionIds: ['LegacyAbbrGK', 'posB'], source: 'hand-set' });
+  });
+});

@@ -11,6 +11,8 @@ import {
   clickManagementTab,
   cleanupTestData,
   handleConfirmDialog,
+  openTeamFormAdvancedSettingsIfPresent,
+  pinClassicUIVersion,
   swipeToDelete,
   UI_TIMING,
 } from './helpers';
@@ -321,7 +323,13 @@ async function _getInvitationLink(page: Page): Promise<string | null> {
 test.describe.serial('Team Sharing and Collaboration', () => {
   let invitationId: string = '';
   let syncedScoreAfterCollab: string | null = null;
-  
+
+  test.beforeEach(async ({ page }) => {
+    // Management.tsx-specific selectors below only exist under 'classic'
+    // now that the stored default ('new') renders the My Team hub at /manage.
+    await pinClassicUIVersion(page);
+  });
+
   test('User 1 creates team, adds data, and sends invitation to User 2', async ({ page }) => {
     // Long budget: cleanupTestData() below has to clear whatever earlier specs left behind
     // (players, formations, archived teams), which alone can exceed the medium timeout.
@@ -348,6 +356,7 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     await page.waitForTimeout(UI_TIMING.STANDARD);
     
     await fillInput(page, 'input[placeholder*="team name"]', SHARED_TEAM_NAME);
+    await openTeamFormAdvancedSettingsIfPresent(page);
     await fillInput(page, 'input[placeholder*="max players"]', '7');
     await fillInput(page, 'input[placeholder*="half length"]', '25');
 

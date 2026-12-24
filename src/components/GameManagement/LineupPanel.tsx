@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, type Dispatch, type SetStateAction } from "react";
 import { showWarning } from "../../utils/toast";
 import { handleApiError } from "../../utils/errorHandler";
 import { useConfirm } from "../ConfirmModal";
@@ -48,6 +48,15 @@ interface LineupPanelProps {
   viewMode?: "list" | "shape";
   onViewModeChange?: (mode: "list" | "shape") => void;
   onResetViewPreference?: () => void;
+  lockedPositionIds?: ReadonlySet<string>;
+  // Lifted out of this component into GameManagement.tsx so handleStartSecondHalf
+  // and HalftimeLineupSummary can see which removals are in flight (or queued
+  // offline) and agree with what's optimistically hidden here. Controlled —
+  // GameManagement owns the state and passes its useState setter straight
+  // through, so the optimistic add/rollback/bulk-clear logic below is unchanged
+  // other than reading/writing through this prop instead of a local useState.
+  pendingRemovalIds: Set<string>;
+  onPendingRemovalChange: Dispatch<SetStateAction<Set<string>>>;
 }
 
 type ShapeActionResult = "success" | "conflict" | "error";
@@ -70,6 +79,9 @@ export function LineupPanel({
   viewMode = "list",
   onViewModeChange,
   onResetViewPreference,
+  lockedPositionIds,
+  pendingRemovalIds,
+  onPendingRemovalChange,
 }: LineupPanelProps) {
   const confirm = useConfirm();
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
@@ -79,7 +91,11 @@ export function LineupPanel({
   // the observeQuery subscription yet. Slots referencing these ids are treated as
   // already-empty so the UI updates the instant a coach clicks remove, instead of
   // waiting on network latency and inviting repeat clicks (#172).
-  const [pendingRemovalIds, setPendingRemovalIds] = useState<Set<string>>(new Set());
+  // Controlled by GameManagement.tsx (lifted so handleStartSecondHalf/
+  // HalftimeLineupSummary can see it too) — `setPendingRemovalIds` below is just
+  // the passed-through setter, kept under this name so the rest of this
+  // component's optimistic add/rollback/bulk-clear logic is unchanged.
+  const setPendingRemovalIds = onPendingRemovalChange;
   const isPendingRemoval = (id?: string | null) => !!id && pendingRemovalIds.has(id);
   const visibleLineup = lineup.filter(l => !isPendingRemoval(l.id));
 
@@ -98,6 +114,7 @@ export function LineupPanel({
     onSubstitute,
     onQuickReplace: () => undefined,
     onStarterLimitReached: showWarning,
+    lockedPositionIds,
   });
 
   const isInLineup = (playerId: string) => isPlayerInLineup(playerId, visibleLineup);
@@ -428,6 +445,17 @@ export function LineupPanel({
     if (!selectedPlayer) return;
     if (isAssigningRef.current) return;
 
+    if (lockedPositionIds?.has(positionId)) {
+      const overrideConfirmed = await confirm({
+        title: 'Position locked',
+        message: 'This position is locked because its player was sent off, so the team plays a player down. Assign a player anyway?',
+        confirmText: 'Assign anyway',
+        cancelText: 'Keep it empty',
+        variant: 'warning',
+      });
+      if (!overrideConfirmed) return;
+    }
+
     isAssigningRef.current = true;
     setIsAssigningPosition(true);
     try {
@@ -540,6 +568,7 @@ export function LineupPanel({
             onQuickReplace={handleShapeQuickReplace}
             onClearSlot={handleShapeClearSlot}
             isReadOnly={isReadOnly}
+            lockedPositionIds={lockedPositionIds}
           />
         ) : gameState.status === 'scheduled' ? (
           isInteractive ? (
@@ -594,6 +623,7 @@ export function LineupPanel({
             <div className="position-lineup-grid">
               {positions.map((position) => {
                 const assignedPlayer = getPositionPlayer(position.id);
+                const isLocked = !assignedPlayer && (lockedPositionIds?.has(position.id) ?? false);
                 return (
                   <div key={position.id} className="position-slot">
                     <div className="position-header">
@@ -646,11 +676,11 @@ export function LineupPanel({
                       </div>
                     ) : (
                       <div
-                        className={`empty-slot ${isInteractive && (gameState.status === 'halftime' || gameState.status === 'scheduled') ? 'clickable' : ''}`}
+                        className={`empty-slot ${isLocked ? 'empty-slot--locked' : ''} ${isInteractive && (gameState.status === 'halftime' || gameState.status === 'scheduled') ? 'clickable' : ''}`}
                         onClick={isInteractive ? () => handleEmptyPositionClick(position) : undefined}
-                        title={isInteractive && (gameState.status === 'halftime' || gameState.status === 'scheduled') ? 'Click to assign player' : ''}
+                        title={isLocked ? 'Sent off. Position stays empty for the rest of the game.' : isInteractive && (gameState.status === 'halftime' || gameState.status === 'scheduled') ? 'Click to assign player' : ''}
                       >
-                        Empty
+                        {isLocked ? '\u{1F7E5} Sent off' : 'Empty'}
                       </div>
                     )}
                   </div>
@@ -709,10 +739,11 @@ export function LineupPanel({
             <div className="position-picker-grid">
               {positions.map((position) => {
                 const occupied = getPositionPlayer(position.id);
+                const pickerLocked = !occupied && (lockedPositionIds?.has(position.id) ?? false);
                 return (
                   <button
                     key={position.id}
-                    className={`position-picker-btn ${occupied ? 'occupied' : ''}`}
+                    className={`position-picker-btn ${occupied ? 'occupied' : ''} ${pickerLocked ? 'position-picker-btn--locked' : ''}`}
                     onClick={() => handleAssignPosition(position.id)}
                     disabled={!!occupied || isAssigningPosition}
                   >
@@ -727,6 +758,7 @@ export function LineupPanel({
                         {formatJerseyPrefix(occupied.playerNumber)}{occupied.firstName}
                       </div>
                     )}
+                    {pickerLocked && <div className="occupied-by">{'\u{1F7E5}'} Sent off</div>}
                   </button>
                 );
               })}

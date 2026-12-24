@@ -13,7 +13,8 @@ import { showError, showInfo, showSuccess, showWarning } from "../../utils/toast
 import { handleApiError } from "../../utils/errorHandler";
 import { getPlayerAvailabilityStatus } from "../../utils/availabilityUtils";
 import { updatePlayerAvailability } from "../../services/rotationPlannerService";
-import { sortBenchPlayersByPriority } from "./shape/lineupInteractionAdapter";
+import { getPreferredPositionFit, sortBenchPlayersByPriority } from "./shape/lineupInteractionAdapter";
+import { PreferredPositionBadge } from "../shared/PreferredPositionBadge";
 import type {
   PlayerWithRoster,
   LineupAssignment,
@@ -382,6 +383,11 @@ export function BenchTab({
               const rowFeedback = rowFeedbackByPlayer[player.id];
               const rowStatusMessage = getRowStatusMessage(rowFeedback);
               const isActionPending = Boolean(activeMutationByPlayer[player.id]);
+              // Finding C: a sort-order promotion driven by learned data must never be
+              // silent -- render a compact hollow-star marker next to any bench player
+              // whose sort position is attributable to learned data for sortPositionId.
+              // Hand-set-promoted/unrelated players get no marker here (not a new signal).
+              const learnedFit = sortPositionId ? getPreferredPositionFit(player, sortPositionId) === 'learned' : false;
 
               return (
                 <div
@@ -400,6 +406,12 @@ export function BenchTab({
                       <div className="bench-tab__player-header">
                         <span className="bench-tab__player-label">
                           {formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}
+                          {learnedFit && (
+                            <>
+                              {' '}
+                              <PreferredPositionBadge abbr="" source="learned" compact />
+                            </>
+                          )}
                         </span>
                         <span className="bench-tab__player-time">
                           {formatPlayTime(player.playTimeSeconds, "short")}
@@ -424,6 +436,12 @@ export function BenchTab({
                       <div className="bench-tab__player-header">
                         <span className="bench-tab__player-label">
                           {formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}
+                          {learnedFit && (
+                            <>
+                              {' '}
+                              <PreferredPositionBadge abbr="" source="learned" compact />
+                            </>
+                          )}
                         </span>
                         <span className="bench-tab__player-time">
                           {formatPlayTime(player.playTimeSeconds, "short")}
