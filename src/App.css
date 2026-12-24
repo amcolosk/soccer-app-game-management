@@ -9081,6 +9081,9 @@
 }
 
 .form-hint {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
 
 /* Lineup templates (Plan tab) */
 .plan-tab__template-hint {
