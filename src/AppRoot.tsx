@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Authenticator, useAuthenticator } from '@aws-amplify/ui-react';
+import { fetchAuthSession } from 'aws-amplify/auth';
 import App from "./App.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
 import { UpdatePrompt } from "./components/UpdatePrompt.tsx";
@@ -17,11 +18,67 @@ import '@aws-amplify/ui-react/styles.css';
 // of the public route's bundle (this file is loaded via
 // `React.lazy(() => import('./AppRoot'))`).
 
+// Issue #164: a fast sign-out -> sign-in cycle by a *different* coach on the
+// same tab can leave Amplify's token cache resolving the outgoing user's
+// identity for a brief window after `authStatus` has already flipped to
+// 'authenticated' for the new one -- so the first post-login GraphQL call can
+// run under the wrong coach. Forcing a fresh token before the app's first
+// render closes that window, but must never block or sign anyone out: coaches
+// routinely open this app at fields with poor or no signal, so a slow/failed
+// refresh has to fail open rather than get them stuck.
+const SESSION_REFRESH_TIMEOUT_MS = 2000;
+
 function Root() {
   const { authStatus, route, skipVerification } = useAuthenticator(context => [context.authStatus, context.route]);
   const [showLogin, setShowLogin] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  // Only gated on the *second and later* time this tab enters 'authenticated'
+  // -- an ordinary cold-start sign-in (the common, latency-sensitive path) has
+  // no stale identity to race against, since nothing else has been signed in
+  // on this tab yet. The race is specific to re-entering 'authenticated'
+  // after having left it, i.e. an actual sign-out happened first.
+  const hasBeenAuthenticatedRef = useRef(false);
+  const [sessionGateDone, setSessionGateDone] = useState(true);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      return;
+    }
+
+    if (!hasBeenAuthenticatedRef.current) {
+      hasBeenAuthenticatedRef.current = true;
+      return;
+    }
+
+    let cancelled = false;
+    setSessionGateDone(false);
+
+    const timeoutId = setTimeout(() => {
+      if (!cancelled) {
+        setSessionGateDone(true);
+      }
+    }, SESSION_REFRESH_TIMEOUT_MS);
+
+    fetchAuthSession({ forceRefresh: true })
+      .catch(() => {
+        // No/poor signal, or the refresh genuinely failed -- proceed with
+        // whatever token Amplify already has rather than leaving the coach
+        // stuck on a loading screen.
+      })
+      .finally(() => {
+        if (!cancelled) {
+          clearTimeout(timeoutId);
+          setSessionGateDone(true);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+    };
+  }, [authStatus]);
 
   // `BrowserRouter` is mounted once in `AppRouter.tsx`, above this
   // component, so its location/history persists across `<App />` being
@@ -60,6 +117,9 @@ function Root() {
   }
 
   if (authStatus === 'authenticated') {
+    if (!sessionGateDone) {
+      return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>Loading...</div>;
+    }
     return (
       <>
         <App />
