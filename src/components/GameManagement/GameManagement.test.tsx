@@ -42,6 +42,7 @@ const {
   mockGamePlanList,
   mockGamePlanUpdate,
   mockGamePlanCreate,
+  mockDeleteQueuedSubstitution,
 } = vi.hoisted(() => ({
   mockLineupDelete:      vi.fn().mockResolvedValue({}),
   mockLineupCreate:      vi.fn().mockResolvedValue({ data: { id: "la-new" } }),
@@ -67,6 +68,7 @@ const {
   mockGamePlanList:   vi.fn().mockResolvedValue({ data: [] }),
   mockGamePlanUpdate: vi.fn().mockResolvedValue({ data: {} }),
   mockGamePlanCreate: vi.fn().mockResolvedValue({ data: {} }),
+  mockDeleteQueuedSubstitution: vi.fn().mockResolvedValue(undefined),
 }));
 
 const { mockConfirm } = vi.hoisted(() => ({
@@ -245,7 +247,7 @@ vi.mock("../../hooks/useOfflineMutations", () => ({
       createPlayerAvailability: (...args: unknown[]) => mockCreatePlayerAvailability(...args),
       updatePlayerAvailability: (...args: unknown[]) => mockUpdatePlayerAvailability(...args),
       createQueuedSubstitution: vi.fn().mockResolvedValue(undefined),
-      deleteQueuedSubstitution: vi.fn().mockResolvedValue(undefined),
+      deleteQueuedSubstitution: (...args: unknown[]) => mockDeleteQueuedSubstitution(...args),
     },
     isOnline:     true,
     pendingCount: 0,
@@ -1544,6 +1546,78 @@ describe("GameManagement – handleQueueSubstitution batching", () => {
     await waitFor(() => {
       expect(mockCaptures.latestSubstitutionQueue ?? []).toHaveLength(0);
     });
+  });
+});
+
+describe("GameManagement – stale queued substitutions cleared at halftime", () => {
+  // Regression test: a sub queued but never executed before the half ended
+  // used to linger in QueuedSubstitution forever (it was only ever cleaned up
+  // on game completion), and its playerId was excluded from every position
+  // picker in SubstitutionPanel at halftime, making that player unassignable.
+  const staleQueueItem = {
+    id: "qs-1",
+    gameId: "game-1",
+    playerId: "player-9",
+    positionId: "pos-9",
+    createdAt: new Date().toISOString(),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUseTeamData.mockReturnValue({ players: [], positions: [] });
+  });
+
+  it("deletes a leftover queued substitution when the game transitions to halftime", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+      queuedSubstitutions: [staleQueueItem],
+    });
+    const { rerender } = renderWithRouter(
+      <GameManagement game={{ ...mockGame, status: "in-progress" }} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockDeleteQueuedSubstitution).not.toHaveBeenCalled();
+
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "halftime" },
+      queuedSubstitutions: [staleQueueItem],
+    });
+    rerender(<GameManagement game={{ ...mockGame, status: "halftime" }} team={mockTeam} onBack={vi.fn()} />);
+
+    expect(mockDeleteQueuedSubstitution).toHaveBeenCalledWith("qs-1");
+  });
+
+  it("does not touch the queue while the game stays in-progress", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+      queuedSubstitutions: [staleQueueItem],
+    });
+    renderWithRouter(
+      <GameManagement game={{ ...mockGame, status: "in-progress" }} team={mockTeam} onBack={vi.fn()} />
+    );
+    expect(mockDeleteQueuedSubstitution).not.toHaveBeenCalled();
+  });
+
+  it("still deletes leftover queued substitutions on game completion", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+      queuedSubstitutions: [staleQueueItem],
+    });
+    const { rerender } = renderWithRouter(
+      <GameManagement game={{ ...mockGame, status: "in-progress" }} team={mockTeam} onBack={vi.fn()} />
+    );
+
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "completed" },
+      queuedSubstitutions: [staleQueueItem],
+    });
+    rerender(<GameManagement game={{ ...mockGame, status: "completed" }} team={mockTeam} onBack={vi.fn()} />);
+
+    expect(mockDeleteQueuedSubstitution).toHaveBeenCalledWith("qs-1");
   });
 });
 
