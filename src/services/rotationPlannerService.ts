@@ -13,7 +13,7 @@ const client = generateClient<Schema>();
 export interface SimpleRoster {
   id: string;
   playerId: string;
-  playerNumber: number;
+  playerNumber?: number;
   preferredPositions?: string;
   /** Learned-position fallback ids (already resolved + capped by the
    * caller via getLearnedPositions/effectivePlayers), used only when this

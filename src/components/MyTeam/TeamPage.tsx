@@ -22,6 +22,11 @@ import {
   RosterPlayerValidationError,
 } from '../../services/management/rosterPlayerActions';
 import { rosterFormReducer, initialRosterForm } from '../managementReducers';
+import { GuestBadge } from '../GuestBadge';
+import { GuestPlayerFields } from '../GuestPlayerFields';
+import { RosterAddModeToggle } from '../RosterAddModeToggle';
+import { createPlayerOnRoster, parseOptionalPlayerNumbers, RosterValidationError } from '../../services/rosterService';
+import { formatJerseyPrefix } from '../../utils/playerUtils';
 import { getAvailableBirthYears } from '../../utils/rosterFilterUtils';
 import { FORMATION_TEMPLATES } from '../../../amplify/data/formation-templates';
 
@@ -64,6 +69,9 @@ export function TeamPage() {
   const [editingRosterId, setEditingRosterId] = useState<string | null>(null);
   const [rosterView, setRosterView] = useState<'roster' | 'positions'>('roster');
 
+  const guestFirstNameRef = useRef<HTMLInputElement | null>(null);
+  const guestSubmitInFlightRef = useRef(false);
+  const [isSubmittingGuest, setIsSubmittingGuest] = useState(false);
   const rosterAddModalRef = useRef<HTMLDivElement | null>(null);
   const rosterAddModalHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const rosterAddReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -91,6 +99,12 @@ export function TeamPage() {
     if (section) scrollToSection(section);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusParam]);
+
+  useEffect(() => {
+    if (rosterForm.isAdding && rosterForm.mode === 'guest') {
+      guestFirstNameRef.current?.focus();
+    }
+  }, [rosterForm.isAdding, rosterForm.mode]);
 
   const closeRosterAddModal = useCallback(() => {
     rosterDispatch({ type: 'RESET' });
@@ -235,14 +249,58 @@ export function TeamPage() {
 
   const handleAddPlayerToRoster = guardArchived(async () => {
     try {
+      const isGuest = rosterForm.markExistingAsGuest;
       await addPlayerToRoster(team.id, rosterForm, { players, teamRosters, teams: teamsForDisplay });
       rosterDispatch({ type: 'RESET' });
       setBirthYearFilters([]);
       trackEvent(AnalyticsEvents.PLAYER_ADDED_TO_ROSTER.category, AnalyticsEvents.PLAYER_ADDED_TO_ROSTER.action);
+      if (isGuest) {
+        trackEvent(AnalyticsEvents.GUEST_PLAYER_ADDED.category, AnalyticsEvents.GUEST_PLAYER_ADDED.action);
+      }
     } catch (error) {
       if (error instanceof RosterPlayerValidationError) { showWarning(error.message); return; }
       if (error instanceof Error && error.message === 'Team not found') { showError(error.message); return; }
       handleApiError(error, 'Failed to add player to roster');
+    }
+  });
+
+  const handleAddGuestToRoster = guardArchived(async () => {
+    if (guestSubmitInFlightRef.current) return;
+    if (!currentUserId) {
+      showError('User not authenticated');
+      return;
+    }
+    guestSubmitInFlightRef.current = true;
+    setIsSubmittingGuest(true);
+    try {
+      const { birthYear, jerseyNumber } = parseOptionalPlayerNumbers({
+        birthYear: rosterForm.guestBirthYear,
+        jerseyNumber: rosterForm.playerNumber,
+      });
+      await createPlayerOnRoster({
+        team,
+        currentUserId,
+        firstName: rosterForm.guestFirstName,
+        lastName: rosterForm.guestLastName,
+        birthYear,
+        jerseyNumber,
+        preferredPositionIds: rosterForm.preferredPositions,
+        isGuest: true,
+        existingNumbers: teamRosters.flatMap((r) =>
+          r.teamId === team.id && r.playerNumber != null ? [r.playerNumber] : []
+        ),
+      });
+      rosterDispatch({ type: 'RESET' });
+      trackEvent(AnalyticsEvents.GUEST_PLAYER_ADDED.category, AnalyticsEvents.GUEST_PLAYER_ADDED.action);
+    } catch (error) {
+      if (error instanceof RosterValidationError) {
+        showWarning(error.message);
+      } else {
+        handleApiError(error, 'Failed to add guest player');
+      }
+    } finally {
+      guestSubmitInFlightRef.current = false;
+      setIsSubmittingGuest(false);
     }
   });
 
@@ -441,6 +499,34 @@ export function TeamPage() {
             >
               <div className="create-form">
                 <h5 id="team-page-roster-add-title" tabIndex={-1} ref={rosterAddModalHeadingRef}>Add Player to Roster</h5>
+                <RosterAddModeToggle mode={rosterForm.mode} onChange={(mode) => rosterDispatch({ type: 'SET_MODE', mode })} />
+                {rosterForm.mode === 'guest' ? (
+                  <GuestPlayerFields
+                    idPrefix={`team-page-guest-${team.id}`}
+                    values={{
+                      firstName: rosterForm.guestFirstName,
+                      lastName: rosterForm.guestLastName,
+                      birthYear: rosterForm.guestBirthYear,
+                      jerseyNumber: rosterForm.playerNumber,
+                      preferredPositionIds: rosterForm.preferredPositions,
+                    }}
+                    positions={teamFormationPositions}
+                    disabled={isSubmittingGuest}
+                    firstNameRef={guestFirstNameRef}
+                    onFieldChange={(field, value) =>
+                      rosterDispatch({
+                        type: 'SET_FIELD',
+                        field: field === 'firstName' ? 'guestFirstName'
+                          : field === 'lastName' ? 'guestLastName'
+                          : field === 'birthYear' ? 'guestBirthYear'
+                          : 'playerNumber',
+                        value,
+                      })
+                    }
+                    onPositionsChange={(positions) => rosterDispatch({ type: 'SET_PREFERRED_POSITIONS', positions })}
+                  />
+                ) : (
+                <>
                 {(() => {
                   const availablePlayers = players.filter((p) => !teamRosterList.some((r) => r.playerId === p.id));
                   const years = getAvailableBirthYears(availablePlayers);
@@ -475,12 +561,20 @@ export function TeamPage() {
                 </select>
                 <input
                   type="number"
-                  placeholder="Player Number *"
+                  placeholder={rosterForm.markExistingAsGuest ? 'Player Number (optional)' : 'Player Number *'}
                   value={rosterForm.playerNumber}
                   onChange={(e) => rosterDispatch({ type: 'SET_FIELD', field: 'playerNumber', value: e.target.value })}
                   min="1"
                   max="99"
                 />
+                <label className="checkbox-label">
+                  <input
+                    type="checkbox"
+                    checked={rosterForm.markExistingAsGuest}
+                    onChange={(e) => rosterDispatch({ type: 'SET_MARK_EXISTING_AS_GUEST', value: e.target.checked })}
+                  />
+                  Mark as guest
+                </label>
                 {teamFormationPositions.length > 0 && (
                   <div className="checkbox-group">
                     <label className="group-label">Preferred Positions (optional)</label>
@@ -502,8 +596,16 @@ export function TeamPage() {
                     ))}
                   </div>
                 )}
+                </>
+                )}
                 <div className="form-actions">
-                  <button onClick={handleAddPlayerToRoster} className="btn-primary">Add</button>
+                  <button
+                    onClick={rosterForm.mode === 'guest' ? handleAddGuestToRoster : handleAddPlayerToRoster}
+                    className="btn-primary"
+                    disabled={isSubmittingGuest}
+                  >
+                    Add
+                  </button>
                   <button onClick={closeRosterAddModal} className="btn-secondary">Cancel</button>
                 </div>
               </div>
@@ -534,7 +636,7 @@ export function TeamPage() {
                         if (!player) return null;
                         return (
                           <div key={roster.id} className="position-player-tag">
-                            <span>#{roster.playerNumber} {player.firstName} {player.lastName}</span>
+                            <span>{formatJerseyPrefix(roster.playerNumber)}{player.firstName} {player.lastName}{roster.isGuest && <GuestBadge compact />}</span>
                             <button
                               type="button"
                               onClick={guardArchived(() => handleTogglePlayerPosition(roster.id, position.id, false))}
@@ -566,7 +668,7 @@ export function TeamPage() {
                         if (!player) return null;
                         return (
                           <option key={roster.id} value={roster.id}>
-                            #{roster.playerNumber} {player.firstName} {player.lastName}
+                            {formatJerseyPrefix(roster.playerNumber)}{player.firstName} {player.lastName}{roster.isGuest ? ' (Guest)' : ''}
                           </option>
                         );
                       })}
@@ -588,6 +690,8 @@ export function TeamPage() {
                   <div key={roster.id} className="create-form">
                     <input
                       type="number"
+                      aria-label={roster.isGuest ? 'Player number (optional)' : 'Player number'}
+                      placeholder={roster.isGuest ? 'Player Number (optional)' : 'Player Number'}
                       value={rosterForm.playerNumber}
                       onChange={(e) => rosterDispatch({ type: 'SET_FIELD', field: 'playerNumber', value: e.target.value })}
                       min="1"
@@ -602,7 +706,10 @@ export function TeamPage() {
               }
               return (
                 <div key={roster.id} className="roster-item">
-                  <span>#{roster.playerNumber} {player.firstName} {player.lastName}</span>
+                  <span>
+                    {formatJerseyPrefix(roster.playerNumber)}{player.firstName} {player.lastName}
+                    {roster.isGuest && <> <GuestBadge /></>}
+                  </span>
                   <div className="card-actions">
                     <button
                       className="btn-edit"

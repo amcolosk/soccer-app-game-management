@@ -7,6 +7,7 @@ import { formatPlayTime } from '../../utils/playTimeCalculations';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { TrackerFieldLineup } from './TrackerFieldLineup';
 import './FanMode.css';
+import { formatJerseyPrefix } from "../../utils/playerUtils";
 
 // Public, unauthenticated screen (`/track/:token`) — a non-coach helper's
 // sideline stat-entry page. Polls `getStatTrackerView` on the same
@@ -597,7 +598,7 @@ export function StatTrackerView() {
           <ul className="fan-mode-lineup__grid">
             {benchRoster.map((player) => (
               <li key={player.id} className="fan-mode-lineup__player">
-                <span className="fan-mode-lineup__name">#{player.playerNumber ?? '?'} {player.firstName} {player.lastName}</span>
+                <span className="fan-mode-lineup__name">{formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}</span>
               </li>
             ))}
           </ul>
@@ -755,7 +756,7 @@ function StatFlowSheet({
 
 function playerLabel(roster: RosterPlayer[], playerId: string | null, skipLabel = 'Skip / unknown player'): string {
   const player = playerId ? roster.find((p) => p.id === playerId) : null;
-  return player ? `#${player.playerNumber ?? '?'} ${player.firstName} ${player.lastName}` : skipLabel;
+  return player ? `${formatJerseyPrefix(player.playerNumber)}${player.firstName} ${player.lastName}` : skipLabel;
 }
 
 // Shown instead of the live player/keeper picker once a PARTIAL_WRITE has
@@ -812,7 +813,7 @@ function PlayerPickerStep({
         onClick={() => onChoose(player.id)}
         disabled={isSubmitting}
       >
-        #{player.playerNumber ?? '?'} {player.firstName} {player.lastName}
+        {formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}
       </button>
     );
   }

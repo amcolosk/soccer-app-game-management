@@ -21,6 +21,7 @@ import {
 } from "./lineupInteractionAdapter";
 import { exportLineupShapeLocally, type ExportBenchPlayer } from "./exportLineupShape";
 import { SoccerPitchSurface } from "../../shared/SoccerPitchSurface";
+import { formatJerseyPrefix } from "../../../utils/playerUtils";
 import { PreferredPositionBadge } from "../../shared/PreferredPositionBadge";
 
 interface LineupShapeViewProps {
@@ -508,7 +509,7 @@ export function LineupShapeView({
             const fitAbbr = selectedPositionId ? positionsById.get(selectedPositionId)?.abbreviation ?? "Fit" : "Fit";
             return (
               <li key={player.id} className="lineup-shape-view__bench-item">
-                <span>#{player.playerNumber ?? "?"} {player.firstName} {player.lastName}</span>
+                <span>{formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}</span>
                 <span>{formatPlayTime(playTimeSeconds, "short")}</span>
                 {fit && (
                   <span className="lineup-shape-view__bench-fit">
@@ -555,7 +556,7 @@ export function LineupShapeView({
                       onClick={() => void handleQuickReplacePlayer(player.id)}
                       disabled={quickReplaceStatus === "loading"}
                     >
-                      <span className="lineup-shape-view__quick-replace-player">#{player.playerNumber ?? "?"} {player.firstName} {player.lastName}</span>
+                      <span className="lineup-shape-view__quick-replace-player">{formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}</span>
                       <span className="lineup-shape-view__quick-replace-meta">{formatPlayTime(playTimeSeconds, "short")}</span>
                       {fit && (
                         <span className="lineup-shape-view__bench-fit">

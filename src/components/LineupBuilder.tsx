@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { getStatusColor, getStatusLabel } from './PlayerAvailabilityGrid';
 import { useAvailability } from '../contexts/AvailabilityContext';
+import { formatJerseyPrefix, formatJerseyNumber, NO_JERSEY_SORT_VALUE } from "../utils/playerUtils";
 import { getEffectivePreferredPositions } from '../utils/playTimeCalculations';
 import { PREFERRED_POSITION_MARK, formatPreferredPositionLabel } from '../utils/preferredPositionDisplay';
 
@@ -119,7 +120,7 @@ export function LineupBuilder({
                     draggable={!disabled}
                     onDragStart={() => !disabled && handleDragStart(assignedPlayer)}
                   >
-                    <span className="player-number">#{assignedPlayer.playerNumber || 0}</span>
+                    <span className="player-number">{formatJerseyNumber(assignedPlayer.playerNumber)}</span>
                     <span className="player-name-short">
                       {assignedPlayer.firstName} {assignedPlayer.lastName}
                     </span>
@@ -165,7 +166,7 @@ export function LineupBuilder({
                       if (aPreferred && !bPreferred) return -1;
                       if (!aPreferred && bPreferred) return 1;
                       // Then sort by player number
-                      return (a.playerNumber || 0) - (b.playerNumber || 0);
+                      return (a.playerNumber ?? NO_JERSEY_SORT_VALUE) - (b.playerNumber ?? NO_JERSEY_SORT_VALUE);
                     })
                     .map((player) => {
                       const preferredInfo = getPreferredPositionInfo(player);
@@ -180,7 +181,7 @@ export function LineupBuilder({
                           value={player.id}
                           title={preferredInfo?.source === 'learned' ? 'Based on recent play history, not a set preference' : undefined}
                         >
-                          {mark ? `${mark} ` : ''}#{player.playerNumber || 0} {player.firstName} {player.lastName}
+                          {mark ? `${mark} ` : ''}{formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}
                           {preferredInfo ? ` ${preferredInfo.text}` : ''}
                         </option>
                       );
@@ -217,7 +218,7 @@ export function LineupBuilder({
                       {getStatusLabel(status)}
                     </span>
                   )}
-                  <span className="player-number">#{player.playerNumber || 0}</span>
+                  <span className="player-number">{formatJerseyNumber(player.playerNumber)}</span>
                   <span className="player-name">
                     {player.firstName} {player.lastName}
                   </span>

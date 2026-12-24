@@ -2,6 +2,7 @@ import { formatPlayTime } from "../../utils/playTimeCalculations";
 import { parsePlannedSubstitutions } from "../../utils/gamePlannerTimeline";
 import { useUIVersion } from "../../contexts/UIVersionContext";
 import type { Game, GamePlan, PlannedRotation, PlayerWithRoster } from "./types";
+import { formatJerseyNumber } from "../../utils/playerUtils";
 
 interface CommandBandProps {
   gameState: Game;
@@ -136,9 +137,9 @@ export function CommandBand({
                     key={player.id}
                     className="command-band__rotation-chip"
                     onClick={onShowRotationModal}
-                    title={`#${player.playerNumber} due to rotate in`}
+                    title={`${formatJerseyNumber(player.playerNumber) || player.firstName} due to rotate in`}
                   >
-                    #{player.playerNumber}
+                    {formatJerseyNumber(player.playerNumber) || player.firstName}
                   </button>
                 ))}
                 {overflowChipCount > 0 && (

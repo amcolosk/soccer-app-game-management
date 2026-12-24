@@ -5,6 +5,7 @@ import {
   type TemplateMapResult,
 } from "../../utils/planTemplateUtils";
 import type { FormationPosition, PlayerWithRoster } from "./types";
+import { formatJerseyPrefix } from "../../utils/playerUtils";
 
 interface LineupTemplatesPanelProps {
   templates: LineupTemplate[] | undefined;
@@ -73,7 +74,7 @@ export function LineupTemplatesPanel({
   const playerLabel = (playerId: string) => {
     if (!playerId) return "Empty";
     const p = players.find((x) => x.id === playerId);
-    return p ? `#${p.playerNumber ?? "?"} ${p.firstName} ${p.lastName}` : "Not on roster";
+    return p ? `${formatJerseyPrefix(p.playerNumber)}${p.firstName} ${p.lastName}` : "Not on roster";
   };
   const positionLabel = (positionId: string) =>
     positions.find((p) => p.id === positionId)?.abbreviation ?? "?";

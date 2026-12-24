@@ -19,6 +19,8 @@ import type {
   LineupAssignment,
   Team,
 } from "./types";
+import { formatJerseyNumber } from "../../utils/playerUtils";
+import { GuestBadge } from "../GuestBadge";
 
 export interface PlannerLineupViewProps {
   /** Planner lineup: positionId → playerId (empty string or missing = unassigned) */
@@ -319,8 +321,8 @@ export function PlannerLineupView({
                       onDragStart={() => handleDragStart(assignedPlayer.id, pos.id)}
                       onDragEnd={clearDragSource}
                     >
-                      <span className="player-number">#{assignedPlayer.playerNumber || 0}</span>
-                      <span className="player-name-short">{getPlayerDisplayName(assignedPlayer)}</span>
+                      <span className="player-number">{formatJerseyNumber(assignedPlayer.playerNumber)}</span>
+                      <span className="player-name-short">{getPlayerDisplayName(assignedPlayer)}{assignedPlayer.isGuest && <GuestBadge compact />}</span>
                       {!isReadOnly && (
                         <button
                           type="button"
@@ -356,7 +358,7 @@ export function PlannerLineupView({
                         const { positionIds: effectivePositionIds, source } = getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
                         const isPreferred = effectivePositionIds.includes(pos.id);
                         const num = player.playerNumber != null ? `#${player.playerNumber} ` : "";
-                        const displayName = `${num}${getPlayerDisplayName(player)}`;
+                        const displayName = `${num}${getPlayerDisplayName(player)}${player.isGuest ? " (Guest)" : ""}`;
                         // <option> elements can't carry CSS/ARIA, so both the icon-shape
                         // mark and a word cue (for the learned case) must be plain text.
                         // The position is already fixed by this select, so the full
@@ -405,8 +407,11 @@ export function PlannerLineupView({
                       onDragStart={() => handleDragStart(player.id, null)}
                       onDragEnd={clearDragSource}
                     >
-                      <span className="player-number">#{player.playerNumber || 0}</span>
-                      <span className="player-name">{getPlayerDisplayName(player)}</span>
+                      <span className="player-number">{formatJerseyNumber(player.playerNumber)}</span>
+                      <span className="player-name">
+                        {getPlayerDisplayName(player)}
+                        {player.isGuest && <GuestBadge compact />}
+                      </span>
                       {preferredPositionInfo ? (
                         <span className="planner-lineup-view__preferred-positions">
                           <PreferredPositionBadge abbr={preferredPositionInfo.abbr} source={preferredPositionInfo.source} />

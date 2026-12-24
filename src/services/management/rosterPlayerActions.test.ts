@@ -78,6 +78,60 @@ describe('removePlayerFromRoster', () => {
   });
 });
 
+describe('addPlayerToRoster as guest', () => {
+  beforeEach(() => resetManagementHarness());
+
+  it('allows a blank number and omits playerNumber, setting isGuest', async () => {
+    const team = teamFixture({ id: 'team-1', coaches: ['user-1'] });
+    const player = playerFixture({ id: 'player-1', coaches: ['user-1'] });
+    await addPlayerToRoster(
+      'team-1',
+      { selectedPlayer: 'player-1', playerNumber: '', preferredPositions: [], markExistingAsGuest: true },
+      { players: [player], teamRosters: [], teams: [team] },
+    );
+    const args = managementModelMocks.TeamRoster.create.mock.calls[0][0];
+    expect(args).toEqual(expect.objectContaining({ isGuest: true }));
+    expect(args).not.toHaveProperty('playerNumber');
+  });
+
+  it('still requires a number for non-guests', async () => {
+    await expect(
+      addPlayerToRoster(
+        'team-1',
+        { selectedPlayer: 'player-1', playerNumber: '', preferredPositions: [] },
+        { players: [], teamRosters: [], teams: [teamFixture({ id: 'team-1' })] },
+      ),
+    ).rejects.toBeInstanceOf(RosterPlayerValidationError);
+  });
+
+  it('rejects an invalid guest number', async () => {
+    await expect(
+      addPlayerToRoster(
+        'team-1',
+        { selectedPlayer: 'player-1', playerNumber: '120', preferredPositions: [], markExistingAsGuest: true },
+        { players: [], teamRosters: [], teams: [teamFixture({ id: 'team-1' })] },
+      ),
+    ).rejects.toBeInstanceOf(RosterPlayerValidationError);
+  });
+});
+
+describe('updateRosterEntry for guests', () => {
+  beforeEach(() => resetManagementHarness());
+
+  it('lets a guest clear their number (writes null)', async () => {
+    const roster = { id: 'roster-1', teamId: 'team-1', playerId: 'player-1', playerNumber: 7, isGuest: true } as TeamRoster;
+    await updateRosterEntry(roster, { playerNumber: '', preferredPositions: [], editFirstName: 'Gus', editLastName: 'Guest' }, [roster]);
+    expect(managementModelMocks.TeamRoster.update).toHaveBeenCalledWith(expect.objectContaining({ id: 'roster-1', playerNumber: null }));
+  });
+
+  it('still requires a number for non-guests', async () => {
+    const roster = { id: 'roster-1', teamId: 'team-1', playerId: 'player-1', playerNumber: 7 } as TeamRoster;
+    await expect(
+      updateRosterEntry(roster, { playerNumber: '', preferredPositions: [], editFirstName: 'A', editLastName: 'B' }, [roster]),
+    ).rejects.toBeInstanceOf(RosterPlayerValidationError);
+  });
+});
+
 describe('updateRosterEntry', () => {
   beforeEach(() => resetManagementHarness());
 

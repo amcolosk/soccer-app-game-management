@@ -11,6 +11,11 @@ import {
   BIRTH_YEAR_MAX_FN,
 } from '../utils/validation';
 import { useConfirm } from './ConfirmModal';
+import { GuestBadge } from './GuestBadge';
+import { GuestPlayerFields } from './GuestPlayerFields';
+import { RosterAddModeToggle } from './RosterAddModeToggle';
+import { createPlayerOnRoster, parseOptionalPlayerNumbers, RosterValidationError } from '../services/rosterService';
+import { formatJerseyPrefix, formatJerseyNumber } from '../utils/playerUtils';
 import { deletePlayerCascade, deleteFormationCascade, getPlayerImpact } from '../services/cascadeDeleteService';
 import { removeDemoData } from '../services/demoDataService';
 import { isTeamOwner, isTeamOwnershipAssigned, formatArchivedOn } from '../utils/teamUtils';
@@ -203,6 +208,9 @@ export function Management() {
   // keyboard/focus contract, mirroring GameManagement.tsx's halftime injury
   // modal implementation exactly (ref on modal content, heading ref for
   // initial focus, return-focus ref for the trigger button).
+  const guestFirstNameRef = useRef<HTMLInputElement | null>(null);
+  const guestSubmitInFlightRef = useRef(false);
+  const [isSubmittingGuest, setIsSubmittingGuest] = useState(false);
   const rosterAddModalRef = useRef<HTMLDivElement | null>(null);
   const rosterAddModalHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const rosterAddReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -385,14 +393,64 @@ export function Management() {
 
   const handleAddPlayerToRoster = async (teamId: string) => {
     try {
+      const isGuest = rosterForm.markExistingAsGuest;
       await addPlayerToRoster(teamId, rosterForm, { players, teamRosters, teams });
       rosterDispatch({ type: 'RESET' });
       setBirthYearFilters([]);
       trackEvent(AnalyticsEvents.PLAYER_ADDED_TO_ROSTER.category, AnalyticsEvents.PLAYER_ADDED_TO_ROSTER.action);
+      if (isGuest) {
+        trackEvent(AnalyticsEvents.GUEST_PLAYER_ADDED.category, AnalyticsEvents.GUEST_PLAYER_ADDED.action);
+      }
     } catch (error) {
       if (error instanceof RosterPlayerValidationError) { showWarning(error.message); return; }
       if (error instanceof Error && error.message === 'Team not found') { showError(error.message); return; }
       handleApiError(error, 'Failed to add player to roster');
+    }
+  };
+
+  const handleAddGuestToRoster = async (teamId: string) => {
+    if (guestSubmitInFlightRef.current) return;
+    const team = teams.find(t => t.id === teamId);
+    if (!team) {
+      showError('Team not found');
+      return;
+    }
+    if (!currentUserId) {
+      showError('User not authenticated');
+      return;
+    }
+
+    guestSubmitInFlightRef.current = true;
+    setIsSubmittingGuest(true);
+    try {
+      const { birthYear, jerseyNumber } = parseOptionalPlayerNumbers({
+        birthYear: rosterForm.guestBirthYear,
+        jerseyNumber: rosterForm.playerNumber,
+      });
+      await createPlayerOnRoster({
+        team,
+        currentUserId,
+        firstName: rosterForm.guestFirstName,
+        lastName: rosterForm.guestLastName,
+        birthYear,
+        jerseyNumber,
+        preferredPositionIds: rosterForm.preferredPositions,
+        isGuest: true,
+        existingNumbers: teamRosters.flatMap(r =>
+          r.teamId === teamId && r.playerNumber != null ? [r.playerNumber] : []
+        ),
+      });
+      rosterDispatch({ type: 'RESET' });
+      trackEvent(AnalyticsEvents.GUEST_PLAYER_ADDED.category, AnalyticsEvents.GUEST_PLAYER_ADDED.action);
+    } catch (error) {
+      if (error instanceof RosterValidationError) {
+        showWarning(error.message);
+      } else {
+        handleApiError(error, 'Failed to add guest player');
+      }
+    } finally {
+      guestSubmitInFlightRef.current = false;
+      setIsSubmittingGuest(false);
     }
   };
 
@@ -430,6 +488,12 @@ export function Management() {
     rosterDispatch({ type: 'RESET' });
     setBirthYearFilters([]);
   };
+
+  useEffect(() => {
+    if (rosterForm.isAdding && rosterForm.mode === 'guest') {
+      guestFirstNameRef.current?.focus();
+    }
+  }, [rosterForm.isAdding, rosterForm.mode]);
 
   const closeRosterAddModal = useCallback(() => {
     rosterDispatch({ type: 'RESET' });
@@ -1247,7 +1311,7 @@ export function Management() {
                                         if (!player) return null;
                                         return (
                                           <div key={roster.id} className="position-player-tag">
-                                            <span>#{roster.playerNumber} {player.firstName} {player.lastName}</span>
+                                            <span>{formatJerseyPrefix(roster.playerNumber)}{player.firstName} {player.lastName}{roster.isGuest && <GuestBadge compact />}</span>
                                             <button
                                               type="button"
                                               onClick={() => handleTogglePlayerPosition(roster.id, position.id, false)}
@@ -1277,7 +1341,7 @@ export function Management() {
                                         if (!player) return null;
                                         return (
                                           <option key={roster.id} value={roster.id}>
-                                            #{roster.playerNumber} {player.firstName} {player.lastName}
+                                            {formatJerseyPrefix(roster.playerNumber)}{player.firstName} {player.lastName}{roster.isGuest ? ' (Guest)' : ''}
                                           </option>
                                         );
                                       })}
@@ -1321,6 +1385,34 @@ export function Management() {
                             >
                           <div className="create-form">
                             <h5 id="roster-add-modal-title" tabIndex={-1} ref={rosterAddModalHeadingRef}>Add Player to Roster</h5>
+                            <RosterAddModeToggle mode={rosterForm.mode} onChange={(mode) => rosterDispatch({ type: 'SET_MODE', mode })} />
+                            {rosterForm.mode === 'guest' ? (
+                              <GuestPlayerFields
+                                idPrefix={`mgmt-guest-${team.id}`}
+                                values={{
+                                  firstName: rosterForm.guestFirstName,
+                                  lastName: rosterForm.guestLastName,
+                                  birthYear: rosterForm.guestBirthYear,
+                                  jerseyNumber: rosterForm.playerNumber,
+                                  preferredPositionIds: rosterForm.preferredPositions,
+                                }}
+                                positions={getTeamFormationPositions(team.id)}
+                                disabled={isSubmittingGuest}
+                                firstNameRef={guestFirstNameRef}
+                                onFieldChange={(field, value) =>
+                                  rosterDispatch({
+                                    type: 'SET_FIELD',
+                                    field: field === 'firstName' ? 'guestFirstName'
+                                      : field === 'lastName' ? 'guestLastName'
+                                      : field === 'birthYear' ? 'guestBirthYear'
+                                      : 'playerNumber',
+                                    value,
+                                  })
+                                }
+                                onPositionsChange={(positions) => rosterDispatch({ type: 'SET_PREFERRED_POSITIONS', positions })}
+                              />
+                            ) : (
+                            <>
                             {(() => {
                               const availablePlayers = players.filter(p => !teamRosterList.some(r => r.playerId === p.id));
                               const years = getAvailableBirthYears(availablePlayers);
@@ -1373,12 +1465,20 @@ export function Management() {
                             </select>
                             <input
                               type="number"
-                              placeholder="Player Number *"
+                              placeholder={rosterForm.markExistingAsGuest ? 'Player Number (optional)' : 'Player Number *'}
                               value={rosterForm.playerNumber}
                               onChange={(e) => rosterDispatch({ type: 'SET_FIELD', field: 'playerNumber', value: e.target.value })}
                               min="1"
                               max="99"
                             />
+                            <label className="checkbox-label">
+                              <input
+                                type="checkbox"
+                                checked={rosterForm.markExistingAsGuest}
+                                onChange={(e) => rosterDispatch({ type: 'SET_MARK_EXISTING_AS_GUEST', value: e.target.checked })}
+                              />
+                              Mark as guest
+                            </label>
                             {getTeamFormationPositions(team.id).length > 0 && (
                               <div className="checkbox-group">
                                 <label className="group-label">Preferred Positions (optional)</label>
@@ -1400,8 +1500,14 @@ export function Management() {
                                 ))}
                               </div>
                             )}
+                            </>
+                            )}
                             <div className="form-actions">
-                              <button onClick={() => handleAddPlayerToRoster(team.id)} className="btn-primary">
+                              <button
+                                onClick={() => rosterForm.mode === 'guest' ? handleAddGuestToRoster(team.id) : handleAddPlayerToRoster(team.id)}
+                                className="btn-primary"
+                                disabled={isSubmittingGuest}
+                              >
                                 Add
                               </button>
                               <button
@@ -1429,7 +1535,7 @@ export function Management() {
                               if (isEditingRoster) {
                                 return (
                                   <div key={roster.id} className="create-form" style={{ marginBottom: '0.25rem' }}>
-                                    <h5>Edit Roster Entry</h5>
+                                    <h5>Edit Roster Entry {roster.isGuest && <GuestBadge />}</h5>
                                     <label>
                                       First Name *
                                       <input
@@ -1449,7 +1555,7 @@ export function Management() {
                                       />
                                     </label>
                                     <label>
-                                      Player Number *
+                                      {roster.isGuest ? 'Player Number (optional)' : 'Player Number *'}
                                       <input
                                         type="number"
                                         placeholder="Player Number"
@@ -1502,7 +1608,8 @@ export function Management() {
                                   borderRadius: '4px'
                                 }}>
                                   <span>
-                                    #{roster.playerNumber} {player.firstName} {player.lastName}
+                                    {formatJerseyPrefix(roster.playerNumber)}{player.firstName} {player.lastName}
+                                    {roster.isGuest && <> <GuestBadge /></>}
                                   </span>
                                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                                     <button
@@ -1901,7 +2008,7 @@ export function Management() {
                 const playerRosters = teamRosters.filter(r => r.playerId === player.id);
                 const teamsList = playerRosters.map(r => {
                   const team = teams.find(t => t.id === r.teamId);
-                  return team ? `${team.name} #${r.playerNumber}` : '';
+                  return team ? `${team.name} ${formatJerseyNumber(r.playerNumber)}`.trim() : '';
                 }).filter(Boolean).join(', ');
                 const isSwiped = swipedItemId === player.id;
                 const isEditing = playerForm.editing?.id === player.id;

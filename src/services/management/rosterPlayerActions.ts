@@ -2,7 +2,7 @@ import { generateClient } from 'aws-amplify/data';
 import type { Schema } from '../../../amplify/data/resource';
 import type { Player, Team, TeamRoster } from '../../types/schema';
 import { togglePreferredPosition } from '../../utils/gameCalculations';
-import { parseBirthYear, BIRTH_YEAR_MIN, BIRTH_YEAR_MAX_FN } from '../../utils/validation';
+import { parseBirthYear, BIRTH_YEAR_MIN, BIRTH_YEAR_MAX_FN, parseJerseyNumber, isPlayerNumberUnique } from '../../utils/validation';
 import { logError } from '../../utils/errorHandler';
 
 const client = generateClient<Schema>();
@@ -14,6 +14,8 @@ interface RosterAddFormValues {
   selectedPlayer: string;
   playerNumber: string;
   preferredPositions: string[];
+  /** Existing player being added as a guest: jersey number becomes optional. */
+  markExistingAsGuest?: boolean;
 }
 
 /**
@@ -29,12 +31,16 @@ export async function addPlayerToRoster(
   form: RosterAddFormValues,
   context: { players: Player[]; teamRosters: TeamRoster[]; teams: Team[] },
 ): Promise<TeamRoster> {
-  if (!form.selectedPlayer || !form.playerNumber.trim()) {
-    throw new RosterPlayerValidationError('Please select a player and enter a player number');
+  const isGuest = form.markExistingAsGuest === true;
+  if (!form.selectedPlayer || (!isGuest && !form.playerNumber.trim())) {
+    throw new RosterPlayerValidationError(
+      isGuest ? 'Please select a player' : 'Please select a player and enter a player number',
+    );
   }
 
-  const num = parseInt(form.playerNumber);
-  if (isNaN(num) || num < 1 || num > 99) {
+  // undefined = blank (allowed for guests only), null = invalid
+  const num = parseJerseyNumber(form.playerNumber);
+  if (num === null) {
     throw new RosterPlayerValidationError('Please enter a valid player number (1-99)');
   }
 
@@ -42,7 +48,7 @@ export async function addPlayerToRoster(
     throw new RosterPlayerValidationError('This player is already on the team roster');
   }
 
-  if (context.teamRosters.some(r => r.teamId === teamId && r.playerNumber === num)) {
+  if (!isPlayerNumberUnique(num, teamId, context.teamRosters)) {
     throw new RosterPlayerValidationError('This player number is already in use on this team');
   }
 
@@ -55,7 +61,9 @@ export async function addPlayerToRoster(
   const createRosterResponse = await client.models.TeamRoster.create({
     teamId,
     playerId: form.selectedPlayer,
-    playerNumber: num,
+    // Omit rather than send null when a guest has no number.
+    ...(num !== undefined ? { playerNumber: num } : {}),
+    ...(isGuest ? { isGuest: true } : {}),
     preferredPositions: form.preferredPositions.length > 0
       ? form.preferredPositions.join(', ')
       : undefined,
@@ -113,16 +121,18 @@ export async function updateRosterEntry(
   form: RosterEditFormValues,
   teamRosters: TeamRoster[],
 ): Promise<void> {
-  if (!form.playerNumber.trim()) {
+  // A guest's number is optional; everyone else still needs one.
+  if (roster.isGuest !== true && !form.playerNumber.trim()) {
     throw new RosterPlayerValidationError('Please enter a player number');
   }
 
-  const num = parseInt(form.playerNumber);
-  if (isNaN(num) || num < 1 || num > 99) {
+  // undefined = blank (guest clearing the number), null = invalid
+  const num = parseJerseyNumber(form.playerNumber);
+  if (num === null) {
     throw new RosterPlayerValidationError('Player number must be between 1 and 99');
   }
 
-  if (teamRosters.some(r => r.teamId === roster.teamId && r.playerNumber === num && r.id !== roster.id)) {
+  if (!isPlayerNumberUnique(num, roster.teamId, teamRosters, roster.id)) {
     throw new RosterPlayerValidationError('This player number is already in use on this team');
   }
 
@@ -138,7 +148,7 @@ export async function updateRosterEntry(
 
   await client.models.TeamRoster.update({
     id: roster.id,
-    playerNumber: num,
+    playerNumber: num ?? null,
     preferredPositions: form.preferredPositions.length > 0
       ? form.preferredPositions.join(', ')
       : undefined,

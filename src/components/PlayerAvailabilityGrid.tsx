@@ -3,6 +3,7 @@ import { updatePlayerAvailability } from "../services/rotationPlannerService";
 import { useAvailability } from "../contexts/AvailabilityContext";
 import { handleApiError } from "../utils/errorHandler";
 import { trackEvent, AnalyticsEvents } from "../utils/analytics";
+import { formatJerseyNumber, formatJerseyPrefix } from "../utils/playerUtils";
 
 interface Player {
   id: string;
@@ -295,7 +296,7 @@ export function PlayerAvailabilityGrid({
             return (
               <li key={player.id} className="availability-exception-row">
                 <span className="player-info">
-                  <span className="player-number">#{player.playerNumber}</span>
+                  <span className="player-number">{formatJerseyNumber(player.playerNumber)}</span>
                   <span className="player-name">{playerDisplayName(player)}</span>
                 </span>
                 <button
@@ -361,7 +362,7 @@ export function PlayerAvailabilityGrid({
                     {availablePlayers.map((player) => (
                       <li key={player.id}>
                         <button type="button" onClick={() => choosePlayer(player.id)}>
-                          #{player.playerNumber} {playerDisplayName(player)}
+                          {formatJerseyPrefix(player.playerNumber)}{playerDisplayName(player)}
                         </button>
                       </li>
                     ))}

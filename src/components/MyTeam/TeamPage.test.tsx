@@ -44,6 +44,12 @@ vi.mock('../../services/management/rosterPlayerActions', async () => {
   return { ...actual, addPlayerToRoster: mockAddPlayerToRoster, togglePlayerPreferredPosition: mockTogglePlayerPreferredPosition };
 });
 
+const mockCreatePlayerOnRoster = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+vi.mock('../../services/rosterService', async () => {
+  const actual = await vi.importActual<typeof import('../../services/rosterService')>('../../services/rosterService');
+  return { ...actual, createPlayerOnRoster: mockCreatePlayerOnRoster };
+});
+
 function renderTeamPage(team: ReturnType<typeof teamFixture>, context: Partial<MyTeamOutletContext> = {}) {
   const fullContext: MyTeamOutletContext = {
     teams: [team], players: [], teamRosters: [], formations: [], formationPositions: [],
@@ -265,6 +271,53 @@ describe('TeamPage', () => {
       expect.objectContaining({ preferredPositions: ['position-1'] }),
       expect.anything(),
     );
+  });
+
+  describe('guest players', () => {
+    it('adds a new guest from the roster-add modal without a jersey number', async () => {
+      const user = userEvent.setup();
+      const team = teamFixture({ id: 'team-1' });
+      renderTeamPage(team);
+
+      await user.click(screen.getByRole('button', { name: /\+ add player to roster/i }));
+      const dialog = screen.getByRole('dialog', { name: /add player to roster/i });
+      await user.click(within(dialog).getByRole('radio', { name: /new guest player/i }));
+      await user.type(within(dialog).getByLabelText(/first name/i), 'Sam');
+      await user.type(within(dialog).getByLabelText(/last name/i), 'Lee');
+      await user.click(within(dialog).getByRole('button', { name: /^add$/i }));
+
+      expect(mockCreatePlayerOnRoster).toHaveBeenCalledWith(
+        expect.objectContaining({ firstName: 'Sam', lastName: 'Lee', isGuest: true, jerseyNumber: undefined }),
+      );
+    });
+
+    it('passes markExistingAsGuest through when marking an existing player as a guest', async () => {
+      const user = userEvent.setup();
+      const team = teamFixture({ id: 'team-1' });
+      const player = playerFixture({ id: 'player-1', firstName: 'Alex', lastName: 'Riley' });
+      renderTeamPage(team, { players: [player] });
+
+      await user.click(screen.getByRole('button', { name: /\+ add player to roster/i }));
+      const dialog = screen.getByRole('dialog', { name: /add player to roster/i });
+      await user.selectOptions(within(dialog).getAllByRole('combobox')[0], 'player-1');
+      await user.click(within(dialog).getByLabelText(/mark as guest/i));
+      await user.click(within(dialog).getByRole('button', { name: /^add$/i }));
+
+      expect(mockAddPlayerToRoster).toHaveBeenCalledWith(
+        'team-1',
+        expect.objectContaining({ markExistingAsGuest: true }),
+        expect.anything(),
+      );
+    });
+
+    it('shows a Guest badge and no "#" for a guest without a number', () => {
+      const team = teamFixture({ id: 'team-1' });
+      const player = playerFixture({ id: 'player-1', firstName: 'Gus', lastName: 'Guest' });
+      const roster = teamRosterFixture({ id: 'roster-1', teamId: 'team-1', playerId: 'player-1', playerNumber: undefined, isGuest: true });
+      renderTeamPage(team, { players: [player], teamRosters: [roster] });
+      expect(screen.getByText('Guest')).toBeInTheDocument();
+      expect(screen.getByText(/gus guest/i).textContent).not.toMatch(/#|undefined/);
+    });
   });
 
   // ===========================================================================

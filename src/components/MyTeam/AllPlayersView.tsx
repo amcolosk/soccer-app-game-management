@@ -13,6 +13,7 @@ import { handleApiError } from '../../utils/errorHandler';
 import { trackEvent, AnalyticsEvents } from '../../utils/analytics';
 import { BIRTH_YEAR_MIN, BIRTH_YEAR_MAX_FN } from '../../utils/validation';
 import type { Player } from '../../types/schema';
+import { formatJerseyNumber } from '../../utils/playerUtils';
 
 const BIRTH_YEAR_MAX = BIRTH_YEAR_MAX_FN();
 
@@ -137,7 +138,7 @@ export function AllPlayersView() {
           const playerRosters = teamRosters.filter((r) => r.playerId === player.id);
           const teamsList = playerRosters.map((r) => {
             const team = teams.find((t) => t.id === r.teamId);
-            return team ? `${team.name} #${r.playerNumber}` : '';
+            return team ? `${team.name} ${formatJerseyNumber(r.playerNumber)}`.trim() : '';
           }).filter(Boolean).join(', ');
           const isEditing = playerForm.editing?.id === player.id;
 
