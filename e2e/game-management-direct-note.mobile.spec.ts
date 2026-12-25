@@ -664,7 +664,8 @@ test.describe('Action row parity — tablet/desktop', () => {
 // — same pattern "Action row parity — tablet/desktop" above already uses.
 // ─────────────────────────────────────────────────────────────────────────
 test.describe('In-game chrome collapse (Interface Mode "new") — Mobile', () => {
-  test.use({ ...devices['iPhone 12'], browserName: 'chromium' });
+  // Already iPhone 12/chromium via the file-level test.use() above — browserName
+  // can't be re-set inside a describe block (forces a new worker, Playwright error).
 
   test.beforeEach(async ({ page }) => {
     // Stored default for a fresh browser context is 'new' (UIVersionContext's
@@ -723,7 +724,8 @@ test.describe('In-game chrome collapse (Interface Mode "new") — Mobile', () =>
 });
 
 test.describe('In-game chrome collapse (Interface Mode "classic") — Mobile', () => {
-  test.use({ ...devices['iPhone 12'], browserName: 'chromium' });
+  // Already iPhone 12/chromium via the file-level test.use() above — browserName
+  // can't be re-set inside a describe block (forces a new worker, Playwright error).
 
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
