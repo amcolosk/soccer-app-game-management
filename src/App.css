@@ -43,7 +43,7 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: white;
+  background: var(--card-background);
   border-top: 2px solid var(--border-color);
   display: flex;
   justify-content: space-around;
@@ -1224,7 +1224,7 @@
 .game-card-actions {
   border-top: 2px solid var(--border-color);
   padding: 0.75rem 1.5rem;
-  background: #f9fafb;
+  background: var(--hover-background);
   display: flex;
   gap: 0.5rem;
 }
@@ -1265,7 +1265,7 @@
 
 .game-card.active-game {
   border-color: var(--primary-green);
-  background: linear-gradient(to right, #f0f9f4, var(--card-background));
+  background: linear-gradient(to right, var(--status-success-bg-hover), var(--card-background));
 }
 
 .game-card.completed-game {
