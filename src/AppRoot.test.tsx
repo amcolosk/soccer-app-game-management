@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 
 const mockSkipVerification = vi.fn();
+const mockFetchAuthSession = vi.fn();
 let mockAuth: { authStatus: string; route: string };
 let latestLocationState: unknown;
 
@@ -32,6 +33,9 @@ vi.mock('@aws-amplify/ui-react', () => {
   };
 });
 vi.mock('@aws-amplify/ui-react/styles.css', () => ({}));
+vi.mock('aws-amplify/auth', () => ({
+  fetchAuthSession: (...args: unknown[]) => mockFetchAuthSession(...args),
+}));
 vi.mock('./App', () => ({ default: () => <div>app-shell</div> }));
 vi.mock('./components/LandingPage', () => ({ LandingPage: () => <div>landing-page</div> }));
 vi.mock('./components/UpdatePrompt', () => ({ UpdatePrompt: () => null }));
@@ -41,6 +45,8 @@ import AppRoot from './AppRoot';
 describe('AppRoot', () => {
   beforeEach(() => {
     mockSkipVerification.mockClear();
+    mockFetchAuthSession.mockReset();
+    mockFetchAuthSession.mockResolvedValue({});
   });
 
   it('skips the Authenticator verifyUser step once authenticated so SIGN_OUT is not ignored', () => {
@@ -96,5 +102,85 @@ describe('AppRoot', () => {
 
     expect(screen.getByText('landing-page')).toBeInTheDocument();
     expect(latestLocationState).toBeNull();
+  });
+
+  // Issue #164: a fast sign-out -> sign-in cycle on the same tab can leave
+  // Amplify's token cache resolving the outgoing coach's identity for a
+  // brief window after `authStatus` already reads 'authenticated' for the
+  // incoming one. The tests below cover the resulting session-refresh gate.
+  describe('post-sign-in session refresh gate (issue #164)', () => {
+    it('does not force a session refresh on an ordinary cold-start sign-in', () => {
+      mockAuth = { authStatus: 'authenticated', route: 'authenticated' };
+      renderAppRoot();
+
+      expect(screen.getByText('app-shell')).toBeInTheDocument();
+      expect(mockFetchAuthSession).not.toHaveBeenCalled();
+    });
+
+    it('forces a fresh token before rendering the app after a sign-out/sign-in cycle on the same tab', async () => {
+      let resolveSession: (value: unknown) => void = () => {};
+      mockFetchAuthSession.mockReturnValueOnce(new Promise((resolve) => { resolveSession = resolve; }));
+
+      mockAuth = { authStatus: 'authenticated', route: 'authenticated' };
+      const { rerender } = renderAppRoot(['/']);
+      expect(screen.getByText('app-shell')).toBeInTheDocument();
+
+      mockAuth = { authStatus: 'unauthenticated', route: 'signOut' };
+      rerender(
+        <MemoryRouter initialEntries={['/']}>
+          <LocationProbe />
+          <AppRoot />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText('landing-page')).toBeInTheDocument();
+
+      // A different coach signs in on the same tab. The app must not render
+      // until the forced refresh settles (closing the #164 race window).
+      mockAuth = { authStatus: 'authenticated', route: 'authenticated' };
+      rerender(
+        <MemoryRouter initialEntries={['/']}>
+          <LocationProbe />
+          <AppRoot />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByText('app-shell')).not.toBeInTheDocument();
+      expect(mockFetchAuthSession).toHaveBeenCalledWith({ forceRefresh: true });
+
+      resolveSession({});
+      await waitFor(() => expect(screen.getByText('app-shell')).toBeInTheDocument());
+    });
+
+    it('still renders the app if the forced refresh is slow or fails, so a coach with poor/no signal is never stuck', async () => {
+      vi.useFakeTimers();
+      try {
+        // Never resolves -- simulates no signal at the field.
+        mockFetchAuthSession.mockReturnValueOnce(new Promise(() => {}));
+
+        mockAuth = { authStatus: 'authenticated', route: 'authenticated' };
+        const { rerender } = renderAppRoot(['/']);
+
+        mockAuth = { authStatus: 'unauthenticated', route: 'signOut' };
+        rerender(
+          <MemoryRouter initialEntries={['/']}>
+            <LocationProbe />
+            <AppRoot />
+          </MemoryRouter>,
+        );
+
+        mockAuth = { authStatus: 'authenticated', route: 'authenticated' };
+        rerender(
+          <MemoryRouter initialEntries={['/']}>
+            <LocationProbe />
+            <AppRoot />
+          </MemoryRouter>,
+        );
+        expect(screen.queryByText('app-shell')).not.toBeInTheDocument();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+        expect(screen.getByText('app-shell')).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });
