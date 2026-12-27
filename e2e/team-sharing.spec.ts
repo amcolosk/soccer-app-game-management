@@ -999,10 +999,15 @@ test.describe.serial('Team Sharing and Collaboration', () => {
 
     expect(gameStarted).toBe(true);
 
-    const goalsTab = page.getByRole('tab', { name: 'Goals' });
-    if (await goalsTab.isVisible({ timeout: 2000 }).catch(() => false)) {
-      await goalsTab.click();
+    const notesTab = page.getByRole('tab', { name: 'Notes' });
+    if (await notesTab.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await notesTab.click();
       await page.waitForTimeout(UI_TIMING.QUICK);
+      const gameLogTab = page.getByRole('tab', { name: 'Game Log' });
+      if (await gameLogTab.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await gameLogTab.click();
+        await page.waitForTimeout(UI_TIMING.QUICK);
+      }
     }
 
     const opponentGoalButton = page.getByRole('button', { name: /Goal -/ }).last();

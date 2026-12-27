@@ -76,8 +76,10 @@ async function runGame(page: Page, gameNumber: number = 1) {
   // Add test time to 5 minutes
   await advanceGameClockTo(page, 5);
   
-  // Navigate to Goals tab to record a goal
-  await page.getByRole('tab', { name: 'Goals' }).click();
+  // Navigate to Notes tab's Game Log section to record a goal
+  await page.getByRole('tab', { name: 'Notes' }).click();
+  await page.waitForTimeout(UI_TIMING.QUICK);
+  await page.getByRole('tab', { name: 'Game Log' }).click();
   await page.waitForTimeout(UI_TIMING.QUICK);
 
   // Record a goal for us (vary by game)
@@ -271,8 +273,10 @@ async function runGame(page: Page, gameNumber: number = 1) {
   // Add time in second half to 25 minutes
   await advanceGameClockTo(page, 25);
 
-  // Navigate to Goals tab for recording goal
-  await page.getByRole('tab', { name: 'Goals' }).click();
+  // Navigate to Notes tab's Game Log section for recording goal
+  await page.getByRole('tab', { name: 'Notes' }).click();
+  await page.waitForTimeout(UI_TIMING.QUICK);
+  await page.getByRole('tab', { name: 'Game Log' }).click();
   await page.waitForTimeout(UI_TIMING.QUICK);
 
   // Record another goal (second goal of the game)
