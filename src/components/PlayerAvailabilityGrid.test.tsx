@@ -107,13 +107,13 @@ describe("PlayerAvailabilityGrid — exceptions list", () => {
     expect(within(rows[0] as HTMLElement).getByText("Absent")).toBeInTheDocument();
   });
 
-  it('Undo calls updatePlayerAvailability with "available" and clears both window minutes, and fires AVAILABILITY_MARKED', async () => {
+  it('"Mark Available" calls updatePlayerAvailability with "available" and clears both window minutes, and fires AVAILABILITY_MARKED', async () => {
     const user = userEvent.setup();
     mockUpdate.mockResolvedValue(undefined);
     mockAvailabilityByPlayer({ p1: "absent" });
 
     render(<PlayerAvailabilityGrid {...defaultProps} />);
-    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: "Mark Available" }));
 
     expect(mockUpdate).toHaveBeenCalledWith(
       "game-1", "p1", "available", undefined, ["coach-1"], null, null
@@ -263,7 +263,7 @@ describe("PlayerAvailabilityGrid — per-player pending guard", () => {
     mockAvailabilityByPlayer({ p1: "absent" });
 
     render(<PlayerAvailabilityGrid {...defaultProps} />);
-    const undoButton = screen.getByRole("button", { name: "Undo" });
+    const undoButton = screen.getByRole("button", { name: "Mark Available" });
 
     await user.click(undoButton);
     expect(undoButton).toBeDisabled();
