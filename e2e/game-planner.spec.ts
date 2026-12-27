@@ -19,6 +19,7 @@ import {
   clickManagementTab,
   createFormation,
   createTeam,
+  pinClassicUIVersion,
   UI_TIMING,
   closePWAPrompt,
   closeWelcomeModal,
@@ -222,6 +223,11 @@ async function startGameFromScheduled(page: Page) {
 }
 
 async function setupTestData(page: Page) {
+  // cleanupTestData/clickManagementTab/createFormation/createTeam below drive
+  // Management.tsx's own selectors directly — only present under 'classic'
+  // now that the stored default ('new') renders the My Team hub at /manage.
+  // See pinClassicUIVersion.
+  await pinClassicUIVersion(page);
   await navigateToApp(page);
   await cleanupTestData(page);
 

@@ -9,6 +9,7 @@ import {
   createFormation,
   createTeam,
   handleConfirmDialog,
+  pinClassicUIVersion,
   UI_TIMING,
 } from './helpers';
 import { TEST_USERS, TEST_CONFIG } from '../test-config';
@@ -634,7 +635,13 @@ test.describe('Soccer App Full Workflow', () => {
     test.setTimeout(TEST_CONFIG.timeout.long); // 5 minutes for full workflow
     
     console.log('\n=== Starting E2E Test Suite ===\n');
-    
+
+    // cleanupTestData/createFormation/createTeam below drive Management.tsx's
+    // own selectors directly — only present under 'classic' now that the
+    // stored default ('new') renders the My Team hub at /manage. See
+    // pinClassicUIVersion.
+    await pinClassicUIVersion(page);
+
     // Step 1: Login
     console.log('Step 1: Login');
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
@@ -757,6 +764,10 @@ test.describe('Soccer App Full Workflow', () => {
 
   test('Injury workflow filters and restores bench player eligibility', async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
+
+    // See pinClassicUIVersion — cleanupTestData/createFormation/createTeam
+    // below only work under 'classic'.
+    await pinClassicUIVersion(page);
 
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
 
