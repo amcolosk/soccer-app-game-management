@@ -2820,7 +2820,11 @@
 
 .player-name-small {
   flex: 1;
+  min-width: 0;
   font-size: 0.9em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .btn-remove-small {
@@ -3230,6 +3234,16 @@
   margin-top: 0.5rem;
   width: 100%;
   transition: background-color 0.2s;
+}
+
+/* Reused inline (next to the player name) in the Field tab's assigned-player
+   row — the block/full-width styles above are for its other, standalone use
+   and overflow the row, worse with longer names. */
+.assigned-player .player-actions .btn-substitute {
+  width: auto;
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 0.35rem 0.5rem;
 }
 
 .btn-substitute:hover {
@@ -6349,7 +6363,7 @@
   right: 0;
   width: 20px;
   flex: 0 0 20px;
-  background: linear-gradient(to left, rgba(245, 248, 245, 0.95), rgba(245, 248, 245, 0));
+  background: linear-gradient(to left, var(--card-background), transparent);
   pointer-events: none;
 }
 
