@@ -3944,14 +3944,14 @@
   justify-content: space-between;
   padding: 0.75rem;
   border-radius: 6px;
-  background: white;
-  border: 1px solid #e0e0e0;
+  background: var(--card-background);
+  border: 1px solid var(--border-color);
   margin-bottom: 0.5rem;
 }
 
 .sub-player-item.recommended {
-  background: #fff9e6;
-  border: 2px solid #ffd700;
+  background: var(--status-warning-bg);
+  border: 2px solid var(--status-warning-border);
   box-shadow: 0 2px 4px rgba(255, 215, 0, 0.2);
 }
 
@@ -4837,13 +4837,13 @@
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  background: #f9fafb;
+  background: var(--card-background);
   transition: all 0.2s;
 }
 
 .position-slot:hover {
   border-color: var(--primary-green);
-  background: #f0f9f4;
+  background: var(--status-success-bg-hover);
 }
 
 .position-label {
@@ -4859,7 +4859,7 @@
   align-items: center;
   gap: 0.4rem;
   padding: 0.4rem 0.6rem;
-  background: white;
+  background: var(--card-background);
   border: 2px solid var(--primary-green);
   border-radius: 6px;
   cursor: move;
@@ -5180,7 +5180,7 @@
 }
 
 .lineup-position-card {
-  background: #f9fafb;
+  background: var(--card-background);
   border: 1px solid var(--border-color);
   border-radius: 6px;
   overflow: hidden;
@@ -5189,31 +5189,31 @@
 
 .lineup-position-card.subbing-out {
   border-color: #f44336;
-  background: #fff5f5;
+  background: var(--status-error-bg);
 }
 
 .lineup-position-card.subbing-in {
   border-color: var(--primary-green);
-  background: #f0f9f4;
+  background: var(--status-success-bg-hover);
 }
 
 .position-header {
-  background: #e0e0e0;
+  background: var(--border-color);
   padding: 0.25rem 0.5rem;
   font-weight: bold;
   font-size: 0.85rem;
   text-align: center;
-  color: var(--text-color);
+  color: var(--text-primary);
 }
 
 .lineup-position-card.subbing-out .position-header {
-  background: #ffcdd2;
-  color: #c62828;
+  background: var(--danger-red);
+  color: white;
 }
 
 .lineup-position-card.subbing-in .position-header {
-  background: #c8e6c9;
-  color: #2e7d32;
+  background: var(--primary-green);
+  color: white;
 }
 
 .player-content {
@@ -5442,13 +5442,23 @@
   flex-direction: column;
   gap: 0.75rem;
   margin: 1rem 0;
+  padding: 0;
+  list-style: none;
   max-height: 400px;
   overflow-y: auto;
 }
 
+.previous-games-list li {
+  width: 100%;
+}
+
+.previous-games-list .game-option {
+  width: 100%;
+}
+
 .game-option {
   padding: 1rem;
-  background: white;
+  background: var(--card-background);
   border: 2px solid var(--border-color);
   border-radius: 8px;
   cursor: pointer;
@@ -5458,7 +5468,7 @@
 
 .game-option:hover {
   border-color: var(--primary-green);
-  background: #f0f9f4;
+  background: var(--status-success-bg-hover);
 }
 
 .game-option .game-info {
