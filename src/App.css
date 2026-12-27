@@ -1,8 +1,28 @@
+/* Bare <a>/<Link> elements (no class) otherwise fall back to the browser's
+   default blue/purple link colors, which have no contrast against the dark
+   theme's near-black --background -- e.g. "Manage Players →" / "Manage
+   Formations →" and "← Back to My Team". Give them the same green already
+   used by every explicitly-classed link in the app. (Re-added: dropped by
+   PR #226's merge-conflict resolution, see the .app-header comment below.) */
+a {
+  color: var(--primary-green);
+}
+
+a:visited {
+  color: var(--primary-green);
+}
+
 .app-container {
   max-width: 900px;
   margin: 0 auto;
   padding: 1rem;
-  padding-bottom: 5rem; /* Space for bottom nav */
+  /* Space for bottom nav, plus — on the routes where the global live-game
+     banner can render (/reports, /manage; it's route-suppressed elsewhere,
+     see useLiveGameBanner.ts) — its own JS-measured height, so the fixed
+     banner never overlaps scrollable content. Phase 3 Item 1. (Re-added:
+     dropped by PR #226's merge-conflict resolution, see the .app-header
+     comment below.) */
+  padding-bottom: calc(5rem + var(--live-game-banner-height, 0px));
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -15,6 +35,16 @@
   padding: 0.5rem 0;
   margin-bottom: 1rem;
   border-bottom: 1px solid var(--border-color);
+  /* index.html sets `apple-mobile-web-app-status-bar-style: black-translucent`
+     + `viewport-fit=cover`, so page content draws edge-to-edge under the
+     iOS status bar. Nothing in the app previously added top safe-area
+     padding, so this (the first thing in normal flow) rendered directly
+     behind the status bar, hidden — including the 'new' UI's profile
+     avatar button. (Re-added: PR #226's merge-conflict resolution silently
+     dropped this fix along with the live-game-banner padding calc below and
+     the global `a`/`a:visited` link-color rule — same bug class as the
+     `.home`/`.user-profile` width fix that PR #252 had to restore.) */
+  padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
 }
 
 .app-branding {
@@ -2875,6 +2905,17 @@
   justify-content: center;
   z-index: 1000;
   padding: 1rem;
+  /* Same gap as .app-header/.command-band/.profile-slideover-panel:
+     index.html's `viewport-fit=cover` lets this fixed, inset:0 overlay draw
+     under the iOS status bar. .modal-content is vertically centered with
+     max-height: 90vh, so on a tall modal (e.g. SubstitutionPanel's player
+     list) the centered content's top edge can land in, or above, the
+     status-bar strip and render hidden/cut off behind it. Padding the
+     overlay itself (rather than every individual .modal-content) shrinks
+     the box flex centers within, pushing a too-tall modal's visible top
+     edge below the inset instead of symmetrically bleeding above it. */
+  padding-top: calc(1rem + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
 
 .modal-content {
@@ -5972,6 +6013,15 @@
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   padding: 0.5rem 0.75rem;
+  /* Same gap as .app-header/.profile-slideover-panel: index.html's
+     `apple-mobile-web-app-status-bar-style: black-translucent` +
+     `viewport-fit=cover` draws content edge-to-edge under the iOS status
+     bar. .command-band is `position: sticky; top: 0`, so under Interface
+     Mode 'new' (where .app-header is hidden during in-progress/halftime,
+     see GameChromeContext) it's the first visible element at the very top
+     of the screen — without this, the score/timer render partly behind
+     the status bar. */
+  padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
   gap: 0.5rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
   min-height: 56px;
