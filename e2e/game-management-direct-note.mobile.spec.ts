@@ -21,6 +21,7 @@ import {
   fillInput,
   navigateToApp,
   navigateToManagement,
+  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -485,6 +486,11 @@ test.describe('Direct Note Entry — Mobile', () => {
     const page = await context.newPage();
 
     try {
+      // ensureSeededState below drives Management.tsx's own selectors
+      // directly (clickManagementTab/createFormation/createTeam) — only
+      // present under 'classic' now that the stored default ('new') renders
+      // the My Team hub at /manage. See pinClassicUIVersion.
+      await pinClassicUIVersion(page);
       await navigateToApp(page);
       await ensureSeededState(page);
     } finally {
