@@ -324,6 +324,25 @@ describe('emailGameSummary handler', () => {
     expect(preGameIndex).toBeLessThan(inGameIndex);
   });
 
+  it('omits scorer attribution (not "a former player") for an Us goal with no scorer selected', async () => {
+    installMocks({
+      game: defaultGame(),
+      team: { id: 'team-1', name: 'Thunder' },
+      goals: [
+        { id: 'goal-no-scorer', gameId: 'game-1', scoredByUs: true, gameSeconds: 200, half: 1, scorerId: null, assistId: null, timestamp: '2026-09-10T18:02:00.000Z', coaches: [CALLER_SUB] },
+      ],
+      gameNotes: [],
+      players: [],
+    });
+
+    await invoke(createEvent());
+
+    const [emailCall] = sesCalls();
+    const htmlBody = emailCall[0].input.Message.Body.Html.Data as string;
+    expect(htmlBody).not.toContain('a former player');
+    expect(htmlBody).toContain('Thunder goal');
+  });
+
   it('escapes HTML-significant note text in the Html body while leaving the Text body raw (Major 3)', async () => {
     const maliciousNote = '<a href="evil.example">click</a>';
     installMocks({

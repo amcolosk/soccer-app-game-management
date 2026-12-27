@@ -387,8 +387,17 @@ function buildGoalLineText(goal: GoalRecord, teamName: string, opponent: string,
   if (!goal.scoredByUs) {
     return `${timeLabel} — ${opponent} goal`;
   }
-  const scorerName = playerDisplayName(goal.scorerId, playerMap);
   const assistSuffix = goal.assistId ? `, assisted by ${playerDisplayName(goal.assistId, playerMap)}` : '';
+  // No scorerId doesn't mean "deleted player" -- picking a shooter is
+  // optional/skippable for an "Us" goal (README), so omit the attribution
+  // entirely here, matching GoalTracker.tsx's in-app behavior of simply not
+  // rendering a scorer line when none was selected. Reserve
+  // playerDisplayName's "a former player" fallback for the case where a
+  // scorerId *was* recorded but no longer resolves (deleted-player edge case).
+  if (!goal.scorerId) {
+    return `${timeLabel} — ${teamName} goal${assistSuffix}`;
+  }
+  const scorerName = playerDisplayName(goal.scorerId, playerMap);
   return `${timeLabel} — ${teamName} goal by ${scorerName}${assistSuffix}`;
 }
 
