@@ -6398,7 +6398,11 @@ a:visited {
   border-bottom: 2px solid var(--border-color);
   background: var(--card-background);
   position: sticky;
-  top: 56px;
+  /* .command-band's rendered height grows by env(safe-area-inset-top) (see
+     its own padding-top comment), so this tab nav -- sticky directly below
+     it -- has to stick that much further down too, or it rides up under
+     the taller band on a notched phone. */
+  top: calc(56px + env(safe-area-inset-top, 0px));
   z-index: 190;
   scrollbar-gutter: stable both-edges;
 }
@@ -6486,7 +6490,11 @@ a:visited {
 
 /* ── Game Tab Content ── */
 .game-tab-content {
-  max-height: calc(100dvh - 56px - 44px);
+  /* 56px (.command-band) + 44px (.game-tab-nav) + the same top safe-area
+     inset both of those stick further down by on a notched phone (see
+     .game-tab-nav's comment) -- otherwise this scroll area's assumed
+     height is too tall and its bottom renders occluded by the bottom nav. */
+  max-height: calc(100dvh - 56px - 44px - env(safe-area-inset-top, 0px));
   overflow-y: auto;
   overflow-x: hidden;
   /* Clear the fixed .bottom-nav so the last items (e.g. Goals/Notes/Plan) aren't hidden behind it (#183) */
@@ -6500,7 +6508,7 @@ a:visited {
 
 @supports not (height: 100dvh) {
   .game-tab-content {
-    max-height: calc(100vh - 56px - 44px);
+    max-height: calc(100vh - 56px - 44px - env(safe-area-inset-top, 0px));
   }
 }
 
