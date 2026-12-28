@@ -226,6 +226,8 @@ const defaultProps = {
   onQueueRemove: vi.fn(),
   substitutionRequest: null as FormationPosition | null,
   onSubstitutionRequestHandled: vi.fn(),
+  benchPlayerRequest: null as string | null,
+  onBenchPlayerRequestHandled: vi.fn(),
   mutations: {
     createLineupAssignment: vi.fn(),
     createPlayTimeRecord: vi.fn(),
@@ -387,6 +389,77 @@ describe('SubstitutionPanel', () => {
       expect(
         screen.getByRole('heading', { name: /assign player to position/i }),
       ).toBeInTheDocument(),
+    );
+  });
+
+  // ── Bench-tap flow (benchPlayerRequest) ----------------------------------
+
+  it('modal opens scoped to the tapped bench player, not a default position, when benchPlayerRequest is set', async () => {
+    // pos1 (Goalkeeper) is occupied by Alice, pos2 (Defender) is empty.
+    // Tapping bench player Bob must not default to the Goalkeeper position.
+    render(<SubstitutionPanel {...defaultProps} benchPlayerRequest="player-2" />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: /substitute in/i })).toBeInTheDocument(),
+    );
+    expect(screen.getByText(/Bob Jones/)).toBeInTheDocument();
+    // Both the occupied position (pos1) and the empty one (pos2) are offered
+    // as targets -- the modal is no longer locked to a single guessed position.
+    expect(screen.getByText(/GK - Goalkeeper/)).toBeInTheDocument();
+    expect(screen.getByText(/DEF - Defender/)).toBeInTheDocument();
+  });
+
+  it('onBenchPlayerRequestHandled is called when modal opens via benchPlayerRequest', async () => {
+    const onBenchPlayerRequestHandled = vi.fn();
+    render(
+      <SubstitutionPanel
+        {...defaultProps}
+        benchPlayerRequest="player-2"
+        onBenchPlayerRequestHandled={onBenchPlayerRequestHandled}
+      />,
+    );
+    await waitFor(() => expect(onBenchPlayerRequestHandled).toHaveBeenCalled());
+  });
+
+  it('"Sub Now" on an occupied position row substitutes the tapped bench player in for that position', async () => {
+    const user = userEvent.setup();
+    render(<SubstitutionPanel {...defaultProps} benchPlayerRequest="player-2" />);
+
+    await waitFor(() => expect(screen.getByText(/GK - Goalkeeper/)).toBeInTheDocument());
+    const gkRow = screen.getByText(/GK - Goalkeeper/).closest('.sub-player-item') as HTMLElement;
+    await user.click(within(gkRow).getByText('Sub Now'));
+
+    expect(mockExecuteSubstitution).toHaveBeenCalledWith(
+      'game-1',
+      'player-1',
+      'player-2',
+      'pos-1',
+      600,
+      1,
+      [],
+      'la-1',
+      ['user-1'],
+      expect.anything(),
+    );
+  });
+
+  it('"Assign" on an empty position row assigns the tapped bench player to that position', async () => {
+    const user = userEvent.setup();
+    const createLineupAssignment = vi.fn().mockResolvedValue({ data: { id: 'la-new' } });
+    render(
+      <SubstitutionPanel
+        {...defaultProps}
+        benchPlayerRequest="player-2"
+        mutations={{ ...defaultProps.mutations, createLineupAssignment }}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByText(/DEF - Defender/)).toBeInTheDocument());
+    const defRow = screen.getByText(/DEF - Defender/).closest('.sub-player-item') as HTMLElement;
+    await user.click(within(defRow).getByText('Assign'));
+
+    expect(createLineupAssignment).toHaveBeenCalledWith(
+      expect.objectContaining({ gameId: 'game-1', playerId: 'player-2', positionId: 'pos-2', isStarter: true }),
     );
   });
 
