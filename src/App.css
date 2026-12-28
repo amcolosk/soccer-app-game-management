@@ -10432,15 +10432,24 @@
   gap: 0.4rem;
 }
 
+.availability-exception-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 /* Status-to-token mapping (deliberate, see implementation plan Design Decision 5):
    absent -> error, injured -> warning, late-arrival -> info. */
 .availability-exception-pill {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.35rem;
   min-height: 44px;
-  min-width: 44px;
-  padding: 0.5rem 0.75rem;
+  white-space: nowrap;
+  padding: 0.5rem 0.9rem;
   border: 1px solid transparent;
   border-radius: 999px;
   font-size: 0.85rem;

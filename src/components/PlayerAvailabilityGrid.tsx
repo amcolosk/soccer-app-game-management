@@ -299,24 +299,26 @@ export function PlayerAvailabilityGrid({
                   <span className="player-number">{formatJerseyNumber(player.playerNumber)}</span>
                   <span className="player-name">{playerDisplayName(player)}</span>
                 </span>
-                <button
-                  type="button"
-                  className={`availability-exception-pill ${pillClass}`.trim()}
-                  onClick={(e) => openPickerForExistingException(player.id, e.currentTarget)}
-                  disabled={isPending}
-                  aria-label={`${playerDisplayName(player)}: ${getStatusTextLabel(status)}. Tap to change status.`}
-                >
-                  <span aria-hidden="true">{getStatusLabel(status)}</span>
-                  <span className="sr-only">{getStatusTextLabel(status)}</span>
-                </button>
-                <button
-                  type="button"
-                  className="availability-exception-undo"
-                  onClick={() => revertToAvailable(player.id)}
-                  disabled={isPending}
-                >
-                  Undo
-                </button>
+                <span className="availability-exception-actions">
+                  <button
+                    type="button"
+                    className={`availability-exception-pill ${pillClass}`.trim()}
+                    onClick={(e) => openPickerForExistingException(player.id, e.currentTarget)}
+                    disabled={isPending}
+                    aria-label={`${playerDisplayName(player)}: ${getStatusTextLabel(status)}. Tap to change status.`}
+                  >
+                    <span aria-hidden="true">{getStatusLabel(status)}</span>
+                    <span>{getStatusTextLabel(status)}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="availability-exception-undo"
+                    onClick={() => revertToAvailable(player.id)}
+                    disabled={isPending}
+                  >
+                    Mark Available
+                  </button>
+                </span>
               </li>
             );
           })}
