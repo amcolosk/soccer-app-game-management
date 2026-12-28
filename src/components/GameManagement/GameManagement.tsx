@@ -470,6 +470,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
   const [currentTime, setCurrentTime] = useState(game.elapsedSeconds || 0);
   const [isRunning, setIsRunning] = useState(false);
   const [substitutionRequest, setSubstitutionRequest] = useState<FormationPosition | null>(null);
+  const [benchPlayerRequest, setBenchPlayerRequest] = useState<string | null>(null);
   const [userId, setUserId] = useState<string>('');
 
   // Mobile tab navigation (in-progress state only)
@@ -3053,6 +3054,9 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
           onQueueRemove={handleRemoveFromQueue}
           substitutionRequest={substitutionRequest}
           onSubstitutionRequestHandled={() => setSubstitutionRequest(null)}
+          benchPlayerRequest={benchPlayerRequest}
+          onBenchPlayerRequestHandled={() => setBenchPlayerRequest(null)}
+          lockedPositionIds={lockedPositionIds}
           mutations={mutations}
         />
 
@@ -3390,13 +3394,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                   playerAvailabilities={playerAvailabilities}
                   mutations={mutations}
                   isOnline={isOnline}
-                  onSelectPlayer={() => {
-                    const emptyPosition = positions.find(
-                      pos => !lockedPositionIds.has(pos.id) && !lineup.some(l => l.positionId === pos.id && l.isStarter)
-                    );
-                    const targetPosition = emptyPosition ?? positions[0];
-                    if (targetPosition) setSubstitutionRequest(targetPosition);
-                  }}
+                  onSelectPlayer={(playerId) => setBenchPlayerRequest(playerId)}
                 />
               </div>
             )}

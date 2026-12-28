@@ -41,6 +41,9 @@ interface SubstitutionPanelProps {
   onQueueRemove: (queueId: string) => void;
   substitutionRequest: FormationPosition | null;
   onSubstitutionRequestHandled: () => void;
+  benchPlayerRequest: string | null;
+  onBenchPlayerRequestHandled: () => void;
+  lockedPositionIds?: Set<string>;
   mutations: GameMutationInput;
 }
 
@@ -62,12 +65,16 @@ export function SubstitutionPanel({
   onQueueRemove,
   substitutionRequest,
   onSubstitutionRequestHandled,
+  benchPlayerRequest,
+  onBenchPlayerRequestHandled,
+  lockedPositionIds = new Set(),
   mutations,
 }: SubstitutionPanelProps) {
   const confirm = useConfirm();
   const { getPlayerAvailability } = useAvailability();
   const [showSubstitution, setShowSubstitution] = useState(false);
   const [substitutionPosition, setSubstitutionPosition] = useState<FormationPosition | null>(null);
+  const [substitutionPlayerId, setSubstitutionPlayerId] = useState<string | null>(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   // Prevent double-tap execution per queue item
   const executingIdsRef = useRef<Set<string>>(new Set());
@@ -87,10 +94,23 @@ export function SubstitutionPanel({
   useEffect(() => {
     if (substitutionRequest) {
       setSubstitutionPosition(substitutionRequest);
+      setSubstitutionPlayerId(null);
       setShowSubstitution(true);
       onSubstitutionRequestHandled();
     }
   }, [substitutionRequest, onSubstitutionRequestHandled]);
+
+  // Bench-tap flow: coach tapped a specific bench player rather than a field
+  // position, so the player is already fixed and the modal below asks which
+  // on-field position/player they replace instead of the other way around.
+  useEffect(() => {
+    if (benchPlayerRequest) {
+      setSubstitutionPlayerId(benchPlayerRequest);
+      setSubstitutionPosition(null);
+      setShowSubstitution(true);
+      onBenchPlayerRequestHandled();
+    }
+  }, [benchPlayerRequest, onBenchPlayerRequestHandled]);
 
   useEffect(() => {
     if (!shouldFilterInjured || substitutionQueue.length === 0) {
@@ -143,6 +163,7 @@ export function SubstitutionPanel({
     onQueueAdd(playerId, positionId);
     setShowSubstitution(false);
     setSubstitutionPosition(null);
+    setSubstitutionPlayerId(null);
   };
 
   const handleRemoveFromQueue = (queueItem: SubQueue) => {
@@ -293,16 +314,15 @@ export function SubstitutionPanel({
     }
   };
 
-  const handleMakeSubstitution = async (newPlayerId: string) => {
-    if (!substitutionPosition) return;
+  const handleMakeSubstitution = async (positionId: string, newPlayerId: string) => {
     if (isSubmittingModalActionRef.current) return;
 
     const currentAssignment = lineup.find(
-      l => l.positionId === substitutionPosition.id && l.isStarter
+      l => l.positionId === positionId && l.isStarter
     );
     if (!currentAssignment) return;
 
-    if (isStarterInAnotherPosition(newPlayerId, substitutionPosition.id)) {
+    if (isStarterInAnotherPosition(newPlayerId, positionId)) {
       showWarning(DUPLICATE_ON_FIELD_WARNING);
       return;
     }
@@ -316,7 +336,7 @@ export function SubstitutionPanel({
         game.id,
         oldPlayerId,
         newPlayerId,
-        substitutionPosition.id,
+        positionId,
         currentTime,
         gameState.currentHalf || 1,
         playTimeRecords,
@@ -327,6 +347,7 @@ export function SubstitutionPanel({
 
       setShowSubstitution(false);
       setSubstitutionPosition(null);
+      setSubstitutionPlayerId(null);
       trackEvent(AnalyticsEvents.SUBSTITUTION_MADE.category, AnalyticsEvents.SUBSTITUTION_MADE.action);
     } catch (error) {
       handleApiError(error, 'Failed to make substitution');
@@ -334,6 +355,12 @@ export function SubstitutionPanel({
       isSubmittingModalActionRef.current = false;
       setIsSubmittingModalAction(false);
     }
+  };
+
+  const closeSubstitutionModal = () => {
+    setShowSubstitution(false);
+    setSubstitutionPosition(null);
+    setSubstitutionPlayerId(null);
   };
 
   const handleAssignPosition = async (positionId: string, playerId: string) => {
@@ -373,6 +400,7 @@ export function SubstitutionPanel({
 
       setShowSubstitution(false);
       setSubstitutionPosition(null);
+      setSubstitutionPlayerId(null);
     } catch (error) {
       handleApiError(error, 'Failed to add player to lineup');
     } finally {
@@ -462,10 +490,120 @@ export function SubstitutionPanel({
       )}
 
       {/* Substitution Modal */}
-      {showSubstitution && substitutionPosition && (
-        <div className="modal-overlay" onClick={() => setShowSubstitution(false)}>
+      {showSubstitution && (substitutionPosition || substitutionPlayerId) && (
+        <div className="modal-overlay" onClick={closeSubstitutionModal}>
           <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            {(() => {
+            {substitutionPlayerId && !substitutionPosition && (() => {
+              const player = players.find(p => p.id === substitutionPlayerId);
+              if (!player) return null;
+
+              const { positionIds: preferredPositionIds, source: preferredSource } =
+                getEffectivePreferredPositions(player.preferredPositions, player.learnedPositionIds);
+
+              const isPreferredPosition = (position: FormationPosition) =>
+                preferredPositionIds.some((pref: string) =>
+                  pref === position.id || pref === position.positionName || pref === position.abbreviation
+                );
+
+              const eligiblePositions = positions.filter(p => !lockedPositionIds.has(p.id));
+              const preferredPositionsList = eligiblePositions.filter(isPreferredPosition);
+              const otherPositionsList = eligiblePositions.filter(p => !isPreferredPosition(p));
+
+              const renderPositionRow = (position: FormationPosition) => {
+                const currentAssignment = lineup.find(a => a.positionId === position.id && a.isStarter);
+                const isEmptyPosition = !currentAssignment;
+                const currentPlayer = currentAssignment ? players.find(p => p.id === currentAssignment.playerId) : null;
+
+                return (
+                  <div key={position.id} className="sub-player-item">
+                    <div className="sub-player-info">
+                      <span>
+                        {position.abbreviation} - {position.positionName}
+                        {isPreferredPosition(position) && preferredSource !== 'none' && (
+                          <>
+                            {' '}
+                            <PreferredPositionBadge abbr={position.abbreviation} source={preferredSource} />
+                          </>
+                        )}
+                      </span>
+                      <span className="player-play-time">
+                        {currentPlayer
+                          ? `${formatJerseyPrefix(currentPlayer.playerNumber)}${currentPlayer.firstName} on field`
+                          : 'Open position'}
+                      </span>
+                    </div>
+                    <div className="sub-player-actions">
+                      {isEmptyPosition ? (
+                        <button
+                          onClick={() => handleAssignPosition(position.id, player.id)}
+                          className="btn-primary"
+                          title="Assign to position"
+                          disabled={isSubmittingModalAction}
+                        >
+                          Assign
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => handleQueueSubstitution(player.id, position.id)}
+                            className="btn-queue"
+                            title="Add to substitution queue"
+                          >
+                            Queue
+                          </button>
+                          <button
+                            onClick={() => handleMakeSubstitution(position.id, player.id)}
+                            className="btn-sub-now"
+                            title="Substitute immediately"
+                            disabled={isSubmittingModalAction}
+                          >
+                            Sub Now
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              };
+
+              return (
+                <>
+                  <h2>Substitute In</h2>
+                  <p className="modal-subtitle">
+                    Player: {formatJerseyPrefix(player.playerNumber)}{player.firstName} {player.lastName}
+                  </p>
+                  <p style={{ fontSize: '0.9em', color: 'var(--text-secondary)', marginBottom: '1rem' }}>
+                    Select who comes off, or an open position to fill
+                  </p>
+                  <div className="position-picker-list">
+                    {preferredPositionsList.length > 0 && (
+                      <>
+                        <div className="player-section-header">
+                          <span className="section-label">⭐ Recommended Positions</span>
+                          <span className="section-hint">Player prefers this position</span>
+                        </div>
+                        {preferredPositionsList.map(renderPositionRow)}
+                      </>
+                    )}
+                    {otherPositionsList.length > 0 && (
+                      <>
+                        {preferredPositionsList.length > 0 && (
+                          <div className="player-section-header">
+                            <span className="section-label">Other Positions</span>
+                          </div>
+                        )}
+                        {otherPositionsList.map(renderPositionRow)}
+                      </>
+                    )}
+                    {eligiblePositions.length === 0 && (
+                      <p className="empty-state">No positions available.</p>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+
+            {substitutionPosition && (() => {
               const currentAssignment = lineup.find((a: LineupAssignment) => a.positionId === substitutionPosition.id);
               const isEmptyPosition = !currentAssignment;
               const currentPlayer = currentAssignment ? players.find(p => p.id === currentAssignment.playerId) : null;
@@ -590,7 +728,7 @@ export function SubstitutionPanel({
                                             Queue
                                           </button>
                                           <button
-                                            onClick={() => handleMakeSubstitution(player.id)}
+                                            onClick={() => handleMakeSubstitution(substitutionPosition.id, player.id)}
                                             className="btn-sub-now"
                                             title="Substitute immediately"
                                             disabled={isSubmittingModalAction}
@@ -643,7 +781,7 @@ export function SubstitutionPanel({
                                             Queue
                                           </button>
                                           <button
-                                            onClick={() => handleMakeSubstitution(player.id)}
+                                            onClick={() => handleMakeSubstitution(substitutionPosition.id, player.id)}
                                             className="btn-sub-now"
                                             title="Substitute immediately"
                                             disabled={isSubmittingModalAction}
@@ -673,7 +811,7 @@ export function SubstitutionPanel({
             })()}
 
             <button
-              onClick={() => setShowSubstitution(false)}
+              onClick={closeSubstitutionModal}
               className="btn-secondary"
               style={{ marginTop: '1rem', width: '100%' }}
             >
