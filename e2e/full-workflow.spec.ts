@@ -83,29 +83,36 @@ async function runGame(page: Page, gameNumber: number = 1) {
   await page.getByRole('tab', { name: 'Game Log' }).click();
   await page.waitForTimeout(UI_TIMING.QUICK);
 
-  // Record a goal for us (vary by game)
-  await clickButtonByText(page, /Goal - Us/);
+  // Record a goal for us (vary by game) -- streamlined Log Shot -> outcome
+  // flow (#231); "scorer"/"assist" are now the shooter/assist steps of
+  // ShotOutcomeEntry's modal, not a dedicated goal form.
+  await clickButtonByText(page, /Log Shot – Us/);
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
-  
-  // Select scorer - different players for each game
-  const scorerSelect = page.locator('select#goalScorer');
+
+  // Select shooter (scorer) - different players for each game
+  const shooterSelect = page.locator('select#shotShooter');
   if (gameNumber === 1) {
-    await scorerSelect.selectOption({ label: '#6 - Fiona Fisher' });
+    await shooterSelect.selectOption({ label: '#6 - Fiona Fisher' });
   } else {
-    await scorerSelect.selectOption({ label: '#7 - George Garcia' });
+    await shooterSelect.selectOption({ label: '#7 - George Garcia' });
   }
   await page.waitForTimeout(UI_TIMING.STANDARD);
-  
+  await clickButton(page, 'Continue');
+  await page.waitForTimeout(UI_TIMING.QUICK);
+
+  await clickButton(page, 'Goal');
+  await page.waitForTimeout(UI_TIMING.QUICK);
+
   // Select assist - different players for each game
-  const assistSelect = page.locator('select#goalAssist');
+  const assistSelect = page.locator('select#shotAssist');
   if (gameNumber === 1) {
     await assistSelect.selectOption({ label: '#4 - Diana Davis' });
   } else {
     await assistSelect.selectOption({ label: '#5 - Ethan Evans' });
   }
   await page.waitForTimeout(UI_TIMING.STANDARD);
-  
-  await clickButton(page, 'Record Goal');
+
+  await clickButtonByText(page, /Log Goal/);
   await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
   
   // Verify score updated (CommandBand always shows score)
@@ -280,19 +287,25 @@ async function runGame(page: Page, gameNumber: number = 1) {
   await page.getByRole('tab', { name: 'Game Log' }).click();
   await page.waitForTimeout(UI_TIMING.QUICK);
 
-  // Record another goal (second goal of the game)
-  await clickButtonByText(page, /Goal - Us/);
+  // Record another goal (second goal of the game) -- streamlined Log Shot ->
+  // outcome flow (#231), no assist this time.
+  await clickButtonByText(page, /Log Shot – Us/);
   await page.waitForTimeout(UI_TIMING.NAVIGATION);
-  
-  const scorerSelect2 = page.locator('select#goalScorer');
+
+  const shooterSelect2 = page.locator('select#shotShooter');
   if (gameNumber === 1) {
-    await scorerSelect2.selectOption({ label: '#7 - George Garcia' });
+    await shooterSelect2.selectOption({ label: '#7 - George Garcia' });
   } else {
-    await scorerSelect2.selectOption({ label: '#6 - Fiona Fisher' });
+    await shooterSelect2.selectOption({ label: '#6 - Fiona Fisher' });
   }
   await page.waitForTimeout(UI_TIMING.STANDARD);
-  
-  await clickButton(page, 'Record Goal');
+  await clickButton(page, 'Continue');
+  await page.waitForTimeout(UI_TIMING.QUICK);
+
+  await clickButton(page, 'Goal');
+  await page.waitForTimeout(UI_TIMING.QUICK);
+
+  await clickButtonByText(page, /Log Goal/);
   await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
   
   // Verify score is now 2 (CommandBand always shows score)

@@ -1010,11 +1010,13 @@ test.describe.serial('Team Sharing and Collaboration', () => {
       }
     }
 
-    const opponentGoalButton = page.getByRole('button', { name: /Goal -/ }).last();
-    await expect(opponentGoalButton).toBeVisible({ timeout: 10000 });
-    await opponentGoalButton.click({ force: true });
-    await expect(page.getByRole('heading', { name: 'Record Goal' })).toBeVisible({ timeout: 5000 });
-    await page.locator('.modal-content .form-actions .btn-primary', { hasText: 'Record Goal' }).click({ force: true });
+    // Streamlined Log Shot -> outcome flow (#231): opponent goals carry no
+    // scorer/assist attribution, so picking "Goal" submits immediately --
+    // no separate "Record Goal" confirm modal exists anymore.
+    const opponentShotButton = page.getByRole('button', { name: /Log Shot – / }).last();
+    await expect(opponentShotButton).toBeVisible({ timeout: 10000 });
+    await opponentShotButton.click({ force: true });
+    await page.getByRole('button', { name: 'Goal', exact: true }).click();
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
     await expect(page.locator('.goal-card').first()).toBeVisible({ timeout: 10000 });
