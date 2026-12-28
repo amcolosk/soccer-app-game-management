@@ -1,6 +1,6 @@
 import { useRef, type KeyboardEvent } from "react";
 
-export type GameTab = "plan" | "field" | "bench" | "goals" | "notes";
+export type GameTab = "plan" | "field" | "bench" | "notes";
 
 interface TabNavProps {
   activeTab: GameTab;
@@ -13,7 +13,6 @@ const TABS: { id: GameTab; label: string }[] = [
   { id: "plan", label: "Plan" },
   { id: "field", label: "Field" },
   { id: "bench", label: "Bench" },
-  { id: "goals", label: "Goals" },
   { id: "notes", label: "Notes" },
 ];
 
@@ -27,7 +26,6 @@ export function TabNav({
     plan: null,
     field: null,
     bench: null,
-    goals: null,
     notes: null,
   });
 

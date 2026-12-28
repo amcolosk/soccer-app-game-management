@@ -66,6 +66,7 @@ import { ShotOutcomeTriggerButtons } from "./ShotOutcomeTriggerButtons";
 import { ShotOutcomeModal } from "./ShotOutcomeModal";
 import { useGameChrome } from "../../contexts/GameChromeContext";
 import { StatsSubViewTabs, type StatSubView } from "./StatsSubViewTabs";
+import { SegmentedTabs, type SegmentedTabItem } from "./SegmentedTabs";
 import { PlayerNotesPanel, type OpenLiveNoteIntent } from "./PlayerNotesPanel";
 import { PreGameNotesPanel } from "./PreGameNotesPanel";
 import { CreateEditNoteModal } from "./CreateEditNoteModal";
@@ -359,6 +360,14 @@ async function normalizeAndCreateRotationSchedule({
 // before its optimistic overlay entry is dropped.
 const HALFTIME_OVERLAY_ECHO_GRACE_MS = 10_000;
 
+// Sub-views inside the merged Notes tab (former standalone Goals tab folded
+// in — logging now happens via the pinned bottom stat bar under 'new', so
+// this is a review/edit list, one tap away from Player Notes).
+const NOTES_SECTION_VIEWS: Array<SegmentedTabItem<"notes" | "gamelog">> = [
+  { key: "notes", label: "Notes" },
+  { key: "gamelog", label: "Game Log" },
+];
+
 export function GameManagement({ game, team, onBack, initialTab }: GameManagementProps) {
   const confirm = useConfirm();
   const { version: uiVersion } = useUIVersion();
@@ -474,10 +483,16 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
 
   // Mobile tab navigation (in-progress state only)
   const [activeTab, setActiveTab] = useState<GameTab>(initialTab ?? "field");
-  // Active sub-view (Goals/Shots/Saves) inside the Goals tab / completed-layout
-  // section — lives here (not per-render-site local state) so it stays in
-  // sync across the three GoalTracker/ShotSaveTracker mount sites.
+  // Active sub-view (Goals/Shots/Saves) inside the Notes tab's Game Log
+  // section / completed-layout section — lives here (not per-render-site
+  // local state) so it stays in sync across the three GoalTracker/
+  // ShotSaveTracker mount sites.
   const [statSubView, setStatSubView] = useState<StatSubView>("goals");
+  // Which half of the merged Notes tab is showing: player/pregame notes, or
+  // the read-only Goals/Shots/Saves review list (the former Goals tab).
+  // Only meaningful for scheduled/in-progress — the completed layout shows
+  // both sections stacked on one page, untabbed.
+  const [notesSectionView, setNotesSectionView] = useState<"notes" | "gamelog">("notes");
   const [lineupViewMode, setLineupViewMode] = useState<LineupViewMode>("list");
   // Controlled state for rotation modal (opened from CommandBand)
   const [rotationModalOpen, setRotationModalOpen] = useState(false);
@@ -3228,33 +3243,6 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
               </div>
             )}
 
-            {activeTab === 'goals' && (
-              <div
-                className="game-tab-content"
-                role="tabpanel"
-                id="game-tab-panel-goals"
-                aria-labelledby="game-tab-panel-tab-goals"
-                tabIndex={0}
-              >
-                <ShotOutcomeEntry {...sharedGoalTrackerProps} />
-                <StatsSubViewTabs
-                  activeSubView={statSubView}
-                  onChange={setStatSubView}
-                  idPrefix="game-tab-panel-goals-scheduled"
-                />
-                <div
-                  role="tabpanel"
-                  id={`game-tab-panel-goals-scheduled-subview-panel-${statSubView}`}
-                  aria-labelledby={`game-tab-panel-goals-scheduled-subview-tab-${statSubView}`}
-                >
-                  {statSubView === 'goals' && <GoalTracker {...sharedGoalTrackerProps} />}
-                  {statSubView !== 'goals' && (
-                    <ShotSaveTracker {...sharedGoalTrackerProps} statView={statSubView} />
-                  )}
-                </div>
-              </div>
-            )}
-
             {activeTab === 'notes' && (
               <div
                 className="game-tab-content"
@@ -3263,16 +3251,49 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 aria-labelledby="game-tab-panel-tab-notes"
                 tabIndex={0}
               >
-                <PreGameNotesPanel
-                  gameStatus={gameState.status}
-                  notes={preGameNotes}
-                  players={players}
-                  onAdd={openCreatePreGameNote}
-                  onEdit={openEditPreGameNote}
-                  onDelete={handleDeletePreGameNote}
-                  isReadOnly={false}
-                  profileMap={profileMap}
+                <SegmentedTabs
+                  items={NOTES_SECTION_VIEWS}
+                  activeKey={notesSectionView}
+                  onChange={setNotesSectionView}
+                  idPrefix="game-tab-panel-notes-scheduled-section"
+                  ariaLabel="Notes section"
                 />
+                {notesSectionView === 'gamelog' && (
+                  <div
+                    role="tabpanel"
+                    id="game-tab-panel-notes-scheduled-section-subview-panel-gamelog"
+                    aria-labelledby="game-tab-panel-notes-scheduled-section-subview-tab-gamelog"
+                  >
+                    <ShotOutcomeEntry {...sharedGoalTrackerProps} />
+                    <StatsSubViewTabs
+                      activeSubView={statSubView}
+                      onChange={setStatSubView}
+                      idPrefix="game-tab-panel-goals-scheduled"
+                    />
+                    <div
+                      role="tabpanel"
+                      id={`game-tab-panel-goals-scheduled-subview-panel-${statSubView}`}
+                      aria-labelledby={`game-tab-panel-goals-scheduled-subview-tab-${statSubView}`}
+                    >
+                      {statSubView === 'goals' && <GoalTracker {...sharedGoalTrackerProps} />}
+                      {statSubView !== 'goals' && (
+                        <ShotSaveTracker {...sharedGoalTrackerProps} statView={statSubView} />
+                      )}
+                    </div>
+                  </div>
+                )}
+                {notesSectionView === 'notes' && (
+                  <PreGameNotesPanel
+                    gameStatus={gameState.status}
+                    notes={preGameNotes}
+                    players={players}
+                    onAdd={openCreatePreGameNote}
+                    onEdit={openEditPreGameNote}
+                    onDelete={handleDeletePreGameNote}
+                    isReadOnly={false}
+                    profileMap={profileMap}
+                  />
+                )}
               </div>
             )}
           </>
@@ -3401,35 +3422,6 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
               </div>
             )}
 
-            {activeTab === 'goals' && (
-              <div
-                className="game-tab-content"
-                role="tabpanel"
-                id="game-tab-panel-goals"
-                aria-labelledby="game-tab-panel-tab-goals"
-                tabIndex={0}
-              >
-                {uiVersion === 'classic' && ( // UI-VERSION-CLASSIC
-                  <ShotOutcomeEntry {...sharedGoalTrackerProps} />
-                )}
-                <StatsSubViewTabs
-                  activeSubView={statSubView}
-                  onChange={setStatSubView}
-                  idPrefix="game-tab-panel-goals-in-progress"
-                />
-                <div
-                  role="tabpanel"
-                  id={`game-tab-panel-goals-in-progress-subview-panel-${statSubView}`}
-                  aria-labelledby={`game-tab-panel-goals-in-progress-subview-tab-${statSubView}`}
-                >
-                  {statSubView === 'goals' && <GoalTracker {...sharedGoalTrackerProps} />}
-                  {statSubView !== 'goals' && (
-                    <ShotSaveTracker {...sharedGoalTrackerProps} statView={statSubView} />
-                  )}
-                </div>
-              </div>
-            )}
-
             {activeTab === 'notes' && (
               <div
                 className="game-tab-content"
@@ -3437,7 +3429,41 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                 id="game-tab-panel-notes"
                 aria-labelledby="game-tab-panel-tab-notes"
                 tabIndex={0}
-              />
+              >
+                <SegmentedTabs
+                  items={NOTES_SECTION_VIEWS}
+                  activeKey={notesSectionView}
+                  onChange={setNotesSectionView}
+                  idPrefix="game-tab-panel-notes-in-progress-section"
+                  ariaLabel="Notes section"
+                />
+                {notesSectionView === 'gamelog' && (
+                  <div
+                    role="tabpanel"
+                    id="game-tab-panel-notes-in-progress-section-subview-panel-gamelog"
+                    aria-labelledby="game-tab-panel-notes-in-progress-section-subview-tab-gamelog"
+                  >
+                    {uiVersion === 'classic' && ( // UI-VERSION-CLASSIC
+                      <ShotOutcomeEntry {...sharedGoalTrackerProps} />
+                    )}
+                    <StatsSubViewTabs
+                      activeSubView={statSubView}
+                      onChange={setStatSubView}
+                      idPrefix="game-tab-panel-goals-in-progress"
+                    />
+                    <div
+                      role="tabpanel"
+                      id={`game-tab-panel-goals-in-progress-subview-panel-${statSubView}`}
+                      aria-labelledby={`game-tab-panel-goals-in-progress-subview-tab-${statSubView}`}
+                    >
+                      {statSubView === 'goals' && <GoalTracker {...sharedGoalTrackerProps} />}
+                      {statSubView !== 'goals' && (
+                        <ShotSaveTracker {...sharedGoalTrackerProps} statView={statSubView} />
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Pinned stat-logging bottom bar ('new' only) — visible from
@@ -3572,7 +3598,8 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         <PlayerNotesPanel
           {...sharedNotesPanelProps}
           showPanelContent={
-            ((gameState.status === 'scheduled' || gameState.status === 'in-progress') && activeTab === 'notes')
+            (gameState.status === 'scheduled' && activeTab === 'notes')
+            || (gameState.status === 'in-progress' && activeTab === 'notes' && notesSectionView === 'notes')
             || gameState.status === 'completed'
           }
           isNoteModalOpen={liveNoteModalState.isOpen}

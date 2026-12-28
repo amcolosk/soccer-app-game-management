@@ -9,7 +9,7 @@ import type { GameTab } from "../GameManagement/TabNav";
 
 const client = generateClient<Schema>();
 
-const VALID_GAME_TABS: GameTab[] = ["plan", "field", "bench", "goals", "notes"];
+const VALID_GAME_TABS: GameTab[] = ["plan", "field", "bench", "notes"];
 
 /**
  * Route wrapper for /game/:gameId

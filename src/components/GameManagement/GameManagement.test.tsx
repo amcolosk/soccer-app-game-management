@@ -4396,17 +4396,18 @@ describe("GameManagement – Goals/Shots/Saves segmented control", () => {
     mockUseTeamData.mockReturnValue({ players: [], positions: [] });
   });
 
-  it("defaults to the Goals sub-view in the scheduled goals tabpanel", async () => {
+  it("defaults to the Goals sub-view in the scheduled notes tabpanel's Game Log section", async () => {
     const user = userEvent.setup();
     mockUseGameSubscriptions.mockReturnValue({
       ...defaultSubscription,
       gameState: { ...defaultSubscription.gameState, status: "scheduled" },
     });
     // Scheduled status always resets activeTab to 'plan' on mount (existing
-    // behavior, unrelated to this feature) — navigate to the Goals tab
-    // explicitly rather than relying on the initialTab prop.
+    // behavior, unrelated to this feature) — navigate to the Notes tab's
+    // Game Log section explicitly rather than relying on the initialTab prop.
     renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
-    await user.click(screen.getByRole("tab", { name: "Goals" }));
+    await user.click(screen.getByRole("tab", { name: "Notes" }));
+    await user.click(screen.getByRole("tab", { name: "Game Log" }));
 
     expect(screen.getByRole("tablist", { name: "Goals sub-view" })).toBeInTheDocument();
     expect(screen.getByTestId("goal-tracker")).toBeInTheDocument();
@@ -4420,7 +4421,8 @@ describe("GameManagement – Goals/Shots/Saves segmented control", () => {
       gameState: { ...defaultSubscription.gameState, status: "scheduled" },
     });
     renderWithRouter(<GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />);
-    await user.click(screen.getByRole("tab", { name: "Goals" }));
+    await user.click(screen.getByRole("tab", { name: "Notes" }));
+    await user.click(screen.getByRole("tab", { name: "Game Log" }));
 
     await user.click(screen.getByRole("tab", { name: "Shots" }));
 
@@ -4435,8 +4437,9 @@ describe("GameManagement – Goals/Shots/Saves segmented control", () => {
       gameState: { ...defaultSubscription.gameState, status: "in-progress" },
     });
     renderWithRouter(
-      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="goals" />
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="notes" />
     );
+    await user.click(screen.getByRole("tab", { name: "Game Log" }));
 
     expect(screen.getByRole("tablist", { name: "Goals sub-view" })).toBeInTheDocument();
 
@@ -4750,7 +4753,7 @@ describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence",
     });
   });
 
-  it.each(["field", "bench", "plan", "notes", "goals"] as const)(
+  it.each(["field", "bench", "plan", "notes"] as const)(
     "under 'new', .game-stat-bar renders on the %s tab",
     async (tab) => {
       mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
@@ -4761,11 +4764,13 @@ describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence",
     }
   );
 
-  it("under 'new', the Goals tab panel itself has no second .stat-buttons (no duplicate ShotOutcomeEntry)", () => {
+  it("under 'new', the Notes tab's Game Log section has no second .stat-buttons (no duplicate ShotOutcomeEntry)", async () => {
+    const user = userEvent.setup();
     mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
     renderWithRouter(
-      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="goals" />
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="notes" />
     );
+    await user.click(screen.getByRole("tab", { name: "Game Log" }));
     // Exactly one .stat-buttons row exists: the one inside .game-stat-bar.
     expect(document.querySelectorAll(".stat-buttons")).toHaveLength(1);
     expect(document.querySelector(".game-stat-bar .stat-buttons")).toBeInTheDocument();
@@ -4779,7 +4784,7 @@ describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence",
     expect(document.querySelector(".game-stat-bar")).not.toBeInTheDocument();
   });
 
-  it("under 'classic', <ShotOutcomeEntry> (the unsplit trigger+modal component) only mounts when activeTab === 'goals'", async () => {
+  it("under 'classic', <ShotOutcomeEntry> (the unsplit trigger+modal component) only mounts in the Notes tab's Game Log section", async () => {
     // ShotOutcomeEntry is mocked wholesale in this file (to a <div
     // data-testid="shot-outcome-entry" />), same as every other test in
     // this file -- so presence is asserted via that testid, matching the
@@ -4791,7 +4796,10 @@ describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence",
     );
     expect(screen.queryByTestId("shot-outcome-entry")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: "Goals" }));
+    await user.click(screen.getByRole("tab", { name: "Notes" }));
+    expect(screen.queryByTestId("shot-outcome-entry")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Game Log" }));
     expect(screen.getByTestId("shot-outcome-entry")).toBeInTheDocument();
   });
 

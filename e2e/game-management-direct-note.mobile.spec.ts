@@ -692,7 +692,7 @@ test.describe('In-game chrome collapse (Interface Mode "new") — Mobile', () =>
     await expect(page.locator('.bottom-nav')).toHaveCount(0);
     await expect(page.locator('.game-stat-bar')).toBeVisible();
 
-    for (const tabName of ['Field', 'Bench', 'Plan', 'Notes', 'Goals']) {
+    for (const tabName of ['Field', 'Bench', 'Plan', 'Notes']) {
       await page.getByRole('tab', { name: tabName }).click();
       await page.waitForTimeout(UI_TIMING.QUICK);
       await expect(page.locator('.app-header')).toHaveCount(0);
@@ -740,7 +740,7 @@ test.describe('In-game chrome collapse (Interface Mode "classic") — Mobile', (
     await navigateToApp(page);
   });
 
-  test("today's header/nav/Goals-tab-only behavior is unchanged under 'classic'", async ({ page }) => {
+  test("today's header/nav/Notes-tab-Game-Log-only behavior is unchanged under 'classic'", async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.medium);
     const isReady = await navigateToInProgressGame(page);
     expect(isReady).toBeTruthy();
@@ -750,7 +750,9 @@ test.describe('In-game chrome collapse (Interface Mode "classic") — Mobile', (
     await expect(page.locator('.game-stat-bar')).toHaveCount(0);
     await expect(page.locator('.stat-buttons')).toHaveCount(0);
 
-    await page.getByRole('tab', { name: 'Goals' }).click();
+    await page.getByRole('tab', { name: 'Notes' }).click();
+    await page.waitForTimeout(UI_TIMING.QUICK);
+    await page.getByRole('tab', { name: 'Game Log' }).click();
     await page.waitForTimeout(UI_TIMING.QUICK);
     await expect(page.locator('.app-header')).toBeVisible();
     await expect(page.locator('.bottom-nav')).toBeVisible();

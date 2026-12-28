@@ -191,10 +191,15 @@ test.describe('Concurrent coaches (Issue C regression)', () => {
         await page.waitForTimeout(UI_TIMING.QUICK);
       }
 
-      const goalsTabCoach2 = page2.getByRole('tab', { name: 'Goals' });
-      if (await goalsTabCoach2.isVisible({ timeout: 2000 }).catch(() => false)) {
-        await goalsTabCoach2.click();
+      const notesTabCoach2 = page2.getByRole('tab', { name: 'Notes' });
+      if (await notesTabCoach2.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await notesTabCoach2.click();
         await page2.waitForTimeout(UI_TIMING.QUICK);
+        const gameLogTabCoach2 = page2.getByRole('tab', { name: 'Game Log' });
+        if (await gameLogTabCoach2.isVisible({ timeout: 2000 }).catch(() => false)) {
+          await gameLogTabCoach2.click();
+          await page2.waitForTimeout(UI_TIMING.QUICK);
+        }
       }
 
       // --- Genuinely concurrent actions: coach 1 substitutes a player while coach 2

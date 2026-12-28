@@ -15,23 +15,22 @@ describe("TabNav", () => {
   });
 
   // ── Rendering ────────────────────────────────────────────────────────────
-  it("renders exactly five tabs with labels Plan, Field, Bench, Goals, Notes", () => {
+  it("renders exactly four tabs with labels Plan, Field, Bench, Notes", () => {
     render(<TabNav {...defaultProps} />);
     expect(screen.getByRole("tab", { name: /Plan/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Field/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Bench/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Goals/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Notes/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Goals/ })).not.toBeInTheDocument();
   });
 
   // ── Active tab ───────────────────────────────────────────────────────────
   it("marks only the active tab as aria-selected=true", () => {
-    render(<TabNav {...defaultProps} activeTab="goals" />);
+    render(<TabNav {...defaultProps} activeTab="notes" />);
     expect(screen.getByRole("tab", { name: /Plan/ })).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("tab", { name: /Goals/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Notes/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: /Field/ })).toHaveAttribute("aria-selected", "false");
     expect(screen.getByRole("tab", { name: /Bench/ })).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("tab", { name: /Notes/ })).toHaveAttribute("aria-selected", "false");
   });
 
   it("uses roving tabindex so only the active tab is tabbable", () => {
@@ -39,7 +38,6 @@ describe("TabNav", () => {
     expect(screen.getByRole("tab", { name: /Field/ })).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("tab", { name: /Plan/ })).toHaveAttribute("tabindex", "-1");
     expect(screen.getByRole("tab", { name: /Bench/ })).toHaveAttribute("tabindex", "-1");
-    expect(screen.getByRole("tab", { name: /Goals/ })).toHaveAttribute("tabindex", "-1");
     expect(screen.getByRole("tab", { name: /Notes/ })).toHaveAttribute("tabindex", "-1");
   });
 
@@ -48,7 +46,6 @@ describe("TabNav", () => {
     expect(screen.getByRole("tab", { name: /Plan/ })).toHaveAttribute("aria-controls", "gm-tab-plan");
     expect(screen.getByRole("tab", { name: /Field/ })).toHaveAttribute("aria-controls", "gm-tab-field");
     expect(screen.getByRole("tab", { name: /Bench/ })).toHaveAttribute("aria-controls", "gm-tab-bench");
-    expect(screen.getByRole("tab", { name: /Goals/ })).toHaveAttribute("aria-controls", "gm-tab-goals");
     expect(screen.getByRole("tab", { name: /Notes/ })).toHaveAttribute("aria-controls", "gm-tab-notes");
   });
 
@@ -59,14 +56,6 @@ describe("TabNav", () => {
     render(<TabNav {...defaultProps} onTabChange={onTabChange} />);
     await user.click(screen.getByRole("tab", { name: /Bench/ }));
     expect(onTabChange).toHaveBeenCalledWith("bench");
-  });
-
-  it("calls onTabChange with 'goals' when Goals tab is clicked", async () => {
-    const user = userEvent.setup();
-    const onTabChange = vi.fn();
-    render(<TabNav {...defaultProps} onTabChange={onTabChange} />);
-    await user.click(screen.getByRole("tab", { name: /Goals/ }));
-    expect(onTabChange).toHaveBeenCalledWith("goals");
   });
 
   it("calls onTabChange with 'notes' when Notes tab is clicked", async () => {
@@ -100,10 +89,10 @@ describe("TabNav", () => {
   it("calls onTabChange with first tab on Home and last tab on End", async () => {
     const user = userEvent.setup();
     const onTabChange = vi.fn();
-    render(<TabNav {...defaultProps} activeTab="goals" onTabChange={onTabChange} />);
+    render(<TabNav {...defaultProps} activeTab="bench" onTabChange={onTabChange} />);
 
-    const goalsTab = screen.getByRole("tab", { name: /Goals/ });
-    goalsTab.focus();
+    const benchTab = screen.getByRole("tab", { name: /Bench/ });
+    benchTab.focus();
     await user.keyboard("{Home}");
     await user.keyboard("{End}");
 
@@ -127,14 +116,12 @@ describe("TabNav", () => {
     expect(screen.queryByText("0")).not.toBeInTheDocument();
   });
 
-  it("badge appears only on the Field tab button, not on Bench/Goals/Notes", () => {
+  it("badge appears only on the Field tab button, not on Bench/Notes", () => {
     render(<TabNav {...defaultProps} substitutionQueueCount={2} />);
     const benchTab = screen.getByRole("tab", { name: /Bench/ });
-    const goalsTab = screen.getByRole("tab", { name: /Goals/ });
     const notesTab = screen.getByRole("tab", { name: /Notes/ });
     // Badge element should not be inside these tabs
     expect(benchTab.querySelector(".game-tab-nav__badge")).toBeNull();
-    expect(goalsTab.querySelector(".game-tab-nav__badge")).toBeNull();
     expect(notesTab.querySelector(".game-tab-nav__badge")).toBeNull();
   });
 });

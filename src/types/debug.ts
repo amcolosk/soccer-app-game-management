@@ -40,7 +40,7 @@ export interface GameManagementDebugContext {
   elapsedSeconds: number;
   halfLengthSeconds: number;
   isRunning: boolean;
-  activeTab: GameTab;                            // field | bench | goals | notes
+  activeTab: GameTab;                            // field | bench | notes
   rosterSize: number;
   lineupCount: number;
   starterCount: number;
