@@ -454,6 +454,16 @@ jobs:
       - name: Run full E2E suite
         run: npx playwright test --config=playwright.config.ts --project=full
 
+      - name: Upload Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-e2e-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
       - name: Cleanup Amplify outputs
         if: always()
         run: rm -f amplify_outputs.json
@@ -577,6 +587,16 @@ jobs:
 
       - name: Run field-conditions E2E suite
         run: npx playwright test --config=playwright.config.ts --project=field-conditions
+
+      - name: Upload Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: field-conditions-e2e-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
 
       - name: Cleanup Amplify outputs
         if: always()
