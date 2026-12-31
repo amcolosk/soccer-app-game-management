@@ -4,10 +4,8 @@ import { useLiveGameBanner } from '../hooks/useLiveGameBanner';
 import { isGameStartingSoon } from '../utils/gameBannerSelection';
 
 /**
- * Global live/imminent-game override banner, mounted inside `AppLayout`
- * under `version === 'new'` only. Calls `useLiveGameBanner()` — the hook's
- * only call site — so `'classic'` (which never mounts this component)
- * pays zero cost for the underlying subscription.
+ * Global live/imminent-game override banner, mounted inside `AppLayout`.
+ * Calls `useLiveGameBanner()` — the hook's only call site.
  */
 export function LiveGameBanner() {
   const navigate = useNavigate();

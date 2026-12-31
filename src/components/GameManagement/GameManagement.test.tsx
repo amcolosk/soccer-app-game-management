@@ -317,15 +317,6 @@ vi.mock("../../contexts/AvailabilityContext", () => ({
   useAvailability: () => ({ getPlayerAvailability: vi.fn().mockReturnValue("available") }),
 }));
 
-const { mockUseUIVersion } = vi.hoisted(() => ({
-  // Matches useUIVersion()'s own real no-provider fallback, so every existing
-  // test (none of which opt into 'new') keeps exercising classic behavior.
-  mockUseUIVersion: vi.fn().mockReturnValue({ version: "classic", setVersion: vi.fn() }),
-}));
-vi.mock("../../contexts/UIVersionContext", () => ({
-  useUIVersion: mockUseUIVersion,
-}));
-
 // Mocking is fine here (unlike AppLayout.test.tsx) since these tests are
 // about GameManagement's own effect logic (does it call setHideChrome with
 // the right value at the right time), not the provider wiring — that's
@@ -2065,8 +2056,7 @@ describe("GameManagement – starter fallback uses resolved starters", () => {
 });
 
 // ---------------------------------------------------------------------------
-// §2: HalftimeLineupSummary is gated behind the Interface Mode toggle — only
-// mounted in the halftime layout when version === 'new'.
+// §2: HalftimeLineupSummary is mounted in the halftime layout.
 // ---------------------------------------------------------------------------
 describe("GameManagement – HalftimeLineupSummary gating", () => {
   beforeEach(() => {
@@ -2078,24 +2068,14 @@ describe("GameManagement – HalftimeLineupSummary gating", () => {
     });
   });
 
-  it("does not render the halftime summary strip in 'classic' mode", () => {
-    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
-    renderWithRouter(
-      <GameManagement game={{ ...mockGame, status: "halftime" }} team={mockTeam} onBack={vi.fn()} />
-    );
-    expect(document.querySelector(".halftime-lineup-summary")).not.toBeInTheDocument();
-  });
-
-  it("renders the halftime summary strip in 'new' mode", () => {
-    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+  it("renders the halftime summary strip", () => {
     renderWithRouter(
       <GameManagement game={{ ...mockGame, status: "halftime" }} team={mockTeam} onBack={vi.fn()} />
     );
     expect(document.querySelector(".halftime-lineup-summary")).toBeInTheDocument();
   });
 
-  it("does not render the halftime summary strip outside the halftime layout, even in 'new' mode", () => {
-    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+  it("does not render the halftime summary strip outside the halftime layout", () => {
     mockUseGameSubscriptions.mockReturnValue({
       ...defaultSubscription,
       gameState: { ...defaultSubscription.gameState, status: "in-progress" },
@@ -4222,13 +4202,6 @@ describe("GameManagement – planner blocked until all positions have a role", (
       ...defaultSubscription,
       gameState: { ...defaultSubscription.gameState, status: 'scheduled' },
     });
-    // Phase 3 Item 2 -- these tests assert a hard-coded 'classic' href for
-    // the "Go to Formation Editor" link; pin the version explicitly rather
-    // than relying on `vi.clearAllMocks()` to reset `mockUseUIVersion`'s
-    // `mockReturnValue` (it doesn't -- only `mock.calls`/`mock.results` are
-    // cleared), since an earlier describe block in this file leaves it set
-    // to 'new' with no cleanup of its own.
-    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
   });
 
   it("shows the role-assignment banner and hides PlanTab when a position is missing a role", async () => {
@@ -4246,28 +4219,9 @@ describe("GameManagement – planner blocked until all positions have a role", (
     expect(within(banner).getByText(/formation needs role assignment/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /go to formation editor/i })).toHaveAttribute(
       'href',
-      '/manage?section=formations'
-    );
-    expect(screen.queryByTestId('plan-tab')).not.toBeInTheDocument();
-  });
-
-  it("M6 -- the 'Go to Formation Editor' link points at the Formations library under version 'new'", async () => {
-    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
-    mockUseTeamData.mockReturnValue({
-      players: [],
-      positions: [
-        { id: 'pos-gk', abbreviation: 'GK', role: 'GOALKEEPER' },
-        { id: 'pos-fw', abbreviation: 'FW' }, // missing role
-      ],
-    });
-
-    renderWithRouter(<GameManagement game={{ ...mockGame, status: 'scheduled' }} team={mockTeam} onBack={vi.fn()} />);
-
-    await screen.findByRole('alert');
-    expect(screen.getByRole('link', { name: /go to formation editor/i })).toHaveAttribute(
-      'href',
       '/manage/formations'
     );
+    expect(screen.queryByTestId('plan-tab')).not.toBeInTheDocument();
   });
 
   it("renders PlanTab normally once every position has a role", async () => {
@@ -4659,57 +4613,50 @@ describe("GameManagement – GameChromeContext wiring (setHideChrome calls)", ()
     mockSetHideChrome.mockClear();
   });
 
-  describe.each(["classic", "new"] as const)("version=%s", (version) => {
-    beforeEach(() => {
-      mockUseUIVersion.mockReturnValue({ version, setVersion: vi.fn() });
-    });
-
-    it.each(["in-progress", "halftime"] as const)(
-      `calls setHideChrome(${"new" === version}) for status=%s`,
-      (status) => {
-        mockUseGameSubscriptions.mockReturnValue({
-          ...defaultSubscription,
-          gameState: { ...defaultSubscription.gameState, status },
-        });
-        renderComponent();
-        expect(mockSetHideChrome).toHaveBeenCalledWith(version === "new");
-      }
-    );
-
-    it("calls setHideChrome(false) for status=scheduled regardless of version", () => {
+  it.each(["in-progress", "halftime"] as const)(
+    "calls setHideChrome(true) for status=%s",
+    (status) => {
       mockUseGameSubscriptions.mockReturnValue({
         ...defaultSubscription,
-        gameState: { ...defaultSubscription.gameState, status: "scheduled" },
+        gameState: { ...defaultSubscription.gameState, status },
       });
       renderComponent();
-      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
-    });
+      expect(mockSetHideChrome).toHaveBeenCalledWith(true);
+    }
+  );
 
-    it("calls setHideChrome(false) for status=completed regardless of version", () => {
-      mockUseGameSubscriptions.mockReturnValue({
-        ...defaultSubscription,
-        gameState: { ...defaultSubscription.gameState, status: "completed" },
-      });
-      renderComponent();
-      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+  it("calls setHideChrome(false) for status=scheduled", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "scheduled" },
     });
-
-    it("calls setHideChrome(false) on unmount", () => {
-      mockUseGameSubscriptions.mockReturnValue({
-        ...defaultSubscription,
-        gameState: { ...defaultSubscription.gameState, status: "in-progress" },
-      });
-      const { unmount } = renderWithRouter(
-        <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
-      );
-      mockSetHideChrome.mockClear();
-      unmount();
-      expect(mockSetHideChrome).toHaveBeenCalledWith(false);
-    });
+    renderComponent();
+    expect(mockSetHideChrome).toHaveBeenCalledWith(false);
   });
 
-  it("keeps chrome hidden throughout in-progress -> halftime -> in-progress under 'new' (no interim false call)", () => {
-    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
+  it("calls setHideChrome(false) for status=completed", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "completed" },
+    });
+    renderComponent();
+    expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+  });
+
+  it("calls setHideChrome(false) on unmount", () => {
+    mockUseGameSubscriptions.mockReturnValue({
+      ...defaultSubscription,
+      gameState: { ...defaultSubscription.gameState, status: "in-progress" },
+    });
+    const { unmount } = renderWithRouter(
+      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} />
+    );
+    mockSetHideChrome.mockClear();
+    unmount();
+    expect(mockSetHideChrome).toHaveBeenCalledWith(false);
+  });
+
+  it("keeps chrome hidden throughout in-progress -> halftime -> in-progress (no interim false call)", () => {
     mockUseGameSubscriptions.mockReturnValue({
       ...defaultSubscription,
       gameState: { ...defaultSubscription.gameState, status: "in-progress" },
@@ -4754,9 +4701,8 @@ describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence",
   });
 
   it.each(["field", "bench", "plan", "notes"] as const)(
-    "under 'new', .game-stat-bar renders on the %s tab",
+    ".game-stat-bar renders on the %s tab",
     async (tab) => {
-      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
       renderWithRouter(
         <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab={tab} />
       );
@@ -4764,9 +4710,8 @@ describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence",
     }
   );
 
-  it("under 'new', the Notes tab's Game Log section has no second .stat-buttons (no duplicate ShotOutcomeEntry)", async () => {
+  it("the Notes tab's Game Log section has no second .stat-buttons (no duplicate ShotOutcomeEntry)", async () => {
     const user = userEvent.setup();
-    mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
     renderWithRouter(
       <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="notes" />
     );
@@ -4776,38 +4721,10 @@ describe("GameManagement – pinned stat bar (.game-stat-bar) presence/absence",
     expect(document.querySelector(".game-stat-bar .stat-buttons")).toBeInTheDocument();
   });
 
-  it("under 'classic', .game-stat-bar never renders", () => {
-    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
-    renderWithRouter(
-      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
-    );
-    expect(document.querySelector(".game-stat-bar")).not.toBeInTheDocument();
-  });
-
-  it("under 'classic', <ShotOutcomeEntry> (the unsplit trigger+modal component) only mounts in the Notes tab's Game Log section", async () => {
-    // ShotOutcomeEntry is mocked wholesale in this file (to a <div
-    // data-testid="shot-outcome-entry" />), same as every other test in
-    // this file -- so presence is asserted via that testid, matching the
-    // rest of the file's convention, not via real .stat-buttons markup.
-    const user = userEvent.setup();
-    mockUseUIVersion.mockReturnValue({ version: "classic", setVersion: vi.fn() });
-    renderWithRouter(
-      <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
-    );
-    expect(screen.queryByTestId("shot-outcome-entry")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "Notes" }));
-    expect(screen.queryByTestId("shot-outcome-entry")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("tab", { name: "Game Log" }));
-    expect(screen.getByTestId("shot-outcome-entry")).toBeInTheDocument();
-  });
-
   it(
-    "[architect, Major (M1)] under 'new', the shot-outcome .modal-overlay is never a DOM descendant of .game-stat-bar",
+    "[architect, Major (M1)] the shot-outcome .modal-overlay is never a DOM descendant of .game-stat-bar",
     async () => {
       const user = userEvent.setup();
-      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
       renderWithRouter(
         <GameManagement game={mockGame} team={mockTeam} onBack={vi.fn()} initialTab="field" />
       );
@@ -5000,7 +4917,6 @@ describe("GameManagement – red card send-off enforcement", () => {
     });
 
     it("does not flag the locked position or a short count in the halftime summary", () => {
-      mockUseUIVersion.mockReturnValue({ version: "new", setVersion: vi.fn() });
       withNotes([redCard()], { gameState: halftimeGame });
       renderWithRouter(
         <GameManagement game={halftimeGame} team={{ ...mockTeam, maxPlayersOnField: 2 }} onBack={vi.fn()} />,

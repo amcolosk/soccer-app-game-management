@@ -80,7 +80,7 @@ const schema = a.schema({
       games: a.hasMany('Game', 'teamId'),
       invitations: a.hasMany('TeamInvitation', 'teamId'),
       // Persisted owner (Cognito sub). Undefined = legacy team pending owner assignment.
-      // Coaches may stamp this once at create time (Management.tsx / demoDataService);
+      // Coaches may stamp this once at create time (TeamList.tsx / demoDataService);
       // there is no update grant, so ownership can only change via assignTeamOwner.
       ownerId: a.string().authorization((allow) => [allow.ownersDefinedIn('coaches').to(['create', 'read'])]),
       // Lifecycle state: 'active' | 'archived'. a.enum() is not used because this

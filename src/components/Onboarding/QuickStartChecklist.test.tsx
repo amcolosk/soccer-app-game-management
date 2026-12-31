@@ -43,7 +43,7 @@
  *    - QUICK_START_OPENED fired when collapsed transitions from true → false
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
@@ -62,7 +62,6 @@ vi.mock('../../utils/analytics', () => ({
 }));
 
 import { QuickStartChecklist } from './QuickStartChecklist';
-import { UIVersionProvider } from '../../contexts/UIVersionContext';
 import type React_ from 'react';
 
 // ---------------------------------------------------------------------------
@@ -93,29 +92,23 @@ const defaultProps: React_.ComponentProps<typeof QuickStartChecklist> = {
   profileComplete: false,
 };
 
-function renderChecklist(overrides: Partial<typeof defaultProps> = {}) {
-  const props = { ...defaultProps, ...overrides, onDismiss: vi.fn(), onExpand: vi.fn(), onNavigate: vi.fn() };
-  return { ...props, ...render(<QuickStartChecklist {...props} />) };
-}
-
 /**
- * Renders the checklist with Interface Mode = 'new' (merged 6-row display,
- * default-to-next-incomplete-step, "See all steps" expand). Every other test
- * in this file renders unwrapped and therefore exercises the classic-fallback
- * (no-`UIVersionProvider`) 7-step behavior per `useUIVersion()`'s documented
- * fallback — this helper is the only one that opts into 'new'.
+ * Renders the checklist (merged 6-row display, default-to-next-incomplete-step,
+ * "See all steps" expand). By default also expands to the full list immediately
+ * (clicking "See all steps" if present) so that per-step assertions below don't
+ * need to care which step the default collapsed view happens to land on — pass
+ * `{ expand: false }` for tests that specifically assert on the collapsed
+ * (next-incomplete-step-only) view itself.
  */
-function renderChecklistNew(overrides: Partial<typeof defaultProps> = {}) {
-  localStorage.setItem('teamtrack-ui-version', 'new');
+function renderChecklist(overrides: Partial<typeof defaultProps> = {}, options: { expand?: boolean } = {}) {
+  const { expand = true } = options;
   const props = { ...defaultProps, ...overrides, onDismiss: vi.fn(), onExpand: vi.fn(), onNavigate: vi.fn() };
-  return {
-    ...props,
-    ...render(
-      <UIVersionProvider>
-        <QuickStartChecklist {...props} />
-      </UIVersionProvider>
-    ),
-  };
+  const result = { ...props, ...render(<QuickStartChecklist {...props} />) };
+  if (expand) {
+    const seeAllBtn = screen.queryByRole('button', { name: /see all steps/i });
+    if (seeAllBtn) fireEvent.click(seeAllBtn);
+  }
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -124,15 +117,21 @@ function renderChecklistNew(overrides: Partial<typeof defaultProps> = {}) {
 describe('QuickStartChecklist — step 1: Create your team', () => {
   beforeEach(() => mockTrackEvent.mockClear());
 
-  it('shows step 1 as incomplete when teams=[]', () => {
+  it('shows the merged team/formation step as incomplete when teams=[]', () => {
     renderChecklist({ teams: [] });
-    const step = screen.getByText('Create your team').closest('button');
+    const step = screen.getByText('Create your team & set formation').closest('button');
     expect(step).toHaveAttribute('data-state', 'active');
   });
 
-  it('shows step 1 as complete when teams has 1 entry', () => {
+  it('shows the merged team/formation step as incomplete when teams has 1 entry but no formation', () => {
     renderChecklist({ teams: [team1] });
-    const step = screen.getByText('Create your team').closest('button');
+    const step = screen.getByText('Create your team & set formation').closest('button');
+    expect(step).toHaveAttribute('data-state', 'active');
+  });
+
+  it('shows the merged team/formation step as complete once both team and formation signals are complete', () => {
+    renderChecklist({ teams: [team1WithFormation] });
+    const step = screen.getByText('Create your team & set formation').closest('button');
     expect(step).toHaveAttribute('data-state', 'completed');
   });
 });
@@ -165,23 +164,11 @@ describe('QuickStartChecklist — step 3: Add players to your roster', () => {
   });
 });
 
-describe('QuickStartChecklist — step 4: Set your formation', () => {
-  it('shows step 4 as incomplete when no team has a formationId', () => {
-    renderChecklist({ teams: [team1] });
-    const step = screen.getByText('Set your formation').closest('button');
-    expect(step).toHaveAttribute('data-state', 'active');
-  });
-
-  it('shows step 4 as incomplete when formationId is empty string', () => {
+describe('QuickStartChecklist — step 4: Set your formation (merged display)', () => {
+  it('keeps the merged step incomplete when formationId is empty string', () => {
     renderChecklist({ teams: [{ id: 'team-1', formationId: '' }] });
-    const step = screen.getByText('Set your formation').closest('button');
+    const step = screen.getByText('Create your team & set formation').closest('button');
     expect(step).toHaveAttribute('data-state', 'active');
-  });
-
-  it('shows step 4 as complete when at least one team has a non-empty formationId', () => {
-    renderChecklist({ teams: [team1WithFormation] });
-    const step = screen.getByText('Set your formation').closest('button');
-    expect(step).toHaveAttribute('data-state', 'completed');
   });
 });
 
@@ -306,9 +293,9 @@ describe('QuickStartChecklist — dismiss', () => {
 // Step navigation
 // ---------------------------------------------------------------------------
 describe('QuickStartChecklist — step navigation', () => {
-  it('calls onNavigate(1) when step 1 is clicked', async () => {
+  it('calls onNavigate(1) when the merged team/formation step is clicked', async () => {
     const { onNavigate } = renderChecklist();
-    await userEvent.click(screen.getByText('Create your team').closest('button')!);
+    await userEvent.click(screen.getByText('Create your team & set formation').closest('button')!);
     expect(onNavigate).toHaveBeenCalledWith(1);
   });
 
@@ -473,19 +460,11 @@ describe('QuickStartChecklist — analytics', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Interface Mode 'new': 6-row merge, default-to-next-incomplete, "See all
-// steps" expand control. Every other describe block above only exercises the
-// classic-fallback 7-step rendering (no UIVersionProvider wrapper).
+// 6-row merge, default-to-next-incomplete, "See all steps" expand control.
 // ---------------------------------------------------------------------------
-describe("QuickStartChecklist — Interface Mode 'new'", () => {
-  afterEach(() => localStorage.removeItem('teamtrack-ui-version'));
-
-  it('merges "Create your team" and "Set your formation" into a single 6-row display item, labeled "Create your team & set formation"', async () => {
-    renderChecklistNew();
-
-    // Expand to see the full merged list rather than just the default
-    // next-incomplete-step view (covered separately below).
-    await userEvent.click(screen.getByRole('button', { name: /see all steps/i }));
+describe("QuickStartChecklist — merged display", () => {
+  it('merges "Create your team" and "Set your formation" into a single 6-row display item, labeled "Create your team & set formation"', () => {
+    renderChecklist();
 
     expect(screen.getByText('Create your team & set formation')).toBeInTheDocument();
     expect(screen.queryByText('Create your team')).not.toBeInTheDocument();
@@ -500,15 +479,14 @@ describe("QuickStartChecklist — Interface Mode 'new'", () => {
   it('merged step is incomplete unless BOTH underlying signals (team AND formation) are complete', () => {
     // Team exists (step 1 signal true) but no formation (step 4 signal false) — merged step must
     // still read as incomplete, and so renders as the default next-incomplete-step view.
-    renderChecklistNew({ teams: [team1] });
+    renderChecklist({ teams: [team1] }, { expand: false });
 
     const step = screen.getByText('Create your team & set formation').closest('button');
     expect(step).toHaveAttribute('data-state', 'active');
   });
 
-  it('merged step is complete once both the team and its formation signals are complete', async () => {
-    renderChecklistNew({ teams: [team1WithFormation] });
-    await userEvent.click(screen.getByRole('button', { name: /see all steps/i }));
+  it('merged step is complete once both the team and its formation signals are complete', () => {
+    renderChecklist({ teams: [team1WithFormation] });
 
     const step = screen.getByText('Create your team & set formation').closest('button');
     expect(step).toHaveAttribute('data-state', 'completed');
@@ -516,7 +494,7 @@ describe("QuickStartChecklist — Interface Mode 'new'", () => {
 
   it('defaults to showing only the next incomplete step, not the full list', () => {
     // Nothing complete — next incomplete step is the merged team/formation step.
-    renderChecklistNew();
+    renderChecklist({}, { expand: false });
 
     expect(screen.getByText('Create your team & set formation')).toBeInTheDocument();
     // The rest of the (unmerged) steps are not shown by default.
@@ -526,21 +504,19 @@ describe("QuickStartChecklist — Interface Mode 'new'", () => {
 
   it('defaults to the first UNcompleted step once earlier ones are done, not always the merged step', () => {
     // Merged team/formation step complete; profile still incomplete -> that's the default shown step.
-    renderChecklistNew({ teams: [team1WithFormation] });
+    renderChecklist({ teams: [team1WithFormation] }, { expand: false });
 
     expect(screen.getByText('Complete your profile')).toBeInTheDocument();
     expect(screen.queryByText('Create your team & set formation')).not.toBeInTheDocument();
   });
 
   it('renders a "See all steps" expand control when collapsed to the single next-incomplete-step view', () => {
-    renderChecklistNew();
+    renderChecklist({}, { expand: false });
     expect(screen.getByRole('button', { name: /see all steps/i })).toBeInTheDocument();
   });
 
-  it('"See all steps" expands to show the full 6-row merged list', async () => {
-    renderChecklistNew();
-
-    await userEvent.click(screen.getByRole('button', { name: /see all steps/i }));
+  it('"See all steps" expands to show the full 6-row merged list', () => {
+    renderChecklist();
 
     expect(screen.getByText('Create your team & set formation')).toBeInTheDocument();
     expect(screen.getByText('Complete your profile')).toBeInTheDocument();
@@ -551,15 +527,7 @@ describe("QuickStartChecklist — Interface Mode 'new'", () => {
   });
 
   it('does NOT render "See all steps" once every step is complete (nothing left to default-collapse to)', () => {
-    renderChecklistNew(allCompleteProps);
+    renderChecklist(allCompleteProps, { expand: false });
     expect(screen.queryByRole('button', { name: /see all steps/i })).not.toBeInTheDocument();
-  });
-
-  it('classic mode (no UIVersionProvider) never shows "See all steps" and always renders the full 7-step list', () => {
-    renderChecklist();
-    expect(screen.queryByRole('button', { name: /see all steps/i })).not.toBeInTheDocument();
-    expect(screen.getByText('Create your team')).toBeInTheDocument();
-    expect(screen.getByText('Set your formation')).toBeInTheDocument();
-    expect(screen.queryByText('Create your team & set formation')).not.toBeInTheDocument();
   });
 });

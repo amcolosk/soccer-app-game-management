@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { trackEvent, AnalyticsEvents } from '../../utils/analytics';
-import { useUIVersion } from '../../contexts/UIVersionContext';
 import { computeOnboardingSignals, ONBOARDING_SIGNAL_COUNT } from '../../utils/onboardingSignals';
 import './QuickStartChecklist.css';
 
@@ -48,7 +47,6 @@ export function QuickStartChecklist({
   const [isComplete, setIsComplete] = useState(false);
   const [isRemovingDemo, setIsRemovingDemo] = useState(false);
   const [showAllSteps, setShowAllSteps] = useState(false);
-  const { version } = useUIVersion();
 
   // Track previous step states to detect transitions (for analytics)
   const prevStepsRef = useRef<boolean[]>([]);
@@ -129,16 +127,15 @@ export function QuickStartChecklist({
     completed: step1Complete && step4Complete,
     directionText: 'Go to Manage ⚙️ → Teams',
   };
-  const displaySteps: OnboardingStep[] = version === 'new'
-    ? [mergedTeamAndFormationStep, steps[1], steps[2], steps[4], steps[5], steps[6]]
-    : steps; // UI-VERSION-CLASSIC: unchanged 7-step always-full list, no merge
+  const displaySteps: OnboardingStep[] =
+    [mergedTeamAndFormationStep, steps[1], steps[2], steps[4], steps[5], steps[6]];
 
   const nextIncompleteDisplayStep = displaySteps.find(s => !s.completed) ?? null;
-  // 'new': default render shows only the next incomplete step, with a "See
+  // Default render shows only the next incomplete step, with a "See
   // all steps" expand restoring the full merged list.
-  const visibleDisplaySteps = version === 'new' && !showAllSteps && nextIncompleteDisplayStep
+  const visibleDisplaySteps = !showAllSteps && nextIncompleteDisplayStep
     ? [nextIncompleteDisplayStep]
-    : displaySteps; // UI-VERSION-CLASSIC: always the full list
+    : displaySteps;
 
   // Track step completion transitions (incomplete → complete)
   useEffect(() => {
@@ -323,9 +320,7 @@ export function QuickStartChecklist({
             )}
           </button>
         ))}
-        {/* UI-VERSION-CLASSIC: classic always shows the full list, so this
-            expand control never renders there. */}
-        {version === 'new' && visibleDisplaySteps.length < displaySteps.length && (
+        {visibleDisplaySteps.length < displaySteps.length && (
           <button
             type="button"
             className="quick-start-see-all"

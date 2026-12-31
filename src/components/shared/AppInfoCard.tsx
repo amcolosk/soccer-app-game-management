@@ -6,10 +6,8 @@ interface AppInfoCardProps {
 
 /**
  * App Information card -- version, build date, GitHub link, and (when a
- * demo team is active) the "Remove Demo Data" card. Pulled out of
- * `Management.tsx`'s `activeSection === 'app'` block (Step A, m5) so both
- * `Management.tsx` ('classic', unchanged tab) and `UserProfile.tsx`
- * ('new'-only App Info section, Step C) mount the exact same markup.
+ * demo team is active) the "Remove Demo Data" card. Mounted unconditionally
+ * from `UserProfile.tsx`'s App Info section.
  */
 export function AppInfoCard({ demoTeamId, onRemoveDemoData }: AppInfoCardProps) {
   return (

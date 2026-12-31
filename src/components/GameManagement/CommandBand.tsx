@@ -1,6 +1,5 @@
 import { formatPlayTime } from "../../utils/playTimeCalculations";
 import { parsePlannedSubstitutions } from "../../utils/gamePlannerTimeline";
-import { useUIVersion } from "../../contexts/UIVersionContext";
 import type { Game, GamePlan, PlannedRotation, PlayerWithRoster } from "./types";
 import { formatJerseyNumber } from "../../utils/playerUtils";
 
@@ -44,10 +43,6 @@ export function CommandBand({
   onStartGame,
   isStartPending = false,
 }: CommandBandProps) {
-  // Every other gated component in this codebase (PlanTab, InvitationManagement,
-  // GameManagement itself) calls useUIVersion() directly rather than receiving
-  // it as a prop -- matching that convention here.
-  const { version } = useUIVersion();
   const getNextRotation = (): PlannedRotation | null => {
     if (!gamePlan || plannedRotations.length === 0) return null;
     const currentMinutes = Math.floor(currentTime / 60);
@@ -68,10 +63,9 @@ export function CommandBand({
   // this component's own existing `nextRotation` (already in scope, no new
   // query/subscription), reusing the `#{playerNumber}` convention already
   // used in RotationWidget's planned-sub rows rather than inventing an
-  // initials/avatar scheme. 'classic' mode never computes these (unused,
-  // kept cheap and simple rather than skipped via a hook-rules workaround).
+  // initials/avatar scheme.
   const incomingChipPlayers: PlayerWithRoster[] = (() => {
-    if (version !== 'new' || !gamePlan || !nextRotation) return [];
+    if (!gamePlan || !nextRotation) return [];
     const subs = parsePlannedSubstitutions(nextRotation.plannedSubstitutions);
     const seenIds = new Set<string>();
     const incoming: PlayerWithRoster[] = [];
@@ -130,7 +124,7 @@ export function CommandBand({
           <>
             {downBadge}
             {noteButton}
-            {version === 'new' && visibleChipPlayers.length > 0 && (
+            {visibleChipPlayers.length > 0 && (
               <div className="command-band__rotation-chips">
                 {visibleChipPlayers.map((player) => (
                   <button

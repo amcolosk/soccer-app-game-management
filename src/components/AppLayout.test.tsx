@@ -39,11 +39,6 @@ vi.mock("react-router-dom", () => ({
   useNavigate: () => mockNavigate,
 }));
 
-let mockVersion: "classic" | "new" = "new";
-vi.mock("../contexts/UIVersionContext", () => ({
-  useUIVersion: () => ({ version: mockVersion }),
-}));
-
 vi.mock("@aws-amplify/ui-react", () => ({
   useAuthenticator: () => ({ signOut: vi.fn() }),
 }));
@@ -84,7 +79,6 @@ import { AppLayout } from "./AppLayout";
 
 describe("AppLayout", () => {
   beforeEach(() => {
-    mockVersion = "new";
     mockUseLocationReturn.pathname = "/";
     mockUseLocationReturn.state = null;
     mockNavigate.mockClear();
@@ -92,19 +86,7 @@ describe("AppLayout", () => {
     mockProfileSlideOverProps.mockClear();
   });
 
-  it("'classic' renders the original 4 NavLinks and no avatar/banner", () => {
-    mockVersion = "classic";
-    render(<AppLayout />);
-    expect(screen.getByRole("link", { name: "Games" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Reports" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Manage" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Profile" })).toBeNull();
-    expect(screen.queryByTestId("live-game-banner")).toBeNull();
-  });
-
-  it("'new' renders 3 NavLinks plus an avatar button, no classic labels", () => {
-    mockVersion = "new";
+  it("renders 3 NavLinks plus an avatar button and the live game banner", () => {
     render(<AppLayout />);
     expect(screen.getByRole("link", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "My Team" })).toBeInTheDocument();
@@ -116,7 +98,6 @@ describe("AppLayout", () => {
   });
 
   it("avatar click navigates with backgroundLocation state set to the current location", () => {
-    mockVersion = "new";
     mockUseLocationReturn.pathname = "/reports";
     render(<AppLayout />);
     fireEvent.click(screen.getByRole("button", { name: "Profile" }));
@@ -126,7 +107,6 @@ describe("AppLayout", () => {
   });
 
   it("forwards profileOverlayOpen unchanged to ProfileSlideOver's isOpen prop, without re-deriving it via useLocation()", () => {
-    mockVersion = "new";
     render(<AppLayout profileOverlayOpen={true} />);
     expect(mockProfileSlideOverProps).toHaveBeenCalledWith({ isOpen: true });
 
@@ -135,15 +115,13 @@ describe("AppLayout", () => {
     expect(mockProfileSlideOverProps).toHaveBeenCalledWith({ isOpen: false });
   });
 
-  it("mounts ProfileSlideOver (with isOpen={false}) even under 'classic', as a reliable no-op shell", () => {
-    mockVersion = "classic";
+  it("mounts ProfileSlideOver (with isOpen={false}) as a reliable no-op shell", () => {
     render(<AppLayout profileOverlayOpen={false} />);
     expect(screen.getByTestId("profile-slideover")).toBeInTheDocument();
     expect(screen.getByTestId("profile-slideover").dataset.open).toBe("false");
   });
 
-  it("avatar is hidden when hideChrome is true under 'new'", () => {
-    mockVersion = "new";
+  it("avatar is hidden when hideChrome is true", () => {
     render(<AppLayout />);
     expect(screen.getByRole("button", { name: "Profile" })).toBeInTheDocument();
 

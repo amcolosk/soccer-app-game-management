@@ -741,68 +741,6 @@ a:visited {
   background: #d32f2f;
 }
 
-/* Management */
-.management {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 1rem 0;
-  padding-bottom: 5rem; /* Buffer for bottom navigation */
-  overflow-x: hidden;
-  width: 100%;
-}
-
-.management h2 {
-  color: var(--primary-green);
-  margin-bottom: 1.5rem;
-}
-
-.management-tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1.5rem;
-  border-bottom: 2px solid var(--border-color);
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none; /* Firefox */
-  margin-left: -1rem;
-  margin-right: -1rem;
-  padding-left: 1rem;
-  padding-right: 1rem;
-}
-
-.management-tabs::-webkit-scrollbar {
-  display: none; /* Chrome, Safari, Edge */
-}
-
-.management-tab {
-  background: none;
-  border: none;
-  padding: 0.75rem 1.5rem;
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  border-bottom: 3px solid transparent;
-  transition: all 0.2s ease;
-  margin-bottom: -2px;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.management-tab:hover {
-  color: var(--primary-green);
-}
-
-.management-tab.active {
-  color: var(--primary-green);
-  border-bottom-color: var(--primary-green);
-}
-
-.management-section {
-  margin-top: 1rem;
-}
-
 .view-toggle {
   display: flex;
   gap: 0;
@@ -898,70 +836,6 @@ a:visited {
   border: 1px solid var(--border-color);
 }
 
-.items-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  margin-top: 1.5rem;
-}
-
-.team-card-wrapper {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  margin-bottom: 1rem;
-}
-
-.item-card {
-  background: var(--card-background);
-  border: 2px solid var(--border-color);
-  border-radius: 12px;
-  padding: 1rem 1.5rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  transition: all 0.2s ease;
-}
-
-.team-card-wrapper .item-card {
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
-  transition: all 0.2s ease;
-}
-
-.team-card-wrapper:hover .item-card {
-  border-color: var(--primary-green);
-}
-
-.team-card-wrapper.expanded .item-card {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  border-bottom-color: transparent;
-}
-
-.team-card-wrapper.expanded:hover .item-card {
-  box-shadow: none;
-}
-
-.item-card:hover {
-  border-color: var(--primary-green);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.item-card.archived {
-  opacity: 0.7;
-  background: linear-gradient(135deg, var(--card-background) 0%, #f5f5f5 100%);
-}
-
-.item-info h3 {
-  margin: 0 0 0.25rem 0;
-  color: var(--text-primary);
-  font-size: 1.1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
 .archive-badge {
   font-size: 0.75rem;
   padding: 0.25rem 0.5rem;
@@ -969,16 +843,6 @@ a:visited {
   color: white;
   border-radius: 4px;
   font-weight: 500;
-}
-
-.item-info p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 0.9rem;
-}
-
-.item-meta {
-  font-size: 0.85rem !important;
 }
 
 .empty-message {
@@ -1010,16 +874,6 @@ a:visited {
   margin-bottom: 1rem;
 }
 
-.team-card-wrapper .swipeable-item-container {
-  margin-bottom: 0;
-}
-
-.team-card-wrapper.expanded .swipeable-item-container {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-.swipeable-item-container .item-card,
 .swipeable-item-container .game-card {
   position: relative;
   z-index: 2;
@@ -1029,7 +883,6 @@ a:visited {
   cursor: grab;
 }
 
-.swipeable-item-container .item-card:active,
 .swipeable-item-container .game-card:active {
   cursor: grabbing;
 }
@@ -1112,28 +965,6 @@ a:visited {
   width: 100%;
   min-height: 44px;
   margin-bottom: 12px;
-}
-
-/* Team Roster Section */
-.team-roster-section {
-  background: var(--card-background);
-  border: 2px solid var(--border-color);
-  border-top: 1px dashed var(--border-color);
-  border-radius: 0 0 12px 12px;
-  padding: 1.5rem;
-  margin-top: 0;
-  transition: all 0.2s ease;
-}
-
-.team-card-wrapper:hover .team-roster-section {
-  border-color: var(--primary-green);
-  border-top-color: var(--border-color);
-}
-
-.team-roster-section h4 {
-  margin: 0 0 1rem 0;
-  color: var(--text-primary);
-  font-size: 1rem;
 }
 
 /* App Info Section */
@@ -4612,57 +4443,6 @@ a:visited {
   }
 }
 
-/* Sharing Section Styles */
-.sharing-selection {
-  margin-top: 20px;
-}
-
-.section-description {
-  color: var(--text-secondary);
-  margin-bottom: 30px;
-  line-height: 1.6;
-}
-
-.resource-list {
-  margin-top: 20px;
-}
-
-.resource-list h4 {
-  margin: 20px 0 10px 0;
-  color: var(--text-primary);
-  font-size: 1.1em;
-}
-
-.resource-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px;
-  background: var(--card-background);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  margin-bottom: 10px;
-}
-
-.resource-info {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.resource-info strong {
-  color: var(--text-primary);
-  font-size: 1.1em;
-}
-
-.resource-meta {
-  color: var(--text-secondary);
-  font-size: 0.9em;
-}
-
-.sharing-details {
-  margin-top: 20px;
-}
 /* Invitation Cards in Profile */
 .invitations-section {
   background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
@@ -8675,28 +8455,6 @@ a:visited {
   color: var(--text-secondary);
 }
 
-/* Muted treatment so Archive doesn't read as a third peer of the
-   Update/Cancel form-actions row above it (UI review, round 3) — modeled
-   on .btn-signout rather than reusing .btn-secondary. */
-.btn-archive-in-form {
-  align-self: flex-start;
-  background-color: transparent;
-  color: var(--text-secondary);
-  padding: 0.5em 1em;
-  border: 1px solid var(--border-color);
-  border-radius: 4px;
-}
-
-.btn-archive-in-form:hover {
-  background-color: var(--hover-background);
-  color: var(--text-primary);
-}
-
-.btn-archive-in-form:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
 /* ── Goals/Shots/Saves segmented control (Fan Mode + Sideline Stat Tracking,
    Milestone A) ──────────────────────────────────────────────────────────
    Reuses the tablist/pill interaction already established for the Game
@@ -9435,37 +9193,6 @@ a:visited {
   white-space: nowrap;
 }
 
-/* ===== Interface Mode Toggle (UserProfile) =====
-   Deliberately distinct from .theme-toggle above: this flag gates behavior
-   (not just color), so it gets a bolder, bordered pair of buttons rather
-   than the softer segmented-pill look used for the theme preference. */
-.ui-version-toggle {
-  display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
-}
-
-.ui-version-toggle__option {
-  flex: 1;
-  min-width: 100px;
-  padding: 0.75em 1em;
-  background: var(--card-background);
-  color: var(--text-primary);
-  border: 2px solid var(--border-color);
-  border-radius: 8px;
-  font-weight: 600;
-}
-
-.ui-version-toggle__option:hover:not(.ui-version-toggle__option--active) {
-  border-color: var(--accent-green);
-}
-
-.ui-version-toggle__option--active {
-  background: var(--accent-green);
-  border-color: var(--accent-green);
-  color: #fff;
-}
-
 .game-score {
   margin: 0.25rem 0 0;
   color: var(--text-primary);
@@ -9564,19 +9291,6 @@ a:visited {
   }
 }
 
-/* Teams -> Formations cross-link target highlight (Management.tsx) */
-.item-cross-link {
-  margin-top: 0.25rem;
-}
-
-.item-cross-link .btn-link {
-  font-size: 0.9em;
-}
-
-.formation-row-highlight .item-card {
-  animation: formation-row-flash 1.5s ease-out;
-}
-
 @keyframes formation-row-flash {
   0% {
     background-color: var(--light-green);
@@ -9588,9 +9302,9 @@ a:visited {
   }
 }
 
-/* Halftime anomaly summary strip (GameManagement.tsx HalftimeLineupSummary,
-   'new' Interface Mode only) — compact, anomaly-only, sits between
-   LineupPanel and the halftime action buttons. */
+/* Halftime anomaly summary strip (GameManagement.tsx HalftimeLineupSummary)
+   — compact, anomaly-only, sits between LineupPanel and the halftime
+   action buttons. */
 .halftime-lineup-summary {
   display: flex;
   flex-direction: column;
@@ -9616,8 +9330,7 @@ a:visited {
   font-weight: 500;
 }
 
-/* Game Planner CTA reorder + post-generate summary (PlanTab.tsx, 'new'
-   Interface Mode only, Phase 1 §6). */
+/* Game Planner CTA reorder + post-generate summary (PlanTab.tsx, Phase 1 §6). */
 .rotation-advanced-disclosure {
   margin: 0.75rem 0;
 }
@@ -9690,8 +9403,8 @@ a:visited {
 /* ==========================================================================
    OnboardingNudge
    Dismissible "Next: {step} ->" banner mounted on destination screens
-   (Management, UserProfile) in Interface Mode 'new' only. Same component/
-   style on every screen it appears on — see CLAUDE.md onboarding section.
+   (My Team hub, UserProfile). Same component/style on every screen it
+   appears on — see CLAUDE.md onboarding section.
    ========================================================================== */
 
 .onboarding-nudge {
@@ -9959,8 +9672,8 @@ a:visited {
 }
 
 /* -----------------------------------------------------------------------
-   Phase 2 PR A, Item 1 — in-game chrome collapse + pinned stat bar
-   ('new' Interface Mode only). --game-stat-bar-height and
+   Phase 2 PR A, Item 1 — in-game chrome collapse + pinned stat bar.
+   --game-stat-bar-height and
    --chrome-bottom-reserved-height are runtime-measured values written onto
    document.documentElement by GameManagement.tsx's useLayoutEffect — not
    declared here, since they are not static CSS (see CLAUDE.md's
@@ -10026,7 +9739,6 @@ a:visited {
 
 /* ============================================================
    Phase 2 PR B — Item 4: Team-creation collapsed-advanced defaults
-   ('new' Interface Mode only)
    ============================================================ */
 
 /* Same disclosure visual pattern as PlanTab.tsx's .rotation-advanced-* */
@@ -10052,10 +9764,9 @@ a:visited {
   color: var(--text-secondary);
 }
 
-/* Rotation-intensity dial (Game Planner, Rotation Settings card, Interface Mode 'new' only).
-   Same visual family as `.ui-version-toggle`, extended to 3 options instead of 2. A 3-option row
-   at the `.ui-version-toggle__option`'s own 100px min-width would risk wrapping at 375px
-   (3 x 100px + 2 x 12px gap = 324px), so this uses a reduced 80px min-width instead
+/* Rotation-intensity dial (Game Planner, Rotation Settings card). A 3-option
+   row at a 100px min-width would risk wrapping at 375px (3 x 100px + 2 x
+   12px gap = 324px), so this uses a reduced 80px min-width instead
    (3 x 80px + 2 x 12px gap = 264px). */
 .rotation-intensity-dial {
   margin-bottom: 1rem;
@@ -10095,10 +9806,8 @@ a:visited {
 }
 
 /* Phase 3 Item 1 — 3-tab nav shell, avatar + Profile slide-over, and the
-   global live/imminent-game override banner. All gated behind
-   UIVersionContext version 'new' only — 'classic' keeps today's 4-tab
-   shell byte-for-byte (see AppLayout.tsx). .bottom-nav/.nav-item/.app-header
-   rules above are untouched and keep applying to both versions as-is. */
+   global live/imminent-game override banner (see AppLayout.tsx).
+   .bottom-nav/.nav-item/.app-header rules above are untouched. */
 
 .nav-avatar-button {
   margin-left: auto;
@@ -10286,7 +9995,7 @@ a:visited {
 }
 
 /* ---------------------------------------------------------------------------
-   Phase 3 Item 2 -- My Team hub ('new' Interface Mode only).
+   Phase 3 Item 2 -- My Team hub.
    Step A: shared list-row base class + the archived-team disabled-control
    convention, used by both the new hub components (Step B) and reused
    wherever a list-of-cards-with-a-meta-line shape recurs.

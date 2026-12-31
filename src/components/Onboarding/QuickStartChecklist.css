@@ -382,8 +382,8 @@
   }
 }
 
-/* "See all steps" expand control (Interface Mode 'new' only — default
-   render shows just the next incomplete merged step). */
+/* "See all steps" expand control (default render shows just the next
+   incomplete merged step). */
 .quick-start-see-all {
   background: none;
   border: none;

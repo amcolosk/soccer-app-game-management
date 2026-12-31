@@ -160,13 +160,13 @@ export type TeamFormAction =
   | { type: 'TOGGLE_EXPAND'; teamId: string }
   | { type: 'RESET' }
   | { type: 'RESET_IF_EDITING'; teamId: string }
-  // Phase 2 Item 4 ('new' Interface Mode only). Dedicated action, NOT a
-  // SET_FIELD/'ageGroupKey' branch -- no ageGroupKey field exists on
-  // TeamFormState at all; the age-group select's displayed value is always
-  // re-derived from current maxPlayers/halfLength (see findExactAgeGroupKey
-  // in Management.tsx), never read back from a separately-stored key.
+  // Dedicated action, NOT a SET_FIELD/'ageGroupKey' branch -- no
+  // ageGroupKey field exists on TeamFormState at all; the age-group
+  // select's displayed value is always re-derived from current
+  // maxPlayers/halfLength (see findExactAgeGroupKey in TeamList.tsx),
+  // never read back from a separately-stored key.
   // currentSelectedFormationPlayerCount is resolved by the caller
-  // (Management.tsx's resolveSelectedFormationPlayerCount, covering both
+  // (TeamList.tsx's resolveSelectedFormationPlayerCount, covering both
   // accessibleFormations and FORMATION_TEMPLATES) -- this reducer does no
   // formation lookup itself.
   | { type: 'APPLY_AGE_GROUP_PRESET'; ageGroupKey: string; currentSelectedFormationPlayerCount?: number };
@@ -192,7 +192,7 @@ function applyAgeGroupPreset(
   // [architect-confirm, Major -- fixed] Clear a mismatched selectedFormation
   // -- covers both built-in templates and a coach's own custom "My
   // Formations" (both arrive here via the same resolved player-count
-  // payload from Management.tsx).
+  // payload from TeamList.tsx).
   if (
     currentSelectedFormationPlayerCount !== undefined
     && currentSelectedFormationPlayerCount !== preset.maxPlayersOnField

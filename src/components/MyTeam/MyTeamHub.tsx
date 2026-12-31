@@ -11,10 +11,10 @@ export interface MyTeamOutletContext extends TeamManagementData {
 }
 
 /**
- * 'new'-only container, rendered by `ManageRoute` for `version === 'new'`.
- * Calls `useTeamManagementData()` and `useTeamLifecycleActions()` exactly
- * once (M1/structural guarantee from the plan's Step B item 7) and provides
- * both via outlet context to whichever child route matched
+ * Container rendered for the `/manage` route. Calls `useTeamManagementData()`
+ * and `useTeamLifecycleActions()` exactly once (M1/structural guarantee from
+ * the plan's Step B item 7) and provides both via outlet context to
+ * whichever child route matched
  * (`TeamList`/`TeamPage`/`AllPlayersView`/`FormationsLibrary`).
  */
 export function MyTeamHub() {

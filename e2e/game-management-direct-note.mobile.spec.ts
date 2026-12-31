@@ -14,14 +14,16 @@
 import { test, expect, devices, Page } from '@playwright/test';
 import {
   clickButton,
-  clickManagementTab,
   closeWelcomeModal,
   createFormation,
   createTeam,
   fillInput,
+  goToManageFormations,
+  goToManagePlayers,
+  goToManageTeams,
   navigateToApp,
   navigateToManagement,
-  pinClassicUIVersion,
+  openTeamPage,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -117,11 +119,11 @@ async function openGameByOpponent(page: Page, opponent: string): Promise<boolean
 }
 
 async function ensureSeedPlayers(page: Page): Promise<void> {
-  await clickManagementTab(page, 'Players');
+  await goToManagePlayers(page);
 
   for (const player of SEED_DATA.players) {
     const fullName = `${player.firstName} ${player.lastName}`;
-    const existingPlayer = page.locator('.item-card, .player-card, .player-item').filter({ hasText: fullName }).first();
+    const existingPlayer = page.locator('.manage-list-item').filter({ hasText: fullName }).first();
     if (await existingPlayer.isVisible({ timeout: 1000 }).catch(() => false)) {
       continue;
     }
@@ -135,7 +137,7 @@ async function ensureSeedPlayers(page: Page): Promise<void> {
 
     const isPlayerVisible = await expect
       .poll(async () => {
-        return page.locator('.item-card, .player-card, .player-item').filter({ hasText: fullName }).count();
+        return page.locator('.manage-list-item').filter({ hasText: fullName }).count();
       }, {
         timeout: 15000,
         message: `Expected player ${fullName} to appear in Players list after creation`,
@@ -145,30 +147,17 @@ async function ensureSeedPlayers(page: Page): Promise<void> {
       .catch(() => false);
 
     if (!isPlayerVisible) {
-      // One recovery attempt: force-tab refresh and re-check for eventual consistency lag.
-      await clickManagementTab(page, 'Teams');
+      // One recovery attempt: force a reload and re-check for eventual consistency lag.
+      await goToManagePlayers(page);
       await page.waitForTimeout(UI_TIMING.NAVIGATION);
-      await clickManagementTab(page, 'Players');
-      await page.waitForTimeout(UI_TIMING.NAVIGATION);
-      await expect(page.locator('.item-card, .player-card, .player-item').filter({ hasText: fullName }).first())
+      await expect(page.locator('.manage-list-item').filter({ hasText: fullName }).first())
         .toBeVisible({ timeout: 10000 });
     }
   }
 }
 
 async function ensureSeedRoster(page: Page): Promise<void> {
-  await clickManagementTab(page, 'Teams');
-  await page.waitForTimeout(UI_TIMING.NAVIGATION);
-
-  const teamCard = page.locator('.item-card').filter({ hasText: SEED_DATA.team.name }).first();
-  await expect(teamCard).toBeVisible({ timeout: 5000 });
-
-  const rosterToggle = teamCard.locator('button[aria-label*="roster"]').first();
-  const rosterToggleLabel = (await rosterToggle.getAttribute('aria-label')) ?? '';
-  if (/show/i.test(rosterToggleLabel)) {
-    await rosterToggle.click();
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-  }
+  await openTeamPage(page, SEED_DATA.team.name, 'roster');
 
   for (const player of SEED_DATA.players) {
     const rosterEntry = `#${player.number} ${player.firstName} ${player.lastName}`;
@@ -179,7 +168,7 @@ async function ensureSeedRoster(page: Page): Promise<void> {
     await clickButton(page, '+ Add Player to Roster');
     await page.waitForTimeout(UI_TIMING.STANDARD);
 
-    const rosterForm = page.locator('.team-roster-section .create-form').first();
+    const rosterForm = page.getByRole('dialog', { name: /add player to roster/i }).locator('.create-form').first();
     await expect(rosterForm).toBeVisible({ timeout: 5000 });
     await rosterForm.locator('select').first().selectOption({ label: `${player.firstName} ${player.lastName}` });
     await rosterForm.locator('input[placeholder*="Player Number"]').fill(player.number);
@@ -351,8 +340,8 @@ async function seedDeterministicMobileGameStates(page: Page): Promise<void> {
   await navigateToManagement(page);
   console.log(`  ✓ Navigated to Management`);
   
-  await clickManagementTab(page, 'Formations');
-  console.log(`  ✓ Opened Formations tab`);
+  await goToManageFormations(page);
+  console.log(`  ✓ Opened Formations library`);
 
   const existingFormationCount = await page
     .getByRole('heading', { name: SEED_DATA.formation.name })
@@ -365,11 +354,11 @@ async function seedDeterministicMobileGameStates(page: Page): Promise<void> {
   }
 
   const formationLabel = `${SEED_DATA.formation.name} (${SEED_DATA.formation.playerCount} players)`;
-  await clickManagementTab(page, 'Teams');
-  console.log(`  ✓ Opened Teams tab`);
+  await goToManageTeams(page);
+  console.log(`  ✓ Opened Teams list`);
 
   const existingTeamCount = await page
-    .locator('.item-card h3')
+    .locator('.manage-list-item h3')
     .filter({ hasText: SEED_DATA.team.name })
     .count();
   if (existingTeamCount === 0) {
@@ -486,11 +475,6 @@ test.describe('Direct Note Entry — Mobile', () => {
     const page = await context.newPage();
 
     try {
-      // ensureSeededState below drives Management.tsx's own selectors
-      // directly (clickManagementTab/createFormation/createTeam) — only
-      // present under 'classic' now that the stored default ('new') renders
-      // the My Team hub at /manage. See pinClassicUIVersion.
-      await pinClassicUIVersion(page);
       await navigateToApp(page);
       await ensureSeededState(page);
     } finally {
@@ -669,17 +653,11 @@ test.describe('Action row parity — tablet/desktop', () => {
 // game (SEED_DATA.inProgressOpponent) rather than a second, duplicated seed
 // — same pattern "Action row parity — tablet/desktop" above already uses.
 // ─────────────────────────────────────────────────────────────────────────
-test.describe('In-game chrome collapse (Interface Mode "new") — Mobile', () => {
+test.describe('In-game chrome collapse — Mobile', () => {
   // Already iPhone 12/chromium via the file-level test.use() above — browserName
   // can't be re-set inside a describe block (forces a new worker, Playwright error).
 
   test.beforeEach(async ({ page }) => {
-    // Stored default for a fresh browser context is 'new' (UIVersionContext's
-    // own readStoredVersion()) — explicit for clarity/documentation even
-    // though it's also the default.
-    await page.addInitScript(() => {
-      window.localStorage.setItem('teamtrack-ui-version', 'new');
-    });
     await navigateToApp(page);
   });
 
@@ -726,36 +704,5 @@ test.describe('In-game chrome collapse (Interface Mode "new") — Mobile', () =>
 
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).not.toBeVisible();
-  });
-});
-
-test.describe('In-game chrome collapse (Interface Mode "classic") — Mobile', () => {
-  // Already iPhone 12/chromium via the file-level test.use() above — browserName
-  // can't be re-set inside a describe block (forces a new worker, Playwright error).
-
-  test.beforeEach(async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('teamtrack-ui-version', 'classic');
-    });
-    await navigateToApp(page);
-  });
-
-  test("today's header/nav/Notes-tab-Game-Log-only behavior is unchanged under 'classic'", async ({ page }) => {
-    test.setTimeout(TEST_CONFIG.timeout.medium);
-    const isReady = await navigateToInProgressGame(page);
-    expect(isReady).toBeTruthy();
-
-    await expect(page.locator('.app-header')).toBeVisible();
-    await expect(page.locator('.bottom-nav')).toBeVisible();
-    await expect(page.locator('.game-stat-bar')).toHaveCount(0);
-    await expect(page.locator('.stat-buttons')).toHaveCount(0);
-
-    await page.getByRole('tab', { name: 'Notes' }).click();
-    await page.waitForTimeout(UI_TIMING.QUICK);
-    await page.getByRole('tab', { name: 'Game Log' }).click();
-    await page.waitForTimeout(UI_TIMING.QUICK);
-    await expect(page.locator('.app-header')).toBeVisible();
-    await expect(page.locator('.bottom-nav')).toBeVisible();
-    await expect(page.locator('.stat-buttons')).toBeVisible();
   });
 });

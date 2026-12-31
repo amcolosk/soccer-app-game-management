@@ -83,7 +83,6 @@ import { CompletedGameTimeline } from "./CompletedGameTimeline";
 import { CompletedGameStats } from "./CompletedGameStats";
 import { OfflineBanner } from "../OfflineBanner";
 import { ArchivedTeamBanner } from "../shared/ArchivedTeamBanner";
-import { useUIVersion } from "../../contexts/UIVersionContext";
 import type { Game, Team, FormationPosition, LineupAssignment, PlannedRotation, SubQueue } from "./types";
 import { AvailabilityProvider } from "../../contexts/AvailabilityContext";
 import { useHelpFab } from "../../contexts/HelpFabContext";
@@ -371,7 +370,6 @@ const NOTES_SECTION_VIEWS: Array<SegmentedTabItem<"notes" | "gamelog">> = [
 
 export function GameManagement({ game, team, onBack, initialTab }: GameManagementProps) {
   const confirm = useConfirm();
-  const { version: uiVersion } = useUIVersion();
   const { setHideChrome } = useGameChrome();
   // Load team roster and formation positions with real-time updates
   const { players, positions } = useTeamData(team.id, team.formationId);
@@ -597,10 +595,9 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
   // useEffect) to avoid a one-frame flash of header/nav before it hides on
   // mount of an already-in-progress game.
   useLayoutEffect(() => {
-    const shouldHide = uiVersion === 'new' // UI-VERSION-CLASSIC
-      && (gameState.status === 'in-progress' || gameState.status === 'halftime');
+    const shouldHide = gameState.status === 'in-progress' || gameState.status === 'halftime';
     setHideChrome(shouldHide);
-  }, [uiVersion, gameState.status, setHideChrome]);
+  }, [gameState.status, setHideChrome]);
 
   useEffect(() => {
     // Unmount cleanup — without this, chrome would stay hidden after the
@@ -628,8 +625,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
       const fieldActionBarHeight = fieldActionBarRef.current?.offsetHeight ?? 0;
       const halftimeCtaHeight = halftimeStartCtaRef.current?.offsetHeight ?? 0;
 
-      const chromeHidden = uiVersion === 'new' // UI-VERSION-CLASSIC
-        && (gameState.status === 'in-progress' || gameState.status === 'halftime');
+      const chromeHidden = gameState.status === 'in-progress' || gameState.status === 'halftime';
 
       if (!chromeHidden) {
         root.style.removeProperty('--game-stat-bar-height');
@@ -664,7 +660,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
       root.style.removeProperty('--game-stat-bar-height');
       root.style.removeProperty('--chrome-bottom-reserved-height');
     };
-  }, [uiVersion, gameState.status, activeTab]);
+  }, [gameState.status, activeTab]);
 
   // Halftime lineup writes this device has made that the LineupAssignment
   // subscription hasn't echoed back yet. Offline that's until reconnect, since
@@ -2962,11 +2958,11 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
   // Phase 2 PR A — pinned stat bar: a single shared useShotOutcomeFlow()
   // call, passed to both ShotOutcomeTriggerButtons (mounted inside
   // .game-stat-bar) and ShotOutcomeModal (mounted as a sibling, outside
-  // .game-stat-bar's DOM subtree) when version === 'new' and the game is
-  // in-progress. Called unconditionally (hooks rule) — its render output is
-  // only used under that gated condition; 'classic' mode and the
-  // pregame/completed layouts keep mounting the unsplit <ShotOutcomeEntry>,
-  // which owns its own independent useShotOutcomeFlow() call.
+  // .game-stat-bar's DOM subtree) while the game is in-progress. Called
+  // unconditionally (hooks rule) — its render output is only used under
+  // that gated condition; the pregame/completed layouts keep mounting the
+  // unsplit <ShotOutcomeEntry>, which owns its own independent
+  // useShotOutcomeFlow() call.
   const shotOutcomeFlow = useShotOutcomeFlow(sharedGoalTrackerProps);
 
   const sharedNotesPanelProps = {
@@ -2998,8 +2994,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
   // with them at the hardcoded bottom: 4rem they assume the bottom-nav is
   // still reserving. Applied for all three gate-able states defensively,
   // even though the stat bar itself only ever mounts during in-progress.
-  const isChromeHidden = uiVersion === 'new' // UI-VERSION-CLASSIC
-    && (gameState.status === 'in-progress' || gameState.status === 'halftime');
+  const isChromeHidden = gameState.status === 'in-progress' || gameState.status === 'halftime';
 
   return (
     <AvailabilityProvider availabilities={playerAvailabilities}>
@@ -3028,10 +3023,10 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
         {/* Phase 2 PR A — shot-outcome modal, kept as a sibling OUTSIDE
             .game-stat-bar's DOM subtree (never nested inside it) so it
             falls outside that element's position: fixed; z-index: 150
-            stacking context. Only mounted under 'new' + in-progress — the
-            'classic' path and pregame/completed layouts keep rendering the
-            unsplit <ShotOutcomeEntry> (trigger+modal together) inline. */}
-        {uiVersion === 'new' && gameState.status === 'in-progress' && ( // UI-VERSION-CLASSIC
+            stacking context. Only mounted in-progress — the pregame/
+            completed layouts keep rendering the unsplit <ShotOutcomeEntry>
+            (trigger+modal together) inline. */}
+        {gameState.status === 'in-progress' && (
           <ShotOutcomeModal flow={shotOutcomeFlow} />
         )}
 
@@ -3154,7 +3149,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                       an assigned role. Assign a role (Goalkeeper, Defender, Midfielder, or Forward) to every position
                       before planning rotations.
                     </p>
-                    <Link to={uiVersion === 'new' ? '/manage/formations' : '/manage?section=formations'} className="btn-primary">
+                    <Link to="/manage/formations" className="btn-primary">
                       Go to Formation Editor
                     </Link>
                   </div>
@@ -3331,7 +3326,7 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                       an assigned role. Assign a role (Goalkeeper, Defender, Midfielder, or Forward) to every position
                       before planning rotations.
                     </p>
-                    <Link to={uiVersion === 'new' ? '/manage/formations' : '/manage?section=formations'} className="btn-primary">
+                    <Link to="/manage/formations" className="btn-primary">
                       Go to Formation Editor
                     </Link>
                   </div>
@@ -3442,9 +3437,6 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
                     id="game-tab-panel-notes-in-progress-section-subview-panel-gamelog"
                     aria-labelledby="game-tab-panel-notes-in-progress-section-subview-tab-gamelog"
                   >
-                    {uiVersion === 'classic' && ( // UI-VERSION-CLASSIC
-                      <ShotOutcomeEntry {...sharedGoalTrackerProps} />
-                    )}
                     <StatsSubViewTabs
                       activeSubView={statSubView}
                       onChange={setStatSubView}
@@ -3465,16 +3457,14 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
               </div>
             )}
 
-            {/* Pinned stat-logging bottom bar ('new' only) — visible from
-                every in-game tab, replacing the Goals-tab-only mount above.
-                Shares the one useShotOutcomeFlow() call (shotOutcomeFlow)
-                with <ShotOutcomeModal>, mounted as a sibling outside this
-                bar's DOM subtree (see above, right after CommandBand). */}
-            {uiVersion === 'new' && ( // UI-VERSION-CLASSIC
-              <div className="game-stat-bar" ref={gameStatBarRef}>
-                <ShotOutcomeTriggerButtons flow={shotOutcomeFlow} />
-              </div>
-            )}
+            {/* Pinned stat-logging bottom bar — visible from every in-game
+                tab, replacing the Goals-tab-only mount above. Shares the
+                one useShotOutcomeFlow() call (shotOutcomeFlow) with
+                <ShotOutcomeModal>, mounted as a sibling outside this bar's
+                DOM subtree (see above, right after CommandBand). */}
+            <div className="game-stat-bar" ref={gameStatBarRef}>
+              <ShotOutcomeTriggerButtons flow={shotOutcomeFlow} />
+            </div>
 
           </>
         )}
@@ -3509,14 +3499,12 @@ export function GameManagement({ game, team, onBack, initialTab }: GameManagemen
               getPlanConflicts={getPlanConflicts}
             />
             <LineupPanel {...sharedLineupPanelProps} {...lineupRemovalProps} />
-            {uiVersion === 'new' && (
-              <HalftimeLineupSummary
-                lineup={lineup.filter((l) => !sentOffPlayerIds.has(l.playerId))}
-                positions={positions.filter((position) => !lockedPositionIds.has(position.id))}
-                pendingRemovalIds={pendingRemovalIds}
-                maxPlayersOnField={team.maxPlayersOnField - playersDown}
-              />
-            )}
+            <HalftimeLineupSummary
+              lineup={lineup.filter((l) => !sentOffPlayerIds.has(l.playerId))}
+              positions={positions.filter((position) => !lockedPositionIds.has(position.id))}
+              pendingRemovalIds={pendingRemovalIds}
+              maxPlayersOnField={team.maxPlayersOnField - playersDown}
+            />
             <div className="halftime-actions">
               <button
                 onClick={() => {

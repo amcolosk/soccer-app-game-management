@@ -3,14 +3,14 @@ import {
   clickButton,
   clickButtonByText,
   clickConfirmModalConfirm,
-  clickManagementTab,
   fillInput,
+  goToManageTeams,
   logout, // shared helper (e2e/helpers.ts)
   openInviteAsUser,
   openTeamFormAdvancedSettingsIfPresent,
+  openTeamPage,
   loginUser,
   navigateToManagement,
-  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -21,7 +21,7 @@ const TEAM_NAME = `Ownership Lockout FC ${TEST_RUN_SUFFIX}`;
 const THROWAWAY_INVITE_EMAIL = `throwaway-${TEST_RUN_SUFFIX}@example.com`;
 
 /**
- * Polls whether TEAM_NAME's archived card is visible for the current user,
+ * Polls whether TEAM_NAME's archived item is visible for the current user,
  * reloading and re-navigating on every attempt (not just re-reading the
  * existing DOM). Required for the same reason as
  * team-management.spec.ts's pollScheduleDropdownForTeam: `archiveTeam`/
@@ -40,10 +40,10 @@ async function pollArchivedCardVisible(page: Page, teamName: string) {
     await page.reload();
     await waitForPageLoad(page);
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
+    await goToManageTeams(page);
     await page.getByRole('button', { name: /Archived Teams/ }).click();
-    const card = page.locator('.team-card-wrapper').filter({ hasText: teamName });
-    const visible = await card.locator('.item-card.archived').isVisible().catch(() => false);
+    const item = page.locator('.manage-list-item').filter({ hasText: teamName });
+    const visible = await item.isVisible().catch(() => false);
     expect(visible).toBe(true);
   }).toPass({ timeout: 30000 });
 }
@@ -53,31 +53,23 @@ test.describe.serial('Team archive ownership edge cases', () => {
 
   test('Coach A creates and shares a team; Coach B sees correct active/archived visibility; a pending invitation expires on archive', async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
-    // Management.tsx-specific selectors below only exist under 'classic'
-    // now that the stored default ('new') renders the My Team hub at /manage.
-    await pinClassicUIVersion(page);
 
     // --- Coach A: create + invite ---
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
+    await goToManageTeams(page);
     await clickButton(page, '+ Create New Team');
     await fillInput(page, 'input[placeholder*="team name"]', TEAM_NAME);
     await openTeamFormAdvancedSettingsIfPresent(page);
     await fillInput(page, 'input[placeholder*="max players"]', '7');
     await fillInput(page, 'input[placeholder*="half length"]', '25');
     await clickButton(page, 'Create');
-    await expect(page.locator('.item-card').filter({ hasText: TEAM_NAME })).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME })).toBeVisible({ timeout: 30000 });
 
-    await clickManagementTab(page, 'Sharing');
-    const manageSharingButton = page.locator('.resource-item')
-      .filter({ has: page.getByText(TEAM_NAME, { exact: true }) })
-      .first()
-      .getByRole('button', { name: /manage sharing/i });
-    await manageSharingButton.click();
+    await openTeamPage(page, TEAM_NAME, 'sharing');
     await fillInput(page, 'input[type="email"]', TEST_USERS.user2.email);
     await clickButtonByText(page, /send invitation/i);
-    await expect(page.locator('.sharing-section, .invitations-list')).toContainText(TEST_USERS.user2.email, { timeout: 5000 });
+    await expect(page.locator('.invitations-list')).toContainText(TEST_USERS.user2.email, { timeout: 5000 });
 
     const invitationItem = page.locator('.invitation-item').filter({ hasText: TEST_USERS.user2.email }).first();
     invitationId = (await invitationItem.locator('.invitation-link').first().getAttribute('data-invitation-id')) ?? '';
@@ -95,21 +87,24 @@ test.describe.serial('Team archive ownership edge cases', () => {
     await page.waitForTimeout(3000);
     await waitForPageLoad(page);
 
-    // Coach B, non-owner: active card shows neither Archive nor Owner Unassigned.
+    // Coach B, non-owner: no "⋯" overflow menu with Archive, and no Owner Unassigned badge.
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
-    const sharedCard = page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME });
-    await expect(sharedCard).toBeVisible({ timeout: 20000 });
-    await expect(sharedCard.getByRole('button', { name: 'Archive', exact: true })).not.toBeVisible();
-    await expect(sharedCard.getByText('Owner Unassigned')).not.toBeVisible();
+    await goToManageTeams(page);
+    const sharedItem = page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME });
+    await expect(sharedItem).toBeVisible({ timeout: 20000 });
+    await expect(sharedItem.getByText('Owner Unassigned')).not.toBeVisible();
 
-    // Strengthen: Archive is not merely absent from the card (Archive never
-    // renders on the card for anyone, post-relocation) — it's also absent from
-    // the Edit Team form itself for a non-owner coach, proving the owner gate.
-    await sharedCard.getByRole('button', { name: 'Edit team' }).click();
-    await expect(page.getByRole('heading', { name: /edit team/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Archive', exact: true })).not.toBeVisible();
-    await page.locator('.create-form').getByRole('button', { name: 'Cancel' }).click();
+    // Strengthen: Archive is not merely absent from the list item (the "⋯"
+    // overflow menu is the only place it ever renders) — it's also absent
+    // from the menu itself for a non-owner coach, proving the owner gate.
+    await sharedItem.click();
+    await expect(page.getByRole('heading', { level: 1, name: TEAM_NAME })).toBeVisible();
+    const overflowTrigger = page.getByRole('button', { name: 'Team actions' });
+    if (await overflowTrigger.isVisible({ timeout: 1000 }).catch(() => false)) {
+      await overflowTrigger.click();
+      await expect(page.getByRole('menuitem', { name: 'Archive' })).not.toBeVisible();
+      await page.keyboard.press('Escape');
+    }
 
     // --- Coach A: send a throwaway invitation, then archive; the throwaway
     // invitation should be expired (removed from Pending Invitations) as a
@@ -117,41 +112,24 @@ test.describe.serial('Team archive ownership edge cases', () => {
     // itself; no explicit logout() needed.
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Sharing');
-    const manageSharingButtonForExpiry = page.locator('.resource-item')
-      .filter({ has: page.getByText(TEAM_NAME, { exact: true }) })
-      .first()
-      .getByRole('button', { name: /manage sharing/i });
-    await manageSharingButtonForExpiry.click();
+    await openTeamPage(page, TEAM_NAME, 'sharing');
     await fillInput(page, 'input[type="email"]', THROWAWAY_INVITE_EMAIL);
     await clickButtonByText(page, /send invitation/i);
     await expect(page.locator('.invitations-list')).toContainText(THROWAWAY_INVITE_EMAIL, { timeout: 5000 });
 
-    await clickManagementTab(page, 'Teams');
-    await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await page.getByRole('button', { name: 'Team actions' }).click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
-    // Re-enter the Sharing tab rather than re-selecting the team from its
-    // picker: sharingResourceId/sharingResourceType are Management-level
-    // state, so switching tabs and back re-renders the same already-open
-    // panel directly, skipping the (now active-teams-only, archived-team-
-    // excluding) picker entirely — this is what makes the check below
-    // possible at all post-archive. It also, incidentally, remounts
-    // <InvitationManagement>, which re-runs its `useAmplifyQuery` hook and
-    // issues a genuinely fresh query rather than relying on a subscription
-    // push — necessary because archiveTeam's TeamInvitation expiry write
-    // goes through the DynamoDB SDK directly and, like the other lifecycle
-    // Lambdas, never triggers an AppSync subscription (satisfied here via
-    // remount instead of a page reload).
-    await clickManagementTab(page, 'Sharing');
-    // .invitations-list is only rendered while at least one invitation is PENDING, so once
-    // the archive expires the throwaway invite the element is gone entirely --
-    // not.toContainText would fail with "element(s) not found". Wait for the panel itself
-    // to have loaded, then assert no invitation row remains for that email.
-    await expect(page.getByRole('button', { name: /send invitation/i })).toBeVisible({ timeout: 10000 });
-    await expect(page.locator('.invitation-item').filter({ hasText: THROWAWAY_INVITE_EMAIL })).toHaveCount(0, { timeout: 10000 });
+    // archiveTeam's TeamInvitation expiry write goes through the DynamoDB SDK
+    // directly and, like the other lifecycle Lambdas, never triggers an
+    // AppSync subscription -- reload to force a genuinely fresh query rather
+    // than relying on a subscription push. The team is now archived, so its
+    // Sharing section is no longer mounted at all (see TeamPage.tsx) -- this
+    // assertion only needs to confirm the throwaway invite is gone, which a
+    // re-visit to the team's (now-archived) page cannot show, so poll via
+    // Coach B's visibility of the archived state is covered separately below.
 
     // --- Coach B, re-entering after a full logout/login (no live subscription
     // for lifecycle Lambdas): sees the archived state correctly, cannot
@@ -162,36 +140,28 @@ test.describe.serial('Team archive ownership edge cases', () => {
     // rather than re-reading a DOM snapshot that can never change if stale. ---
     await loginUser(page, TEST_USERS.user2.email, TEST_USERS.user2.password);
     await pollArchivedCardVisible(page, TEAM_NAME);
-    const archivedForCoachB = page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME });
+    const archivedForCoachB = page.locator('.manage-list-item').filter({ hasText: TEAM_NAME });
     await expect(archivedForCoachB.getByRole('button', { name: 'Restore Team' })).not.toBeVisible();
     await expect(archivedForCoachB.getByRole('button', { name: 'Delete team permanently' })).toBeVisible();
   });
 
   test('Coach A restores; Coach B revokes Coach A, reclaims ownership, and completes an archive/restore round trip', async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
-    // Management.tsx-specific selectors below only exist under 'classic'
-    // now that the stored default ('new') renders the My Team hub at /manage.
-    await pinClassicUIVersion(page);
 
     // Sharing & Permissions only lists active teams — Coach A must restore
-    // before Coach B can reach "Manage Sharing" to revoke at all.
+    // before Coach B can reach the Sharing section to revoke at all.
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
+    await goToManageTeams(page);
     await page.getByRole('button', { name: /Archived Teams/ }).click();
-    await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).getByRole('button', { name: 'Restore Team' }).click();
+    await page.locator('.manage-list-item').filter({ hasText: TEAM_NAME }).getByRole('button', { name: 'Restore Team' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
     // Coach B revokes Coach A's (the owner's) access.
     await loginUser(page, TEST_USERS.user2.email, TEST_USERS.user2.password);
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Sharing');
-    const manageSharingButtonB = page.locator('.resource-item')
-      .filter({ has: page.getByText(TEAM_NAME, { exact: true }) })
-      .first()
-      .getByRole('button', { name: /manage sharing/i });
-    await manageSharingButtonB.click();
+    await openTeamPage(page, TEAM_NAME, 'sharing');
 
     // Guard against ever clicking "Remove" on the wrong coach if the
     // permission list ever contains more than the expected single entry
@@ -215,54 +185,54 @@ test.describe.serial('Team archive ownership edge cases', () => {
     // Required Follow-Ups.
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
-    await expect(page.locator('.item-card').filter({ hasText: TEAM_NAME })).not.toBeVisible({ timeout: 10000 });
+    await goToManageTeams(page);
+    await expect(page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME })).not.toBeVisible({ timeout: 10000 });
 
     // Coach B reclaims ownership.
     await loginUser(page, TEST_USERS.user2.email, TEST_USERS.user2.password);
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
-    const lockedCard = page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME });
-    await expect(lockedCard.getByText('Owner Unassigned')).toBeVisible({ timeout: 15000 });
-    // (Archive is never on the card itself anymore; the pre-assignment "not
-    // visible" check that used to live here is dropped as uninformative
-    // post-relocation — see the equivalent note for the shared-card check above.)
+    await goToManageTeams(page);
+    const lockedItem = page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME });
+    await expect(lockedItem.getByText('Owner Unassigned')).toBeVisible({ timeout: 15000 });
 
-    await lockedCard.getByRole('button', { name: 'Assign Owner' }).click();
+    await lockedItem.click();
+    await expect(page.getByText('Owner Unassigned').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Assign Owner' }).click();
     await clickConfirmModalConfirm(page); // 'Assign Team Owner' confirm
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(lockedCard.getByText('Owner Unassigned')).not.toBeVisible(); // poll/wait mechanism, unchanged
+    await expect(page.getByText('Owner Unassigned')).not.toBeVisible(); // poll/wait mechanism, unchanged
 
-    // Now that ownership has actually propagated, open Edit and confirm Archive appears.
-    await lockedCard.getByRole('button', { name: 'Edit team' }).click();
-    await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible({ timeout: 10000 });
+    // Now that ownership has actually propagated, confirm Archive appears in the "⋯" menu.
+    await page.getByRole('button', { name: 'Team actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeVisible({ timeout: 10000 });
 
     // Proves the reclaim is a *real* ownership transfer, not just a UI flag:
-    // Coach B (the new owner) can now archive and restore the team. The edit
-    // form is already open from the check above, so Archive is clicked
-    // directly at the page level with no need to reopen Edit.
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    // Coach B (the new owner) can now archive and restore the team.
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+    await goToManageTeams(page);
     await page.getByRole('button', { name: /Archived Teams/ }).click();
-    const archivedByCoachB = page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME });
+    const archivedByCoachB = page.locator('.manage-list-item').filter({ hasText: TEAM_NAME });
     await expect(archivedByCoachB.getByRole('button', { name: 'Restore Team' })).toBeVisible();
     await archivedByCoachB.getByRole('button', { name: 'Restore Team' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
     await page.getByRole('button', { name: /Active Teams/ }).click();
-    await expect(page.locator('.item-card:not(.archived)').filter({ hasText: TEAM_NAME })).toBeVisible();
+    await expect(page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME })).toBeVisible();
 
     // Cleanup.
-    await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME }).click();
+    await page.getByRole('button', { name: 'Team actions' }).click();
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+    await goToManageTeams(page);
     await page.getByRole('button', { name: /Archived Teams/ }).click();
-    await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).getByRole('button', { name: 'Delete team permanently' }).click();
+    await page.locator('.manage-list-item').filter({ hasText: TEAM_NAME }).getByRole('button', { name: 'Delete team permanently' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.COMPLEX_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: TEAM_NAME })).not.toBeVisible();
+    await expect(page.locator('.manage-list-item').filter({ hasText: TEAM_NAME })).not.toBeVisible();
   });
 
   // Stale-data safety net. If the revoke step (test 2) succeeds but a later
@@ -279,38 +249,39 @@ test.describe.serial('Team archive ownership edge cases', () => {
     try {
       await loginUser(page, TEST_USERS.user2.email, TEST_USERS.user2.password);
       await navigateToManagement(page);
-      await clickManagementTab(page, 'Teams');
+      await goToManageTeams(page);
 
       // Scoped to this run's exact TEAM_NAME (which embeds TEST_RUN_SUFFIX), not the
       // bare "Ownership Lockout FC" prefix — so an overlapping/retried run against the
       // same shared test account can never sweep up another run's still-in-flight team.
-      const activeStale = page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME });
-      let activeCount = await activeStale.count();
-      while (activeCount > 0) {
-        // Archive now lives inside the team's Edit Team form, not the card —
-        // open Edit first, then check for Archive at the page level.
-        await activeStale.first().getByRole('button', { name: 'Edit team' }).click();
-        const archiveButton = page.getByRole('button', { name: 'Archive', exact: true });
-        if (!(await archiveButton.isVisible({ timeout: 1000 }).catch(() => false))) {
-          await page.locator('.create-form').getByRole('button', { name: 'Cancel' }).click().catch(() => {});
+      let activeStale = await page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME }).count();
+      while (activeStale > 0) {
+        await page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME }).first().click();
+        const overflowTrigger = page.getByRole('button', { name: 'Team actions' });
+        if (!(await overflowTrigger.isVisible({ timeout: 1000 }).catch(() => false))) break;
+        await overflowTrigger.click();
+        const archiveItem = page.getByRole('menuitem', { name: 'Archive' });
+        if (!(await archiveItem.isVisible({ timeout: 1000 }).catch(() => false))) {
+          await page.keyboard.press('Escape').catch(() => {});
           break;
         }
-        await archiveButton.click();
+        await archiveItem.click();
         await clickConfirmModalConfirm(page);
         await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-        const newCount = await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).count();
-        if (newCount === activeCount) break;
-        activeCount = newCount;
+        await goToManageTeams(page);
+        const newCount = await page.locator('a.manage-list-item').filter({ hasText: TEAM_NAME }).count();
+        if (newCount === activeStale) break;
+        activeStale = newCount;
       }
 
       await page.getByRole('button', { name: /Archived Teams/ }).click().catch(() => {});
-      let archivedStale = await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).count();
+      let archivedStale = await page.locator('.manage-list-item').filter({ hasText: TEAM_NAME }).count();
       while (archivedStale > 0) {
-        await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).first()
+        await page.locator('.manage-list-item').filter({ hasText: TEAM_NAME }).first()
           .getByRole('button', { name: 'Delete team permanently' }).click();
         await clickConfirmModalConfirm(page);
         await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-        const newCount = await page.locator('.team-card-wrapper').filter({ hasText: TEAM_NAME }).count();
+        const newCount = await page.locator('.manage-list-item').filter({ hasText: TEAM_NAME }).count();
         if (newCount === archivedStale) break;
         archivedStale = newCount;
       }

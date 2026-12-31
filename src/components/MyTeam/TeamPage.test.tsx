@@ -135,6 +135,23 @@ describe('TeamPage', () => {
     expect(mockUpdateTeamFormation).toHaveBeenCalled();
   });
 
+  it('renders "Assign formation" and a disabled "Edit layout" for a team with no formation', async () => {
+    const user = userEvent.setup();
+    const team = teamFixture({ id: 'team-1', formationId: null, maxPlayersOnField: 7 });
+    renderTeamPage(team, { accessibleFormations: [{ id: 'formation-1', name: 'My 4-3', playerCount: 7 } as never] });
+
+    expect(screen.getByText('No formation assigned')).toBeInTheDocument();
+    expect(screen.getByLabelText(/assign formation/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/change formation/i)).not.toBeInTheDocument();
+
+    const editLayoutButton = screen.getByRole('button', { name: /edit layout/i });
+    expect(editLayoutButton).toHaveAttribute('aria-disabled', 'true');
+    expect(editLayoutButton).toHaveAttribute('title', 'Assign a formation first');
+
+    await user.selectOptions(screen.getByLabelText(/assign formation/i), 'formation-1');
+    expect(mockUpdateTeamFormation).toHaveBeenCalled();
+  });
+
   describe('archived team', () => {
     function archivedTeam() {
       return teamFixture({ id: 'team-1', name: 'Old FC', status: 'archived' as never, ownerId: 'user-1', coaches: ['user-1'] });

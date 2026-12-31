@@ -8,12 +8,13 @@ import {
   logout,
   openInviteAsUser,
   navigateToManagement,
-  clickManagementTab,
+  goToManageTeams,
+  goToManagePlayers,
+  openTeamPage,
+  archiveAndDeleteTeam,
   cleanupTestData,
   handleConfirmDialog,
   openTeamFormAdvancedSettingsIfPresent,
-  pinClassicUIVersion,
-  swipeToDelete,
   UI_TIMING,
 } from './helpers';
 import { TEST_USERS, TEST_CONFIG } from '../test-config';
@@ -230,12 +231,12 @@ async function ensureSharedTeamRosterDepth(page: Page, targetPlayers: number): P
 
   await navigateToManagement(page);
 
-  await clickManagementTab(page, 'Players');
+  await goToManagePlayers(page);
   await page.waitForTimeout(UI_TIMING.STANDARD);
 
   for (const player of seedPlayers) {
     const fullName = `${player.firstName} ${player.lastName}`;
-    const existingPlayerCard = page.locator('.item-card').filter({ hasText: fullName }).first();
+    const existingPlayerCard = page.locator('.manage-list-item').filter({ hasText: fullName }).first();
     if (await existingPlayerCard.isVisible({ timeout: 1000 }).catch(() => false)) {
       continue;
     }
@@ -246,52 +247,26 @@ async function ensureSharedTeamRosterDepth(page: Page, targetPlayers: number): P
     await fillInput(page, 'input[placeholder*="Last Name"]', player.lastName);
     await clickButton(page, 'Add');
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: fullName }).first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.manage-list-item').filter({ hasText: fullName }).first()).toBeVisible({ timeout: 5000 });
   }
 
-  await clickManagementTab(page, 'Teams');
-  await page.waitForTimeout(UI_TIMING.STANDARD);
-
-  const sharedTeamCard = page.locator('.item-card').filter({ hasText: SHARED_TEAM_NAME }).first();
-  await expect(sharedTeamCard).toBeVisible({ timeout: 10000 });
-
-  const expandRosterIfNeeded = async () => {
-    const rosterToggle = sharedTeamCard.locator('button[aria-label*="roster" i]').first();
-    if (await rosterToggle.isVisible({ timeout: 1000 }).catch(() => false)) {
-      const rosterLabel = (await rosterToggle.getAttribute('aria-label')) ?? '';
-      if (/show/i.test(rosterLabel)) {
-        await rosterToggle.click({ force: true });
-        await page.waitForTimeout(UI_TIMING.STANDARD);
-      }
-    }
-  };
-
-  await sharedTeamCard.click();
-  await page.waitForTimeout(UI_TIMING.QUICK);
-  await expandRosterIfNeeded();
+  // The new UI has no inline-expandable team card -- the roster section is
+  // always visible on the team's own `TeamPage`.
+  await openTeamPage(page, SHARED_TEAM_NAME, 'roster');
 
   for (const player of seedPlayers) {
     const fullName = `${player.firstName} ${player.lastName}`;
-    const existingRosterEntry = sharedTeamCard.locator('.roster-list, .item-card, .team-roster-section').filter({ hasText: fullName }).first();
+    const existingRosterEntry = page.locator('.roster-list, .manage-list-item').filter({ hasText: fullName }).first();
     if (await existingRosterEntry.isVisible({ timeout: 800 }).catch(() => false)) {
       continue;
     }
 
-    await sharedTeamCard.click();
-    await page.waitForTimeout(UI_TIMING.QUICK);
-    await expandRosterIfNeeded();
-
-    const addToRosterButton = sharedTeamCard.locator('button:visible', { hasText: /Add Player to Roster/i }).first();
-    if (await addToRosterButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await addToRosterButton.click({ force: true });
-    } else {
-      const fallbackAddToRosterButton = page.getByRole('button', { name: /Add Player to Roster/i }).first();
-      await expect(fallbackAddToRosterButton).toBeVisible({ timeout: 10000 });
-      await fallbackAddToRosterButton.click();
-    }
+    const addToRosterButton = page.getByRole('button', { name: /Add Player to Roster/i }).first();
+    await expect(addToRosterButton).toBeVisible({ timeout: 10000 });
+    await addToRosterButton.click();
     await page.waitForTimeout(UI_TIMING.STANDARD);
 
-    const rosterForm = page.locator('.team-roster-section .create-form').first();
+    const rosterForm = page.getByRole('dialog', { name: /add player to roster/i }).locator('.create-form').first();
     await expect(rosterForm).toBeVisible({ timeout: 5000 });
     await rosterForm.locator('select').first().selectOption({ label: `${player.firstName} ${player.lastName}` });
     await rosterForm.locator('input[placeholder*="Player Number"], input[placeholder*="number"], input[type="number"]').first().fill(player.number);
@@ -324,12 +299,6 @@ test.describe.serial('Team Sharing and Collaboration', () => {
   let invitationId: string = '';
   let syncedScoreAfterCollab: string | null = null;
 
-  test.beforeEach(async ({ page }) => {
-    // Management.tsx-specific selectors below only exist under 'classic'
-    // now that the stored default ('new') renders the My Team hub at /manage.
-    await pinClassicUIVersion(page);
-  });
-
   test('User 1 creates team, adds data, and sends invitation to User 2', async ({ page }) => {
     // Long budget: cleanupTestData() below has to clear whatever earlier specs left behind
     // (players, formations, archived teams), which alone can exceed the medium timeout.
@@ -347,10 +316,10 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     await cleanupTestData(page);
     console.log('✓ Cleaned up existing data');
     
-    // Navigate to Management > Teams
-    await clickManagementTab(page, 'Teams');
+    // Navigate to the My Team hub's team-list landing page
+    await goToManageTeams(page);
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
+
     // Create the team
     await clickButton(page, '+ Create New Team');
     await page.waitForTimeout(UI_TIMING.STANDARD);
@@ -377,53 +346,33 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
     
     // Verify team was created
-    await expect(page.locator('.item-card').filter({ hasText: SHARED_TEAM_NAME }).first()).toBeVisible({ timeout: 30000 });
+    await expect(page.locator('a.manage-list-item').filter({ hasText: SHARED_TEAM_NAME }).first()).toBeVisible({ timeout: 30000 });
     console.log(`✓ Created team: ${SHARED_TEAM_NAME}`);
-    
+
     // Create a player
-    await clickManagementTab(page, 'Players');
+    await goToManagePlayers(page);
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
+
     await clickButton(page, '+ Add Player');
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
+
     await fillInput(page, 'input[placeholder*="First Name"]', PLAYER_NAME.firstName);
     await fillInput(page, 'input[placeholder*="Last Name"]', PLAYER_NAME.lastName);
-    
+
     await clickButton(page, 'Add');
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    
+
     // Verify player was created (observeQuery subscription should update the list)
-    await expect(page.locator('.item-card').filter({ hasText: `${PLAYER_NAME.firstName} ${PLAYER_NAME.lastName}` }).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.manage-list-item').filter({ hasText: `${PLAYER_NAME.firstName} ${PLAYER_NAME.lastName}` }).first()).toBeVisible({ timeout: 10000 });
     console.log(`✓ Created player: ${PLAYER_NAME.firstName} ${PLAYER_NAME.lastName}`);
-    
-    // Add player to team roster
-    await clickManagementTab(page, 'Teams');
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-    
-    // Expand the team roster
-    const teamCard = page.locator('.item-card').filter({ hasText: SHARED_TEAM_NAME }).first();
-    const teamExpandButton = teamCard.locator('button[aria-label*="roster" i]').first();
 
-    // Add player to roster
-    const addToRosterButton = teamCard.locator('button:visible', { hasText: /Add Player to Roster/i }).first();
+    // Add player to team roster -- the new UI has no inline-expandable team
+    // card; the roster section is always visible on the team's own TeamPage.
+    await openTeamPage(page, SHARED_TEAM_NAME, 'roster');
 
-    await teamCard.click();
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-
-    if (!await addToRosterButton.isVisible({ timeout: 1200 }).catch(() => false)) {
-      await teamExpandButton.scrollIntoViewIfNeeded();
-      await teamExpandButton.click({ force: true });
-      await page.waitForTimeout(UI_TIMING.STANDARD);
-    }
-
-    if (await addToRosterButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-      await addToRosterButton.click();
-    } else {
-      const fallbackAddToRosterButton = page.getByRole('button', { name: /Add Player to Roster/i }).first();
-      await expect(fallbackAddToRosterButton).toBeVisible({ timeout: 10000 });
-      await fallbackAddToRosterButton.click();
-    }
+    const addToRosterButton = page.getByRole('button', { name: /Add Player to Roster/i }).first();
+    await expect(addToRosterButton).toBeVisible({ timeout: 10000 });
+    await addToRosterButton.click();
     await page.waitForTimeout(UI_TIMING.STANDARD);
     
     // Wait for form fields to fully render
@@ -446,7 +395,7 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
     await expect(page.getByText(`#10 ${PLAYER_NAME.firstName} ${PLAYER_NAME.lastName}`)).toBeVisible();
-    await expect(teamCard).toContainText(/Roster:\s*1 player/i);
+    await expect(page.locator('.roster-item')).toHaveCount(1);
     
     console.log('✓ Added player to roster with jersey #10');
     
@@ -508,18 +457,9 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     // Now send invitation to User 2
     console.log('\n--- Sending Invitation ---');
     await navigateToManagement(page);
-    
-    await clickManagementTab(page, 'Sharing');
+    await openTeamPage(page, SHARED_TEAM_NAME, 'sharing');
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
-    // Click "Manage Sharing" button for the team
-    const manageSharingButton = page.locator('.resource-item')
-      .filter({ has: page.getByText(SHARED_TEAM_NAME, { exact: true }) })
-      .first()
-      .getByRole('button', { name: /manage sharing/i });
-    await manageSharingButton.click();
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-    
+
     // Enter User 2's email
     await fillInput(page, 'input[type="email"]', TEST_USERS.user2.email);
     
@@ -569,39 +509,28 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
     console.log('✓ User 1 logged in for cleanup');
 
-    // Navigate to Management > Teams to clean up stale teams
+    // Navigate to the team-list landing page to clean up stale teams
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
+    await goToManageTeams(page);
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
+
     // Find all teams matching "Shared Eagles FC" pattern
-    const staleTeams = page.locator('.item-card').filter({ hasText: /Shared Eagles FC/ });
+    const staleTeams = page.locator('a.manage-list-item').filter({ hasText: /Shared Eagles FC/ });
     let staleCount = await staleTeams.count();
     console.log(`Found ${staleCount} team(s) matching "Shared Eagles FC" pattern`);
-    
-    // Set up cleanup dialog handler (silently, without logging each deletion)
-    const cleanupDialog = handleConfirmDialog(page, false);
-    
+
     // Delete all "Shared Eagles FC" teams except the current one
+    // (archiveAndDeleteTeam clicks each confirm modal explicitly, so no
+    // auto-confirm poller is needed/started here).
     while (staleCount > 0) {
-      const teamCard = page.locator('.item-card').filter({ hasText: /Shared Eagles FC/ }).first();
-      const teamText = await teamCard.textContent().catch(() => '');
-      
+      const teamLink = page.locator('a.manage-list-item').filter({ hasText: /Shared Eagles FC/ }).first();
+      const teamText = await teamLink.textContent().catch(() => '');
+
       // Only delete if it's NOT the current test's team name
       if (teamText && !teamText.includes(SHARED_TEAM_NAME)) {
         console.log(`  Deleting stale team: ${teamText?.substring(0, 50)}...`);
-        // Teams no longer support swipe-to-delete (archive-first lifecycle) —
-        // archive, then permanently delete from the Archived Teams sub-tab.
-        await page.locator('.team-card-wrapper').filter({ hasText: /Shared Eagles FC/ }).first()
-          .getByRole('button', { name: 'Edit team' }).click();
-        await page.getByRole('button', { name: 'Archive', exact: true }).click();
-        await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-
-        await page.getByRole('button', { name: /Archived Teams/ }).click();
-        await page.locator('.team-card-wrapper').filter({ hasText: /Shared Eagles FC/ }).first()
-          .getByRole('button', { name: 'Delete team permanently' }).click();
-        await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-        await page.getByRole('button', { name: /Active Teams/ }).click();
+        await archiveAndDeleteTeam(page, teamText.trim());
+        await goToManageTeams(page);
       } else {
         // This is our current team, keep it
         if (teamText) {
@@ -609,15 +538,14 @@ test.describe.serial('Team Sharing and Collaboration', () => {
         }
         break;
       }
-      
+
       // Re-query the list
-      const newTeams = page.locator('.item-card').filter({ hasText: /Shared Eagles FC/ });
+      const newTeams = page.locator('a.manage-list-item').filter({ hasText: /Shared Eagles FC/ });
       const newCount = await newTeams.count();
       if (newCount === staleCount) break;
       staleCount = newCount;
     }
-    
-    cleanupDialog();
+
     console.log('✓ Stale team cleanup complete\n');
 
     // Cleanup ran as User 1 (the confirmed owner of these teams). Hand the session
@@ -676,28 +604,28 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     await waitForPageLoad(page);
     
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
-    
+    await goToManageTeams(page);
+
     // Wait for data to load with multiple retries
     console.log('Waiting for team list to load...');
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    
+
     // Check if there are any team cards at all
-    const allTeamCards = page.locator('.item-card');
+    const allTeamCards = page.locator('a.manage-list-item');
     const teamCount = await allTeamCards.count();
     console.log(`Found ${teamCount} team card(s)`);
-    
+
     if (teamCount > 0) {
       const teamNames = await allTeamCards.allTextContents();
       console.log('Team cards:', teamNames);
     }
-    
+
     // Verify User 2 can now see the shared team
-    const sharedTeam = page.locator('.item-card').filter({ hasText: SHARED_TEAM_NAME });
+    const sharedTeam = page.locator('a.manage-list-item').filter({ hasText: SHARED_TEAM_NAME });
     // Increase timeout to account for subscription sync
     await expect(sharedTeam.first()).toBeVisible({ timeout: 20000 });
     console.log(`✓ User 2 can see shared team: ${SHARED_TEAM_NAME}`);
-    
+
     // Verify roster is visible, allowing time for eventual coaches backfill sync.
     const fullPlayerName = `${PLAYER_NAME.firstName} ${PLAYER_NAME.lastName}`;
     let rosterPlayerVisible = false;
@@ -708,20 +636,14 @@ test.describe.serial('Team Sharing and Collaboration', () => {
         break;
       }
 
-      await clickManagementTab(page, 'Teams');
+      // The new UI has no inline-expandable team card -- open the team's own
+      // page, which always shows its Roster section. Re-navigate via the
+      // team list every attempt (not just once) to pick up a fresh read.
+      await goToManageTeams(page);
+      await openTeamPage(page, SHARED_TEAM_NAME, 'roster');
       await page.waitForTimeout(UI_TIMING.STANDARD);
 
-      const sharedTeamRetry = page.locator('.item-card').filter({ hasText: SHARED_TEAM_NAME });
-      await expect(sharedTeamRetry.first()).toBeVisible({ timeout: 20000 });
-      const expandRosterButton = sharedTeamRetry.first().locator('button[aria-label*="roster"]').first();
-      if (await expandRosterButton.isVisible({ timeout: 1000 }).catch(() => false)) {
-        await expandRosterButton.click();
-      } else {
-        await sharedTeamRetry.first().click();
-      }
-      await page.waitForTimeout(UI_TIMING.STANDARD);
-
-      const playerInRoster = page.locator('.roster-list, .item-card').filter({ hasText: fullPlayerName });
+      const playerInRoster = page.locator('.roster-list, .manage-list-item').filter({ hasText: fullPlayerName });
       if (await playerInRoster.first().isVisible().catch(() => false)) {
         rosterPlayerVisible = true;
         break;
@@ -750,72 +672,55 @@ test.describe.serial('Team Sharing and Collaboration', () => {
       await expect(preInviteGameCard.first()).toBeVisible({ timeout: 10000 });
       console.log(`✓ User 2 can see pre-existing game (created by User 1 before invite): ${GAME_OPPONENT_PRE_INVITE}`);
 
-      // Navigate back to Management for the remaining permission tests
+      // Navigate back to the My Team hub for the remaining permission tests
       await navigateToManagement(page);
-      await clickManagementTab(page, 'Teams');
+      await goToManageTeams(page);
       await page.waitForTimeout(UI_TIMING.STANDARD);
     }
 
     // Test edit permissions
     console.log('\n--- Testing Edit Permissions ---');
-    
+
     // Test 1: Add a new player to the roster
-    // Go back to Teams tab and click the shared team
-    await clickManagementTab(page, 'Teams');
+    // Create a new player from the standalone Players destination
+    await goToManagePlayers(page);
     await page.waitForTimeout(UI_TIMING.STANDARD);
 
-    const rosterToggle = sharedTeam.first().locator('button[aria-label*="roster"]').first();
-    const rosterLabelForEditStep = (await rosterToggle.getAttribute('aria-label')) ?? '';
-    if (/show/i.test(rosterLabelForEditStep)) {
-      await rosterToggle.click();
-    }
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-    
-    // Create a new player from the Players tab
-    await clickManagementTab(page, 'Players');
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-    
     await clickButton(page, '+ Add Player');
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
+
     const newPlayerName = { firstName: 'Jane', lastName: 'Doe' };
     await fillInput(page, 'input[placeholder*="First Name"]', newPlayerName.firstName);
     await fillInput(page, 'input[placeholder*="Last Name"]', newPlayerName.lastName);
-    
+
     await clickButton(page, 'Add');
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    
+
     // Verify player was created (observeQuery subscription should update the list)
-    await expect(page.locator('.item-card').filter({ hasText: `${newPlayerName.firstName} ${newPlayerName.lastName}` }).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('.manage-list-item').filter({ hasText: `${newPlayerName.firstName} ${newPlayerName.lastName}` }).first()).toBeVisible({ timeout: 10000 });
     console.log(`✓ User 2 created player: ${newPlayerName.firstName} ${newPlayerName.lastName}`);
-    
+
     // Go back to the team and add the new player to roster
-    await clickManagementTab(page, 'Teams');
+    await openTeamPage(page, SHARED_TEAM_NAME, 'roster');
     await page.waitForTimeout(UI_TIMING.STANDARD);
 
-    const rosterToggleForNewPlayer = sharedTeam.first().locator('button[aria-label*="roster"]').first();
-    const rosterLabelBeforeNewPlayer = (await rosterToggleForNewPlayer.getAttribute('aria-label')) ?? '';
-    if (/show/i.test(rosterLabelBeforeNewPlayer)) {
-      await rosterToggleForNewPlayer.click();
-    }
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-    
-    // Look for the "+ Add to Roster" button or similar
-    const addToRosterButton = page.getByRole('button', { name: /add.*roster/i });
+    // Look for the "+ Add Player to Roster" button
+    const addToRosterButton = page.getByRole('button', { name: /add player to roster/i });
     if (await addToRosterButton.isVisible({ timeout: 2000 }).catch(() => false)) {
       await addToRosterButton.click();
       await page.waitForTimeout(UI_TIMING.STANDARD);
-      
+
+      const rosterAddDialog = page.getByRole('dialog', { name: /add player to roster/i });
       // Select the new player
-      const playerSelect = page.locator('select').filter({ hasText: /player/i }).or(page.locator('select').first());
+      const playerSelect = rosterAddDialog.locator('select').first();
       await playerSelect.selectOption({ label: `${newPlayerName.firstName} ${newPlayerName.lastName}` });
-      await fillInput(page, 'input[placeholder*="Player Number"]', '11');
-      
-      await clickButton(page, 'Add');
+      await rosterAddDialog.locator('input[placeholder*="Player Number"]').fill('11');
+
+      await rosterAddDialog.getByRole('button', { name: 'Add' }).click();
       await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-      
+
       // Verify player appears in roster
-      const newPlayerInRoster = page.locator('.roster-list, .item-card').filter({ hasText: newPlayerName.firstName });
+      const newPlayerInRoster = page.locator('.roster-list, .manage-list-item').filter({ hasText: newPlayerName.firstName });
       await expect(newPlayerInRoster.first()).toBeVisible({ timeout: 5000 });
       console.log(`✓ User 2 added player to roster: ${newPlayerName.firstName} ${newPlayerName.lastName}`);
     } else {
@@ -939,26 +844,23 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     
     // Test 3: Update team name
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
+    await openTeamPage(page, SHARED_TEAM_NAME);
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
-    const teamCard = page.locator('.item-card').filter({ hasText: SHARED_TEAM_NAME }).first();
-    
-    // Look for Edit button
-    const editButton = teamCard.locator('button').filter({ hasText: /edit/i });
+
+    // Look for "Edit team details" button
+    const editButton = page.getByRole('button', { name: 'Edit team details' });
     if (await editButton.isVisible({ timeout: 2000 }).catch(() => false)) {
       await editButton.click();
       await page.waitForTimeout(UI_TIMING.STANDARD);
-      
+
       const updatedName = `${SHARED_TEAM_NAME} (Updated)`;
-      const nameInput = page.locator('input[placeholder*="team name"]');
-      await nameInput.clear();
-      await fillInput(page, 'input[placeholder*="team name"]', updatedName);
-      
+      const teamNameInput = page.locator('.create-form input[type="text"]').first();
+      await teamNameInput.fill(updatedName);
+
       await clickButton(page, 'Save');
       await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-      
-      await expect(page.locator('.item-card').filter({ hasText: updatedName }).first()).toBeVisible();
+
+      await expect(page.getByRole('heading', { level: 1, name: updatedName })).toBeVisible();
       console.log(`✓ User 2 updated team name to: ${updatedName}`);
     } else {
       console.log('⚠ Edit button not found, skipping team name update test');
@@ -1324,55 +1226,47 @@ test.describe.serial('Team Sharing and Collaboration', () => {
     
     // Check if player created by User 2 is visible
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Players');
+    await goToManagePlayers(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    
-    const janeDoe = page.locator('.item-card').filter({ hasText: 'Jane Doe' });
+
+    const janeDoe = page.locator('.manage-list-item').filter({ hasText: 'Jane Doe' });
     await expect(janeDoe.first()).toBeVisible({ timeout: 10000 });
     console.log('✓ User 1 can see player created by User 2: Jane Doe (collaboration verified)');
-    
+
     console.log('✓ Collaborative editing verified\n');
-    
+
     console.log('=== Cleanup ===');
-    
+
     // Should still be logged in as User 1
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
-    await page.waitForTimeout(UI_TIMING.STANDARD);
-    
-    // Delete the shared team
-    const cleanupDialog = handleConfirmDialog(page);
 
-    // Teams no longer support swipe-to-delete (archive-first lifecycle) —
-    // archive, then permanently delete from the Archived Teams sub-tab.
-    await page.locator('.team-card-wrapper').first().getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
-    await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-
-    await page.getByRole('button', { name: /Archived Teams/ }).click();
-    await page.locator('.team-card-wrapper').first().getByRole('button', { name: 'Delete team permanently' }).click();
-    await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+    // Delete the shared team (archiveAndDeleteTeam clicks each confirm
+    // modal explicitly, so no auto-confirm poller is needed/started here).
+    await archiveAndDeleteTeam(page, SHARED_TEAM_NAME);
 
     console.log('✓ Shared team deleted');
-    
+
     // Clean up players
-    await clickManagementTab(page, 'Players');
+    await goToManagePlayers(page);
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    
+
     // Delete John Smith and Jane Doe
-    let playerCards = page.locator('.item-card');
+    const playerCleanupDialog = handleConfirmDialog(page, false);
+    let playerCards = page.locator('.manage-list-item');
     let count = await playerCards.count();
     while (count > 0) {
-      await swipeToDelete(page, '.item-card');
+      const deleteButton = page.getByRole('button', { name: 'Delete player' }).first();
+      if (!(await deleteButton.isVisible({ timeout: 1000 }).catch(() => false))) break;
+      await deleteButton.click();
       await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-      playerCards = page.locator('.item-card');
+      playerCards = page.locator('.manage-list-item');
       const newCount = await playerCards.count();
       if (newCount === count) break;
       count = newCount;
     }
-    
-    cleanupDialog();
-    
+
+    playerCleanupDialog();
+
     console.log('✓ All test data cleaned up\n');
   });
 });

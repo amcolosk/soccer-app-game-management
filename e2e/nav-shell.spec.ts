@@ -1,11 +1,11 @@
 /**
- * E2E Spec — Phase 3 Item 1: 3-Tab Nav Shell (Interface Mode 'new')
+ * E2E Spec — Phase 3 Item 1: 3-Tab Nav Shell
  *
  * Covers the 3-tab bottom nav (Today / My Team / Stats), the top-right
  * avatar -> route-driven profile slide-over, and the global live/imminent
- * game override banner — all gated behind Interface Mode 'new', the stored
- * default for a fresh browser context (`UIVersionContext`'s own
- * `readStoredVersion()`).
+ * game override banner — the app's only nav shell behavior (the Classic UI
+ * Retirement plan removed the Interface Mode toggle and the 4-tab classic
+ * shell entirely).
  *
  * Two cases below are tagged '@smoke' and join `npm run test:e2e:smoke`
  * (Phase 3 Item 1 plan, Revision 4's m6 — resolved "yes"); the rest
@@ -16,13 +16,8 @@
 import { test, expect } from '@playwright/test';
 import { navigateToApp, waitForPageLoad } from './helpers';
 
-test.describe('Nav shell (Interface Mode "new")', () => {
+test.describe('Nav shell', () => {
   test.beforeEach(async ({ page }) => {
-    // Explicit for clarity/documentation even though 'new' is also the
-    // stored default for a fresh context.
-    await page.addInitScript(() => {
-      window.localStorage.setItem('teamtrack-ui-version', 'new');
-    });
     await navigateToApp(page);
   });
 

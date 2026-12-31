@@ -14,7 +14,6 @@ import { useConfirm } from './ConfirmModal';
 import { trackEvent, AnalyticsEvents } from '../utils/analytics';
 import { useHelpFab } from '../contexts/HelpFabContext';
 import { useTheme, type ThemeMode } from '../contexts/ThemeContext';
-import { useUIVersion, type UIVersion } from '../contexts/UIVersionContext';
 import { useOnboardingOptional } from '../contexts/OnboardingContext';
 import { isCoachProfileComplete } from '../utils/onboardingSignals';
 import { OnboardingNudge } from './Onboarding/OnboardingNudge';
@@ -39,21 +38,15 @@ const THEME_OPTIONS: { mode: ThemeMode; label: string }[] = [
   { mode: 'system', label: 'System' },
 ];
 
-const UI_VERSION_OPTIONS: { version: UIVersion; label: string }[] = [
-  { version: 'classic', label: 'Classic' },
-  { version: 'new', label: 'New' },
-];
-
 export function UserProfile() {
   const confirm = useConfirm();
   const { user, signOut } = useAuthenticator();
   const { setHelpContext, setDebugContext } = useHelpFab();
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
-  const { version: uiVersion, setVersion: setUiVersion } = useUIVersion();
 
-  // Step C (Phase 3 Item 2) -- App Info card, relocated here from
-  // Management.tsx's "App" tab, 'new'-only (Design decision 6). 'classic'
-  // keeps that tab exactly as-is; this is additive, not a removal.
+  // Step C (Phase 3 Item 2) -- App Info card, now the only surviving mount
+  // of `AppInfoCard` (the classic UI's own "App" tab mount, inside the now-
+  // deleted Management.tsx, has been removed).
   const [demoTeamId] = useState(() =>
     typeof window !== 'undefined' ? localStorage.getItem('onboarding:demoTeamId') : null
   );
@@ -556,26 +549,6 @@ export function UserProfile() {
       </div>
 
       <div className="profile-section">
-        <h3>Interface Mode</h3>
-        <p className="section-hint">
-          Changes layout and flow on several screens (Halftime, Sharing, Game Planner, Setup, Live Game).
-        </p>
-        <div className="ui-version-toggle" role="group" aria-label="Interface Mode">
-          {UI_VERSION_OPTIONS.map(({ version, label }) => (
-            <button
-              key={version}
-              type="button"
-              className={`ui-version-toggle__option${uiVersion === version ? ' ui-version-toggle__option--active' : ''}`}
-              aria-pressed={uiVersion === version}
-              onClick={() => setUiVersion(version)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="profile-section">
         <h3>Account Information</h3>
         <div className="info-row">
           <label>Email Address</label>
@@ -654,12 +627,10 @@ export function UserProfile() {
         </button>
       </div>
 
-      {uiVersion === 'new' && (
-        <div className="profile-section">
-          <h3>App Info</h3>
-          <AppInfoCard demoTeamId={demoTeamId} onRemoveDemoData={() => { void handleRemoveDemoData(); }} />
-        </div>
-      )}
+      <div className="profile-section">
+        <h3>App Info</h3>
+        <AppInfoCard demoTeamId={demoTeamId} onRemoveDemoData={() => { void handleRemoveDemoData(); }} />
+      </div>
 
       <div className="profile-section">
         <button onClick={signOut} className="btn-signout-profile">

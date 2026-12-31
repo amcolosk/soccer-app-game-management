@@ -13,8 +13,6 @@ import { GameManagementRoute } from "./components/routes/GameManagementRoute";
 import { GamePlanRedirect } from "./components/routes/GamePlanRedirect";
 import { InvitationRoute } from "./components/routes/InvitationRoute";
 import { LazyUserProfile } from "./components/lazyUserProfile";
-import { ManageRoute } from "./components/routes/ManageRoute";
-import { useUIVersion } from "./contexts/UIVersionContext";
 import "./App.css";
 
 // Lazy-loaded routes (large components, only loaded when navigated to)
@@ -22,6 +20,9 @@ const SeasonReportRoute = lazy(() =>
   import("./components/routes/SeasonReportRoute").then((m) => ({
     default: m.SeasonReportRoute,
   }))
+);
+const MyTeamHub = lazy(() =>
+  import("./components/MyTeam/MyTeamHub").then((m) => ({ default: m.MyTeamHub }))
 );
 const TeamList = lazy(() =>
   import("./components/MyTeam/TeamList").then((m) => ({ default: m.TeamList }))
@@ -42,20 +43,15 @@ function App() {
   // what makes it the one reliable place to compute both
   // `backgroundLocation` and `isProfileOverlayOpen` below (per Revision 3).
   const location = useLocation();
-  const { version } = useUIVersion();
 
   // Route-driven "background location" pattern for the Profile slide-over
-  // (per M1/Revision 3), gated on `version === 'new'` so a `'classic'`
-  // visit — or a direct deep link / fresh page load to `/profile` with no
-  // `state.backgroundLocation` under either version — always falls through
-  // to the ordinary full-page `/profile` route.
-  const backgroundLocation =
-    version === "new"
-      ? (location.state as { backgroundLocation?: Location } | null)?.backgroundLocation
-      : undefined;
+  // (per M1/Revision 3). A direct deep link / fresh page load to `/profile`
+  // with no `state.backgroundLocation` always falls through to the ordinary
+  // full-page `/profile` route.
+  const backgroundLocation = (location.state as { backgroundLocation?: Location } | null)
+    ?.backgroundLocation;
 
-  const isProfileOverlayOpen =
-    version === "new" && location.pathname === "/profile" && Boolean(backgroundLocation);
+  const isProfileOverlayOpen = location.pathname === "/profile" && Boolean(backgroundLocation);
 
   return (
     <Routes location={backgroundLocation ?? location}>
@@ -69,7 +65,7 @@ function App() {
         <Route path="game/:gameId/plan" element={<GamePlanRedirect />} />
         <Route path="reports" element={<SeasonReportRoute />} />
         <Route path="reports/:teamId" element={<SeasonReportRoute />} />
-        <Route path="manage" element={<ManageRoute />}>
+        <Route path="manage" element={<MyTeamHub />}>
           <Route index element={<TeamList />} />
           <Route path="players" element={<AllPlayersView />} />
           <Route path="formations" element={<FormationsLibrary />} />

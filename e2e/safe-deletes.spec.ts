@@ -3,15 +3,15 @@ import {
   clickButton,
   clickConfirmModalCancel,
   clickConfirmModalConfirm,
-  clickManagementTab,
+  archiveAndDeleteTeam,
   createFormation,
   createTeam,
   fillInput,
+  goToManageFormations,
+  goToManagePlayers,
   navigateToApp,
   navigateToManagement,
   addPlayerToRoster,
-  pinClassicUIVersion,
-  swipeToDelete,
   UI_TIMING,
 } from './helpers';
 import { TEST_CONFIG } from '../test-config';
@@ -36,11 +36,8 @@ const BASE_POSITIONS = [
 ];
 
 test.describe('Safe Delete Guards', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async () => {
     test.setTimeout(TEST_CONFIG.timeout.long);
-    // Management.tsx-specific selectors below only exist under 'classic'
-    // now that the stored default ('new') renders the My Team hub at /manage.
-    await pinClassicUIVersion(page);
   });
 
   test('formation in-use guard is surfaced in browser wiring', async ({ page }, testInfo) => {
@@ -67,36 +64,27 @@ test.describe('Safe Delete Guards', () => {
       `${formationName} (7 players)`,
     );
 
-    await clickManagementTab(page, 'Formations');
+    await goToManageFormations(page);
     await page.waitForTimeout(UI_TIMING.STANDARD);
-    await swipeToDelete(page, `.item-card:has-text("${formationName}")`);
+    const formationItem = page.locator('.manage-list-item').filter({ hasText: formationName });
+    await formationItem.getByRole('button', { name: 'Delete formation' }).click();
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
     const toast = page.locator('[role="status"]').first();
     await expect(toast).toBeVisible({ timeout: 5000 });
     await expect(toast).toContainText(teamName);
-    await expect(page.locator('.item-card').filter({ hasText: formationName })).toBeVisible();
+    await expect(formationItem).toBeVisible();
 
     // Deterministic cleanup: remove team first, then formation.
-    await clickManagementTab(page, 'Teams');
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await archiveAndDeleteTeam(page, teamName);
+    await expect(page.locator('.manage-list-item').filter({ hasText: teamName })).toHaveCount(0);
+
+    await goToManageFormations(page);
+    await formationItem.getByRole('button', { name: 'Delete formation' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
-    await page.getByRole('button', { name: /Archived Teams/ }).click();
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName })
-      .getByRole('button', { name: 'Delete team permanently' }).click();
-    await clickConfirmModalConfirm(page);
-    await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: teamName })).toHaveCount(0);
-
-    await clickManagementTab(page, 'Formations');
-    await swipeToDelete(page, `.item-card:has-text("${formationName}")`);
-    await clickConfirmModalConfirm(page);
-    await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-
-    await expect(page.locator('.item-card').filter({ hasText: formationName })).toHaveCount(0);
+    await expect(formationItem).toHaveCount(0);
   });
 
   test('player delete confirm/cancel wiring is surfaced for roster-linked player', async ({ page }, testInfo) => {
@@ -114,7 +102,7 @@ test.describe('Safe Delete Guards', () => {
       halfLength: '25',
     });
 
-    await clickManagementTab(page, 'Players');
+    await goToManagePlayers(page);
     await clickButton(page, '+ Add Player');
     await fillInput(page, 'input[placeholder*="First Name"]', playerFirstName);
     await fillInput(page, 'input[placeholder*="Last Name"]', playerLastName);
@@ -122,36 +110,26 @@ test.describe('Safe Delete Guards', () => {
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
     const playerFullName = `${playerFirstName} ${playerLastName}`;
-    await clickManagementTab(page, 'Teams');
     await addPlayerToRoster(page, teamName, playerFullName, '9');
 
-    await clickManagementTab(page, 'Players');
-    await swipeToDelete(page, `.item-card:has-text("${playerFirstName}")`);
+    await goToManagePlayers(page);
+    const playerItem = page.locator('.manage-list-item').filter({ hasText: playerFirstName });
+    await playerItem.getByRole('button', { name: 'Delete player' }).click();
     await expect(page.locator('.confirm-overlay')).toBeVisible({ timeout: 5000 });
 
     // Cancel wiring keeps the record.
     await clickConfirmModalCancel(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: playerFirstName })).toBeVisible();
+    await expect(playerItem).toBeVisible();
 
     // Confirm wiring deletes the record.
-    await swipeToDelete(page, `.item-card:has-text("${playerFirstName}")`);
+    await playerItem.getByRole('button', { name: 'Delete player' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: playerFirstName })).toHaveCount(0);
+    await expect(playerItem).toHaveCount(0);
 
     // Deterministic cleanup.
-    await clickManagementTab(page, 'Teams');
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
-    await clickConfirmModalConfirm(page);
-    await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-
-    await page.getByRole('button', { name: /Archived Teams/ }).click();
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName })
-      .getByRole('button', { name: 'Delete team permanently' }).click();
-    await clickConfirmModalConfirm(page);
-    await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: teamName })).toHaveCount(0);
+    await archiveAndDeleteTeam(page, teamName);
+    await expect(page.locator('.manage-list-item').filter({ hasText: teamName })).toHaveCount(0);
   });
 });

@@ -341,9 +341,9 @@ export function TeamPage() {
     }
   };
 
-  const disabledProps = (enabled: boolean) => enabled
+  const disabledProps = (enabled: boolean, reason = 'Unavailable — this team is archived') => enabled
     ? {}
-    : { 'aria-disabled': true as const, title: 'Unavailable — this team is archived' };
+    : { 'aria-disabled': true as const, title: reason };
 
   return (
     <main className="team-page" role="main" aria-labelledby="team-page-heading">
@@ -412,38 +412,42 @@ export function TeamPage() {
         <button
           type="button"
           className="btn-secondary"
-          onClick={guardArchived(() => setVisualEditorOpen(true))}
-          {...disabledProps(!archived)}
+          onClick={guardArchived(() => {
+            if (!team.formationId) return;
+            setVisualEditorOpen(true);
+          })}
+          {...disabledProps(
+            !archived && !!team.formationId,
+            archived ? 'Unavailable — this team is archived' : 'Assign a formation first',
+          )}
         >
           Edit layout →
         </button>
-        {team.formationId && (
-          <label>
-            Change formation
-            <select
-              value={team.formationId ?? ''}
-              onChange={(e) => handleChangeFormation(e.target.value)}
-              {...disabledProps(!archived)}
-            >
-              <option value="">No formation</option>
-              <optgroup label="My Formations">
-                {accessibleFormations.map((formation) => (
-                  <option key={formation.id} value={formation.id}>{formation.name} ({formation.playerCount} players)</option>
+        <label>
+          {team.formationId ? 'Change formation' : 'Assign formation'}
+          <select
+            value={team.formationId ?? ''}
+            onChange={(e) => handleChangeFormation(e.target.value)}
+            {...disabledProps(!archived)}
+          >
+            <option value="">No formation</option>
+            <optgroup label="My Formations">
+              {accessibleFormations.map((formation) => (
+                <option key={formation.id} value={formation.id}>{formation.name} ({formation.playerCount} players)</option>
+              ))}
+            </optgroup>
+            <optgroup label="Standard Templates">
+              {FORMATION_TEMPLATES
+                .map((template, globalIndex) => ({ ...template, globalIndex }))
+                .filter((template) => template.playerCount === team.maxPlayersOnField)
+                .map((template) => (
+                  <option key={`template-${template.globalIndex}`} value={`template-${template.globalIndex}`}>
+                    {template.name} ({template.playerCount} players)
+                  </option>
                 ))}
-              </optgroup>
-              <optgroup label="Standard Templates">
-                {FORMATION_TEMPLATES
-                  .map((template, globalIndex) => ({ ...template, globalIndex }))
-                  .filter((template) => template.playerCount === team.maxPlayersOnField)
-                  .map((template) => (
-                    <option key={`template-${template.globalIndex}`} value={`template-${template.globalIndex}`}>
-                      {template.name} ({template.playerCount} players)
-                    </option>
-                  ))}
-              </optgroup>
-            </select>
-          </label>
-        )}
+            </optgroup>
+          </select>
+        </label>
       </section>
 
       <section
@@ -803,11 +807,12 @@ export function TeamPage() {
         )}
       </section>
 
-      {visualEditorOpen && (
+      {visualEditorOpen && team.formationId && (
         <FormationVisualEditor
-          formationId={team.formationId as string}
+          formationId={team.formationId}
           formationName={formationName ?? ''}
           initialPositions={savedPositions}
+          parentHelpKey="manage-team-page"
           onClose={() => setVisualEditorOpen(false)}
           onSaved={(positions) => {
             setSavedPositions(positions);
