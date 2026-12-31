@@ -7,9 +7,35 @@
  * `cascadeDeleteService.deleteFormationCascade`'s first real caller.
  */
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { navigateToApp, waitForPageLoad, fillInput } from './helpers';
 import { TEST_CONFIG } from '../test-config';
+
+// 7 positions matching the "Number of Players on Field" value used
+// throughout this file. The create form validates every position's
+// name/abbreviation/role before submitting (FormationValidationError,
+// shown as an auto-dismissing toast) -- leaving these blank silently
+// blocks the form from ever submitting.
+const SEVEN_A_SIDE_POSITIONS = [
+  { name: 'Goalkeeper', abbr: 'GK', role: 'GOALKEEPER' },
+  { name: 'Left Back', abbr: 'LB', role: 'DEFENDER' },
+  { name: 'Right Back', abbr: 'RB', role: 'DEFENDER' },
+  { name: 'Center Mid', abbr: 'CM', role: 'MIDFIELDER' },
+  { name: 'Left Mid', abbr: 'LM', role: 'MIDFIELDER' },
+  { name: 'Right Mid', abbr: 'RM', role: 'MIDFIELDER' },
+  { name: 'Forward', abbr: 'FW', role: 'FORWARD' },
+];
+
+async function fillFormationPositions(page: Page) {
+  const positionRows = page.locator('.position-row');
+  await expect(positionRows).toHaveCount(SEVEN_A_SIDE_POSITIONS.length, { timeout: 5000 });
+  for (let i = 0; i < SEVEN_A_SIDE_POSITIONS.length; i++) {
+    const row = positionRows.nth(i);
+    await row.locator('input[placeholder="Position Name"]').fill(SEVEN_A_SIDE_POSITIONS[i].name);
+    await row.locator('input[placeholder="Abbr"]').fill(SEVEN_A_SIDE_POSITIONS[i].abbr);
+    await row.locator('select').selectOption(SEVEN_A_SIDE_POSITIONS[i].role);
+  }
+}
 
 test.describe('Formations library ("new")', () => {
   test.beforeEach(async () => {
@@ -26,6 +52,7 @@ test.describe('Formations library ("new")', () => {
     await page.getByRole('button', { name: '+ Create Formation' }).click();
     await fillInput(page, 'input[placeholder*="Formation Name"]', formationName);
     await fillInput(page, 'input[placeholder*="Number of Players on Field"]', '7');
+    await fillFormationPositions(page);
     await page.getByRole('button', { name: 'Create', exact: true }).click();
 
     const row = page.locator('.manage-list-item').filter({ hasText: formationName });
@@ -42,6 +69,7 @@ test.describe('Formations library ("new")', () => {
     await page.getByRole('button', { name: '+ Create Formation' }).click();
     await fillInput(page, 'input[placeholder*="Formation Name"]', formationName);
     await fillInput(page, 'input[placeholder*="Number of Players on Field"]', '7');
+    await fillFormationPositions(page);
     await page.getByRole('button', { name: 'Create', exact: true }).click();
     const row = page.locator('.manage-list-item').filter({ hasText: formationName });
     await expect(row).toBeVisible({ timeout: 10000 });
@@ -63,6 +91,7 @@ test.describe('Formations library ("new")', () => {
     await page.getByRole('button', { name: '+ Create Formation' }).click();
     await fillInput(page, 'input[placeholder*="Formation Name"]', formationName);
     await fillInput(page, 'input[placeholder*="Number of Players on Field"]', '7');
+    await fillFormationPositions(page);
     await page.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(page.locator('.manage-list-item').filter({ hasText: formationName })).toBeVisible({ timeout: 10000 });
 
