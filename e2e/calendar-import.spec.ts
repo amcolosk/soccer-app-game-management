@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { test, expect } from '@playwright/test';
@@ -32,6 +33,21 @@ const FIXTURE_PATH = path.resolve(
   'playmetrics-sample.ics',
 );
 
+// The fixture's events are hardcoded to Sept-Oct 2026. sync-team-calendar's
+// handler (#188) never creates a new game for a feed event whose date has
+// already passed, so once that year ages into the past every event here
+// gets silently skipped, the dry-run sync looks like a no-op, and Home.tsx
+// closes the import panel before the preview modal ever appears. Rewrite
+// the fixture's year at upload time (its earliest event is Sept 6) so this
+// keeps working regardless of when the suite runs.
+function buildFutureIcsFixture(): Buffer {
+  const raw = fs.readFileSync(FIXTURE_PATH, 'utf-8');
+  const currentYear = new Date().getFullYear();
+  const earliestEventThisYear = new Date(currentYear, 8, 6); // Sept 6
+  const targetYear = earliestEventThisYear > new Date() ? currentYear : currentYear + 1;
+  return Buffer.from(raw.replaceAll('2026', String(targetYear)), 'utf-8');
+}
+
 test.describe('Calendar Feed Import Smoke', () => {
   test('uploading a fixture .ics imports games onto the Home schedule', async ({ page }) => {
     test.setTimeout(120_000);
@@ -56,7 +72,11 @@ test.describe('Calendar Feed Import Smoke', () => {
     await teamSelect.selectOption({ label: teamName });
 
     const fileInput = page.getByLabel('Calendar .ics file');
-    await fileInput.setInputFiles(FIXTURE_PATH);
+    await fileInput.setInputFiles({
+      name: 'playmetrics-sample.ics',
+      mimeType: 'text/calendar',
+      buffer: buildFutureIcsFixture(),
+    });
 
     // Preview modal: the fixture has 7 events, all new — never a no-op.
     const previewModal = page.locator('.calendar-import-preview-modal');
