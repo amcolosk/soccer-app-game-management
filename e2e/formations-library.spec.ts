@@ -1,6 +1,5 @@
 /**
- * E2E Spec — Phase 3 Item 2, M6: Formations library (`/manage/formations`,
- * Interface Mode 'new').
+ * E2E Spec — Phase 3 Item 2, M6: Formations library (`/manage/formations`).
  *
  * Confirms the previously-missing destination for from-scratch formation
  * creation, orphaned/not-currently-assigned formations, and

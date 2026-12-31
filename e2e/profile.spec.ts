@@ -23,10 +23,8 @@ async function navigateToProfile(page: Page) {
 
   await closeWelcomeModal(page);
   
-  // Click Profile in the nav. Under Interface Mode 'classic' this is a
-  // labeled bottom-nav <Link>; under 'new' (the stored default) it's a
-  // top-right avatar <button> that opens a slide-over wrapping the same
-  // <UserProfile /> content.
+  // Click Profile in the nav: a top-right avatar <button> that opens a
+  // slide-over wrapping <UserProfile /> content.
   const profileTab = page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i }));
   try {
     await profileTab.first().click({ timeout: 3000 });
@@ -36,10 +34,10 @@ async function navigateToProfile(page: Page) {
   }
   await waitForPageLoad(page);
 
-  // Verify we're on the profile page (full-page route under 'classic'/deep
-  // link, or the slide-over's wrapped <UserProfile /> under 'new') and that
-  // exactly one is mounted (regression guard for the M1 double-render hazard
-  // the background-location pattern was specifically designed to avoid).
+  // Verify we're on the profile page (the slide-over's wrapped
+  // <UserProfile /> content, or a full-page deep link) and that exactly one
+  // is mounted (regression guard for the M1 double-render hazard the
+  // background-location pattern was specifically designed to avoid).
   await expect(page.locator('.user-profile')).toBeVisible();
   await expect(page.locator('.user-profile')).toHaveCount(1);
 }
@@ -215,9 +213,14 @@ test.describe('User Profile', () => {
     await navigateToProfile(page);
     await expect(page.locator('.user-profile')).toBeVisible();
 
+    // Close the Profile slide-over (its full-screen backdrop would otherwise
+    // block the nav-link click below) before navigating to My Team.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.user-profile')).not.toBeVisible();
+
     await page.getByRole('link', { name: /manage|my team/i }).click();
     await waitForPageLoad(page);
-    await expect(page.locator('.management')).toBeVisible();
+    await expect(page.locator('.my-team-hub')).toBeVisible();
     
     await navigateToProfile(page);
     await expect(page.locator('.user-profile')).toBeVisible();
@@ -255,22 +258,13 @@ test.describe('User Profile', () => {
     console.log('✓ Protected routes require authentication');
   });
 
-  test('App Info section shows under Interface Mode "new" and is absent under "classic"', async ({ page }) => {
-    // 'new' (the stored default for a fresh context): Step C relocates the
-    // App Info card (version, build date, GitHub link, demo-data removal)
-    // into UserProfile.tsx, gated on version === 'new'. Under 'classic' it
-    // stays exactly where it already is today, inside Management.tsx's own
-    // "App" tab — UserProfile.tsx must not duplicate it there.
+  test('App Info section always renders on the Profile screen', async ({ page }) => {
+    // The App Info card (version, build date, GitHub link, demo-data
+    // removal) lives in UserProfile.tsx and renders unconditionally now
+    // that the Interface Mode toggle has been retired.
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
     await navigateToProfile(page);
     await expect(page.getByRole('heading', { name: 'App Info' })).toBeVisible();
     await expect(page.getByRole('link', { name: /github/i })).toBeVisible();
-
-    await page.evaluate(() => {
-      window.localStorage.setItem('teamtrack-ui-version', 'classic');
-    });
-    await page.reload();
-    await navigateToProfile(page);
-    await expect(page.getByRole('heading', { name: 'App Info' })).not.toBeVisible();
   });
 });

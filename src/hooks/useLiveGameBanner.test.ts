@@ -16,11 +16,6 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ pathname: mockPathname }),
 }));
 
-let mockVersion: 'classic' | 'new' = 'new';
-vi.mock('../contexts/UIVersionContext', () => ({
-  useUIVersion: () => ({ version: mockVersion }),
-}));
-
 function makeGame(overrides: Partial<Game>): Game {
   return {
     id: 'game-1',
@@ -50,7 +45,6 @@ function makeTeam(overrides: Partial<Team>): Team {
 describe('useLiveGameBanner', () => {
   beforeEach(() => {
     mockPathname = '/reports';
-    mockVersion = 'new';
     mockUseAmplifyQuery.mockReset();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T12:00:00.000Z'));
@@ -105,9 +99,8 @@ describe('useLiveGameBanner', () => {
     expect(result.current.bannerGame).toBeNull();
   });
 
-  it('suppresses the banner on "/" under version "new" (M4 regression)', () => {
+  it('suppresses the banner on "/" (M4 regression)', () => {
     mockPathname = '/';
-    mockVersion = 'new';
     setup([makeGame({ id: 'live-1', status: 'in-progress' })]);
     const { result } = renderHook(() => useLiveGameBanner());
     expect(result.current.bannerGame).toBeNull();

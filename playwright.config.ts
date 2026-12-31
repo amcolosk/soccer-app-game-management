@@ -57,9 +57,6 @@ export default defineConfig({
         '**/player-management.spec.ts',
         '**/data-isolation.spec.ts',
         '**/safe-deletes.spec.ts',
-        // nav-shell-classic-regression is itself small/fast — the whole file
-        // joins smoke, not just a subset of its cases (Phase 3 Item 1, m6).
-        '**/nav-shell-classic-regression.spec.ts',
       ],
       dependencies: ['setup'],
       use: { ...devices['Desktop Chrome'], storageState: '.auth/user1.json' },

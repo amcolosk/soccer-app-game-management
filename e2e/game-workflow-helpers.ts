@@ -3,7 +3,8 @@ import {
   waitForPageLoad,
   fillInput,
   clickButton,
-  clickManagementTab,
+  goToManagePlayers,
+  openTeamPage,
   UI_TIMING,
   parseTime,
 } from './helpers';
@@ -88,8 +89,8 @@ export const TEST_DATA = {
 export async function createPlayers(page: Page) {
   console.log('Creating players...');
 
-  // Navigate to Players tab in Management
-  await clickManagementTab(page, 'Players');
+  // Navigate to the standalone Players destination
+  await goToManagePlayers(page);
 
   // Create each player
   for (const player of TEST_DATA.players) {
@@ -103,7 +104,7 @@ export async function createPlayers(page: Page) {
     await page.waitForTimeout(UI_TIMING.NAVIGATION);
 
     const playerCard = page
-      .locator('.item-card')
+      .locator('.manage-list-item')
       .filter({ hasText: `${player.firstName} ${player.lastName}` })
       .first();
     await expect(playerCard).toBeVisible({ timeout: 10000 });
@@ -116,33 +117,16 @@ export async function createPlayers(page: Page) {
 export async function addPlayersToRoster(page: Page) {
   console.log('Adding players to team roster...');
 
-  // Navigate to Teams tab
-  const teamsTab = page.locator('button.management-tab', { hasText: /Teams/ });
-  await teamsTab.click();
-  await page.waitForTimeout(UI_TIMING.NAVIGATION);
-
-  // Find and expand the team card
-  const teamCard = page.locator('.team-card-wrapper').filter({ hasText: TEST_DATA.team.name }).first();
-  await expect(teamCard).toBeVisible({ timeout: 10000 });
-
-  const expandButton = teamCard.locator('button[aria-label*="roster"]').first();
-  await expect(expandButton).toBeVisible({ timeout: 5000 });
-
-  const expandButtonLabel = ((await expandButton.getAttribute('aria-label')) ?? '').trim();
-  if (/show roster/i.test(expandButtonLabel)) {
-    await expandButton.click();
-  }
-
-  const rosterSection = teamCard.locator('.team-roster-section').first();
-  await expect(rosterSection).toBeVisible({ timeout: 10000 });
-  await page.waitForTimeout(UI_TIMING.NAVIGATION);
+  // Open the team's own page -- the new UI has no inline-expandable team
+  // card; the roster section is always visible on `TeamPage`.
+  await openTeamPage(page, TEST_DATA.team.name, 'roster');
 
   // Add each player to the roster
   for (const player of TEST_DATA.players) {
     await clickButton(page, '+ Add Player to Roster');
     await page.waitForTimeout(UI_TIMING.STANDARD);
 
-    const rosterForm = rosterSection.locator('.create-form').first();
+    const rosterForm = page.getByRole('dialog', { name: /add player to roster/i }).locator('.create-form').first();
     await expect(rosterForm).toBeVisible({ timeout: 5000 });
 
     // Select player from dropdown

@@ -384,7 +384,7 @@ Active game state is persisted to `localStorage` so a page refresh returns to th
 | `LineupBuilder.tsx` | Drag-and-drop lineup assignment for each rotation slot |
 | `PlayerAvailabilityGrid.tsx` | Mark players available/absent/late before a game |
 | `SeasonReport.tsx` | Team stats and play time reports |
-| `Management.tsx` | Team/player/formation administration |
+| `MyTeamHub.tsx` / `TeamList.tsx` / `TeamPage.tsx` / `AllPlayersView.tsx` / `FormationsLibrary.tsx` | Team/player/formation administration |
 | `InvitationManagement.tsx` | Send and manage team sharing invitations |
 
 ### Services (Business Logic)

@@ -61,35 +61,11 @@ vi.mock('../help', () => ({
       tasks: [{ title: 'Read stats', steps: ['Find the row.'] }],
       tips: [{ text: 'Only completed games are included.' }],
     },
-    'manage-teams': {
-      screenTitle: 'Management — Teams',
+    'manage-team-list': {
+      screenTitle: 'My Team — Teams',
       overview: 'Manage teams.',
       tasks: [{ title: 'Add team', steps: ['Tap add.'] }],
       tips: [{ text: 'Half length affects planner.' }],
-    },
-    'manage-players': {
-      screenTitle: 'Management — Players',
-      overview: 'Manage players.',
-      tasks: [{ title: 'Add player', steps: ['Tap add.'] }],
-      tips: [{ text: 'Jersey numbers sort players.' }],
-    },
-    'manage-formations': {
-      screenTitle: 'Management — Formations',
-      overview: 'Manage formations.',
-      tasks: [{ title: 'Add formation', steps: ['Tap add.'] }],
-      tips: [{ text: 'Formations define positions.' }],
-    },
-    'manage-sharing': {
-      screenTitle: 'Management — Sharing & Permissions',
-      overview: 'Share teams.',
-      tasks: [{ title: 'Invite coach', steps: ['Tap invite.'] }],
-      tips: [{ text: 'Invitations expire after 7 days.' }],
-    },
-    'manage-app': {
-      screenTitle: 'Management — App Settings',
-      overview: 'App settings.',
-      tasks: [{ title: 'View version', steps: ['Check bottom.'] }],
-      tips: [{ text: 'Settings affect all teams.' }],
     },
     'profile': {
       screenTitle: 'Profile',

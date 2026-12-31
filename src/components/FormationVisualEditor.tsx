@@ -11,6 +11,7 @@ import {
   setFormationLayoutOverride,
 } from '../utils/formationLayoutOverride';
 import { useHelpFab } from '../contexts/HelpFabContext';
+import type { HelpScreenKey } from '../help';
 import { SoccerPitchSurface } from './shared/SoccerPitchSurface';
 import { getFvePitchWidthStyle } from './formationVisualEditorLayout';
 
@@ -39,6 +40,13 @@ interface FormationVisualEditorProps {
   onClose: () => void;
   onSaved: (positions: DraftPosition[]) => void;
   initialPositions?: DraftPosition[];
+  /**
+   * The help-fab key to restore on unmount, so a coach who closes the
+   * layout editor returns to their actual parent screen's help article
+   * instead of a stale/unrelated one. Required -- every caller must pass
+   * its own help key explicitly (see help.ts item 17).
+   */
+  parentHelpKey: HelpScreenKey;
 }
 
 export type DraftPosition = {
@@ -59,13 +67,15 @@ export function FormationVisualEditor({
   onClose,
   onSaved,
   initialPositions,
+  parentHelpKey,
 }: FormationVisualEditorProps) {
   const { setHelpContext } = useHelpFab();
 
   // @help-content: formation-visual-editor
   useEffect(() => {
     setHelpContext('formation-visual-editor');
-    return () => setHelpContext('manage-formations');
+    return () => setHelpContext(parentHelpKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setHelpContext]);
 
   // ---- state ----

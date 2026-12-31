@@ -4,7 +4,6 @@ import {
   cleanupTestData,
   createFormation,
   createTeam,
-  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -54,11 +53,6 @@ import {
 const BACKGROUND_GAP_SECONDS = 15 * 60;
 
 async function setupAndStartGame(page: Page, opponent: string): Promise<void> {
-  // cleanupTestData/createFormation/createTeam below drive Management.tsx's
-  // own selectors directly — only present under 'classic' now that the
-  // stored default ('new') renders the My Team hub at /manage. See
-  // pinClassicUIVersion.
-  await pinClassicUIVersion(page);
 
   await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
 

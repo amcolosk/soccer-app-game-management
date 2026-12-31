@@ -11,7 +11,6 @@ import {
 } from '../services/invitationService';
 import { useConfirm } from './ConfirmModal';
 import { useAmplifyQuery } from '../hooks/useAmplifyQuery';
-import { useUIVersion } from '../contexts/UIVersionContext';
 
 const client = generateClient<Schema>();
 
@@ -27,7 +26,6 @@ export function InvitationManagement({
   resourceName,
 }: InvitationManagementProps) {
   const confirm = useConfirm();
-  const { version } = useUIVersion();
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<InvitationRole>('COACH');
   const [coaches, setCoaches] = useState<string[]>([]);
@@ -158,8 +156,8 @@ export function InvitationManagement({
   // just read access, it's write access).
   const activeStatTrackerLink = shareLinks.find((link) => link.type === 'STAT_TRACKER' && !link.revokedAt);
 
-  // Public Links detail-control collapse (version === 'new' only — §4 of the
-  // Phase 1 plan). Split into one independent toggle per link type so that
+  // Public Links detail-control collapse (§4 of the Phase 1 plan). Split
+  // into one independent toggle per link type so that
   // collapsing one link's details never hides the OTHER link type's
   // existence or still-unused "Generate" call-to-action (a never-generated
   // link's Generate CTA is never collapsible at all — it's only an active
@@ -169,10 +167,8 @@ export function InvitationManagement({
   // refreshShareLinks() re-fetch (manualOverride !== null).
   const [fanDetailsOverride, setFanDetailsOverride] = useState<boolean | null>(null);
   const [trackerDetailsOverride, setTrackerDetailsOverride] = useState<boolean | null>(null);
-  // UI-VERSION-CLASSIC: in 'classic' mode there is no collapse at all — the
-  // detail controls are always expanded, same as before this change.
-  const fanDetailsExpanded = version === 'new' ? (fanDetailsOverride ?? true) : true;
-  const trackerDetailsExpanded = version === 'new' ? (trackerDetailsOverride ?? true) : true;
+  const fanDetailsExpanded = fanDetailsOverride ?? true;
+  const trackerDetailsExpanded = trackerDetailsOverride ?? true;
 
   function toggleFanDetailsExpanded() {
     setFanDetailsOverride(!fanDetailsExpanded);
@@ -457,7 +453,7 @@ export function InvitationManagement({
             <span className="share-link-status-text">
               {activeFanLink ? 'Active' : 'Not generated yet'}
             </span>
-            {version === 'new' && activeFanLink && (
+            {activeFanLink && (
               <button
                 type="button"
                 className="btn-secondary share-links-toggle"
@@ -535,7 +531,7 @@ export function InvitationManagement({
             <span className="share-link-status-text">
               {activeStatTrackerLink ? 'Active' : 'Not generated yet'}
             </span>
-            {version === 'new' && activeStatTrackerLink && (
+            {activeStatTrackerLink && (
               <button
                 type="button"
                 className="btn-secondary share-links-toggle"

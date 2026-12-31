@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { InvitationManagement } from './InvitationManagement';
-import { UIVersionProvider } from '../contexts/UIVersionContext';
 
 const {
   mockTeamGet,
@@ -119,19 +118,6 @@ describe('InvitationManagement', () => {
         resourceId="team-1"
         resourceName="Tigers"
       />
-    );
-  }
-
-  function renderWithVersion(version: 'classic' | 'new') {
-    localStorage.setItem('teamtrack-ui-version', version);
-    return render(
-      <UIVersionProvider>
-        <InvitationManagement
-          type="team"
-          resourceId="team-1"
-          resourceName="Tigers"
-        />
-      </UIVersionProvider>
     );
   }
 
@@ -426,8 +412,8 @@ describe('InvitationManagement', () => {
       ).toBeInTheDocument();
     });
 
-    it('still shows both group headings in the gated "new" interface version', async () => {
-      renderWithVersion('new');
+    it('shows both group headings', async () => {
+      renderComponent();
 
       expect(await screen.findByText('Coach & Parent Accounts')).toBeInTheDocument();
       expect(screen.getByText('Public Links (no account)')).toBeInTheDocument();
@@ -486,15 +472,9 @@ describe('InvitationManagement', () => {
     });
   });
 
-  describe('Public Links detail-control collapse (version === "new" only, split per link type)', () => {
-    it('does not render any collapse toggle in classic mode', async () => {
-      renderComponent();
-      await screen.findByRole('button', { name: 'Generate Fan Link' });
-      expect(screen.queryByRole('button', { name: /link details/i })).not.toBeInTheDocument();
-    });
-
+  describe('Public Links detail-control collapse (split per link type)', () => {
     it('never shows a collapse toggle for a link that has not been generated yet — its Generate CTA always stays visible', async () => {
-      renderWithVersion('new');
+      renderComponent();
 
       expect(await screen.findByRole('button', { name: 'Generate Fan Link' })).toBeInTheDocument();
       expect(await screen.findByRole('button', { name: 'Generate Stat Tracker Link' })).toBeInTheDocument();
@@ -508,7 +488,7 @@ describe('InvitationManagement', () => {
         data: [{ token: 'active-token', type: 'FAN', issuedAt: '2026-01-01T00:00:00.000Z', revokedAt: null }],
       });
 
-      renderWithVersion('new');
+      renderComponent();
 
       const toggle = await screen.findByRole('button', { name: 'Hide Fan link details' });
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -523,7 +503,7 @@ describe('InvitationManagement', () => {
         data: [{ token: 'active-token', type: 'FAN', issuedAt: '2026-01-01T00:00:00.000Z', revokedAt: null }],
       });
 
-      renderWithVersion('new');
+      renderComponent();
 
       const fanToggle = await screen.findByRole('button', { name: 'Hide Fan link details' });
       fireEvent.click(fanToggle);
@@ -539,7 +519,7 @@ describe('InvitationManagement', () => {
         data: [{ token: 'active-token', type: 'STAT_TRACKER', issuedAt: '2026-01-01T00:00:00.000Z', revokedAt: null }],
       });
 
-      renderWithVersion('new');
+      renderComponent();
 
       const trackerToggle = await screen.findByRole('button', { name: 'Hide Stat Tracker link details' });
       fireEvent.click(trackerToggle);
@@ -558,7 +538,7 @@ describe('InvitationManagement', () => {
         ],
       });
 
-      renderWithVersion('new');
+      renderComponent();
 
       const fanToggle = await screen.findByRole('button', { name: 'Hide Fan link details' });
       fireEvent.click(fanToggle); // collapse Fan only
@@ -580,7 +560,7 @@ describe('InvitationManagement', () => {
         data: [{ token: 'active-token', type: 'FAN', issuedAt: '2026-01-01T00:00:00.000Z', revokedAt: null }],
       });
 
-      renderWithVersion('new');
+      renderComponent();
 
       const hideToggle = await screen.findByRole('button', { name: 'Hide Fan link details' });
       fireEvent.click(hideToggle);

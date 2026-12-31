@@ -3,13 +3,13 @@ import {
   clickButton,
   clickConfirmModalCancel,
   clickConfirmModalConfirm,
-  clickManagementTab,
   cleanupTestData,
   fillInput,
+  goToManageTeams,
   navigateToApp,
   navigateToManagement,
   openTeamFormAdvancedSettingsIfPresent,
-  pinClassicUIVersion,
+  openTeamPage,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -53,15 +53,18 @@ async function pollScheduleDropdownForTeam(page: Page, teamName: string, expecte
   }).toPass({ timeout: 30000 });
 }
 
+/** Archive the given team via its `TeamPage` "⋯" overflow menu. */
+async function archiveTeamViaOverflowMenu(page: Page, teamName: string) {
+  await openTeamPage(page, teamName);
+  await page.getByRole('button', { name: 'Team actions' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+}
+
 test.describe('Team Management Smoke', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async () => {
     test.setTimeout(TEST_CONFIG.timeout.long);
-    // These specs drive Management.tsx's own tab/card selectors directly —
-    // only present under 'classic' now that /manage renders the My Team hub
-    // under the stored default ('new'). See pinClassicUIVersion.
-    await pinClassicUIVersion(page);
   });
 
   test('creates a team and verifies archive + delete permanently cancel/confirm', async ({ page }) => {
@@ -71,7 +74,7 @@ test.describe('Team Management Smoke', () => {
     await navigateToManagement(page);
     await cleanupTestData(page);
 
-    await clickManagementTab(page, 'Teams');
+    await goToManageTeams(page);
     await clickButton(page, '+ Create New Team');
 
     await fillInput(page, 'input[placeholder*="team name"]', teamName);
@@ -80,38 +83,35 @@ test.describe('Team Management Smoke', () => {
     await fillInput(page, 'input[placeholder*="half length"]', '25');
 
     await clickButton(page, 'Create');
-    await expect(page.locator('.item-card').filter({ hasText: teamName })).toBeVisible();
+    await expect(page.locator('a.manage-list-item').filter({ hasText: teamName })).toBeVisible();
 
-    // Archive now lives inside the team's Edit Team form (see
-    // docs/plans/ISSUE-171-ARCHIVE-EDIT-FORM-RELOCATION.md), not on the card
-    // itself: open Edit first, then click Archive at the page level.
     // Archive: cancel, then confirm.
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await archiveTeamViaOverflowMenu(page, teamName);
     await clickConfirmModalCancel(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card:not(.archived)').filter({ hasText: teamName })).toBeVisible();
+    await goToManageTeams(page);
+    await expect(page.locator('a.manage-list-item').filter({ hasText: teamName })).toBeVisible();
 
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await archiveTeamViaOverflowMenu(page, teamName);
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card:not(.archived)').filter({ hasText: teamName })).not.toBeVisible();
+    await goToManageTeams(page);
+    await expect(page.locator('a.manage-list-item').filter({ hasText: teamName })).not.toBeVisible();
 
     // Switch to Archived Teams; verify the card moved there; then permanent-delete: cancel, then confirm.
     await page.getByRole('button', { name: /Archived Teams/ }).click();
-    await expect(page.locator('.item-card.archived').filter({ hasText: teamName })).toBeVisible();
+    const archivedItem = page.locator('.manage-list-item').filter({ hasText: teamName });
+    await expect(archivedItem).toBeVisible();
 
-    const archivedCard = page.locator('.team-card-wrapper').filter({ hasText: teamName });
-    await archivedCard.getByRole('button', { name: 'Delete team permanently' }).click();
+    await archivedItem.getByRole('button', { name: 'Delete team permanently' }).click();
     await clickConfirmModalCancel(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card.archived').filter({ hasText: teamName })).toBeVisible();
+    await expect(archivedItem).toBeVisible();
 
-    await archivedCard.getByRole('button', { name: 'Delete team permanently' }).click();
+    await archivedItem.getByRole('button', { name: 'Delete team permanently' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.COMPLEX_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: teamName })).not.toBeVisible();
+    await expect(page.locator('.manage-list-item').filter({ hasText: teamName })).not.toBeVisible();
   });
 
   test('archives and restores a team, verifying it is excluded from and re-included in the Schedule Game dropdown', async ({ page }) => {
@@ -123,22 +123,23 @@ test.describe('Team Management Smoke', () => {
     await navigateToApp(page);
     await navigateToManagement(page);
 
-    await clickManagementTab(page, 'Teams');
+    await goToManageTeams(page);
     await clickButton(page, '+ Create New Team');
     await fillInput(page, 'input[placeholder*="team name"]', teamName);
     await openTeamFormAdvancedSettingsIfPresent(page);
     await fillInput(page, 'input[placeholder*="max players"]', '7');
     await fillInput(page, 'input[placeholder*="half length"]', '25');
     await clickButton(page, 'Create');
-    await expect(page.locator('.item-card').filter({ hasText: teamName })).toBeVisible();
+    await expect(page.locator('a.manage-list-item').filter({ hasText: teamName })).toBeVisible();
 
     // Owner is stamped implicitly at create time (Correction 1): Archive is
-    // visible inside the Edit Team form, no "Owner Unassigned" pill on the card.
-    const activeCard = page.locator('.team-card-wrapper').filter({ hasText: teamName });
-    await expect(activeCard.getByText('Owner Unassigned')).not.toBeVisible();
-    await activeCard.getByRole('button', { name: 'Edit team' }).click();
-    await expect(page.getByRole('button', { name: 'Archive', exact: true })).toBeVisible();
-    await page.locator('.create-form').getByRole('button', { name: 'Cancel' }).click();
+    // available from the "⋯" menu, no "Owner Unassigned" pill on the card.
+    const activeItem = page.locator('a.manage-list-item').filter({ hasText: teamName });
+    await expect(activeItem.getByText('Owner Unassigned')).not.toBeVisible();
+    await activeItem.click();
+    await page.getByRole('button', { name: 'Team actions' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Archive' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // Sanity: present in the Schedule Game dropdown while active. Team.create
     // is a normal AppSync mutation and *does* trigger a subscription push, so
@@ -156,41 +157,37 @@ test.describe('Team Management Smoke', () => {
     }).toPass({ timeout: 10000 });
 
     // Archive, then confirm exclusion from the dropdown.
-    await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await archiveTeamViaOverflowMenu(page, teamName);
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card:not(.archived)').filter({ hasText: teamName })).not.toBeVisible();
+    await goToManageTeams(page);
+    await expect(page.locator('a.manage-list-item').filter({ hasText: teamName })).not.toBeVisible();
 
     await pollScheduleDropdownForTeam(page, teamName, false);
 
     // Restore, then confirm reappearance in Active Teams and the dropdown.
     await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
+    await goToManageTeams(page);
     await page.getByRole('button', { name: /Archived Teams/ }).click();
-    const archivedCardForRestore = page.locator('.team-card-wrapper').filter({ hasText: teamName });
-    await expect(archivedCardForRestore.getByRole('button', { name: 'Restore Team' })).toBeVisible();
-    await archivedCardForRestore.getByRole('button', { name: 'Restore Team' }).click();
+    const archivedItemForRestore = page.locator('.manage-list-item').filter({ hasText: teamName });
+    await expect(archivedItemForRestore.getByRole('button', { name: 'Restore Team' })).toBeVisible();
+    await archivedItemForRestore.getByRole('button', { name: 'Restore Team' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
     await page.getByRole('button', { name: /Active Teams/ }).click();
-    await expect(page.locator('.item-card:not(.archived)').filter({ hasText: teamName })).toBeVisible();
+    await expect(page.locator('a.manage-list-item').filter({ hasText: teamName })).toBeVisible();
 
     await pollScheduleDropdownForTeam(page, teamName, true);
 
     // Cleanup: archive + delete permanently (matches the existing test's pattern).
-    await navigateToManagement(page);
-    await clickManagementTab(page, 'Teams');
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName }).getByRole('button', { name: 'Edit team' }).click();
-    await page.getByRole('button', { name: 'Archive', exact: true }).click();
+    await archiveTeamViaOverflowMenu(page, teamName);
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+    await goToManageTeams(page);
     await page.getByRole('button', { name: /Archived Teams/ }).click();
-    await page.locator('.team-card-wrapper').filter({ hasText: teamName }).getByRole('button', { name: 'Delete team permanently' }).click();
+    await page.locator('.manage-list-item').filter({ hasText: teamName }).getByRole('button', { name: 'Delete team permanently' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.COMPLEX_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: teamName })).not.toBeVisible();
+    await expect(page.locator('.manage-list-item').filter({ hasText: teamName })).not.toBeVisible();
   });
 });

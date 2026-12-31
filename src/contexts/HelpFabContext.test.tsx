@@ -140,12 +140,12 @@ describe('HelpFabContext — independence of helpContext and debugContext', () =
     );
 
     act(() => {
-      capturedCtx!.setHelpContext('manage-teams');
+      capturedCtx!.setHelpContext('manage-team-list');
       capturedCtx!.setDebugContext('{"rotation":10}');
     });
 
     const consumer = screen.getByTestId('consumer');
-    expect(consumer).toHaveAttribute('data-help-context', 'manage-teams');
+    expect(consumer).toHaveAttribute('data-help-context', 'manage-team-list');
     expect(consumer).toHaveAttribute('data-debug-context', '{"rotation":10}');
   });
 

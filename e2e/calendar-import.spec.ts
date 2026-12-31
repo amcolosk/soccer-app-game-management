@@ -6,7 +6,6 @@ import {
   cleanupTestData,
   createTeam,
   navigateToApp,
-  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -38,10 +37,6 @@ test.describe('Calendar Feed Import Smoke', () => {
 
     const teamName = `Calendar Import Smoke ${Date.now()}`;
 
-    // cleanupTestData/createTeam below drive Management.tsx's own selectors
-    // directly — only present under 'classic' now that the stored default
-    // ('new') renders the My Team hub at /manage. See pinClassicUIVersion.
-    await pinClassicUIVersion(page);
     await navigateToApp(page);
     await cleanupTestData(page);
     await createTeam(page, { name: teamName, maxPlayers: '7', halfLength: '25' });

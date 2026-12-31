@@ -6,7 +6,6 @@ import App from "./App.tsx";
 import { LandingPage } from "./components/LandingPage.tsx";
 import { UpdatePrompt } from "./components/UpdatePrompt.tsx";
 import { ThemeProvider } from "./contexts/ThemeContext.tsx";
-import { UIVersionProvider } from "./contexts/UIVersionContext.tsx";
 import '@aws-amplify/ui-react/styles.css';
 
 // Extracted from main.tsx (routing restructure, Milestone B1 — Fan Mode):
@@ -84,7 +83,7 @@ function Root() {
   // component, so its location/history persists across `<App />` being
   // unmounted and remounted here as `authStatus` moves away from and back
   // to 'authenticated' (sign-out, then a later sign-in in the same tab).
-  // Under UIVersionContext 'new', App.tsx's Profile slide-over is opened
+  // App.tsx's Profile slide-over is opened
   // by pushing `/profile` with `state.backgroundLocation` set; if sign-out
   // happens while that state is active (e.g. clicking Sign Out from
   // inside the open slide-over), it would otherwise still be sitting in
@@ -161,11 +160,9 @@ function Root() {
 export default function AppRoot() {
   return (
     <ThemeProvider>
-      <UIVersionProvider>
-        <Authenticator.Provider>
-          <Root />
-        </Authenticator.Provider>
-      </UIVersionProvider>
+      <Authenticator.Provider>
+        <Root />
+      </Authenticator.Provider>
     </ThemeProvider>
   );
 }

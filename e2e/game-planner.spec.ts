@@ -16,10 +16,10 @@ import {
   clickButton,
   navigateToApp,
   cleanupTestData,
-  clickManagementTab,
+  goToManagePlayers,
+  openTeamPage,
   createFormation,
   createTeam,
-  pinClassicUIVersion,
   UI_TIMING,
   closePWAPrompt,
   closeWelcomeModal,
@@ -59,7 +59,7 @@ const TEST_DATA = {
 };
 
 async function createPlayers(page: Page) {
-  await clickManagementTab(page, 'Players');
+  await goToManagePlayers(page);
 
   for (const player of TEST_DATA.players) {
     await clickButton(page, '+ Add Player');
@@ -76,20 +76,13 @@ async function createPlayers(page: Page) {
 }
 
 async function addPlayersToRoster(page: Page) {
-  const teamsTab = page.locator('button.management-tab', { hasText: /Teams/ });
-  await teamsTab.click();
-  await page.waitForTimeout(UI_TIMING.NAVIGATION);
-
-  const teamCard = page.locator('.item-card').filter({ hasText: TEST_DATA.team.name });
-  const expandButton = teamCard.locator('button[aria-label*="roster"]').first();
-  await expandButton.click();
-  await page.waitForTimeout(UI_TIMING.NAVIGATION);
+  await openTeamPage(page, TEST_DATA.team.name, 'roster');
 
   for (const player of TEST_DATA.players) {
     await clickButton(page, '+ Add Player to Roster');
     await page.waitForTimeout(UI_TIMING.STANDARD);
 
-    const rosterForm = page.locator('.team-roster-section .create-form').first();
+    const rosterForm = page.getByRole('dialog', { name: /add player to roster/i }).locator('.create-form').first();
     await expect(rosterForm).toBeVisible({ timeout: 5000 });
 
     const playerOption = `${player.firstName} ${player.lastName}`;
@@ -223,11 +216,6 @@ async function startGameFromScheduled(page: Page) {
 }
 
 async function setupTestData(page: Page) {
-  // cleanupTestData/clickManagementTab/createFormation/createTeam below drive
-  // Management.tsx's own selectors directly — only present under 'classic'
-  // now that the stored default ('new') renders the My Team hub at /manage.
-  // See pinClassicUIVersion.
-  await pinClassicUIVersion(page);
   await navigateToApp(page);
   await cleanupTestData(page);
 

@@ -545,8 +545,7 @@ describe('Home — persisted onboarding snapshot stays 7-wide (regression)', () 
     expect((JSON.parse(raw as string) as unknown[]).length).toBe(7);
   });
 
-  it('still writes a 7-item snapshot under Interface Mode "new" (the §7-8 merge is render-only)', async () => {
-    localStorage.setItem('teamtrack-ui-version', 'new');
+  it('still writes a 7-item snapshot (the §7-8 merge is render-only)', async () => {
     render(<Home />);
 
     fireEvent.click(screen.getByText('mock-dismiss'));

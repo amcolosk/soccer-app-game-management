@@ -95,6 +95,7 @@ describe('FormationVisualEditor', () => {
       <FormationVisualEditor
         formationId="formation-1"
         formationName="4-4-2"
+        parentHelpKey="manage-formations-library"
         onClose={onClose}
         onSaved={onSaved}
       />,
@@ -130,6 +131,7 @@ describe('FormationVisualEditor', () => {
           <FormationVisualEditor
             formationId="formation-1"
             formationName="4-4-2"
+        parentHelpKey="manage-formations-library"
             onClose={() => setOpen(false)}
             onSaved={vi.fn()}
           />
@@ -153,7 +155,7 @@ describe('FormationVisualEditor', () => {
 
     unmount();
     expect(setHelpContextMock).toHaveBeenCalledWith('formation-visual-editor');
-    expect(setHelpContextMock).toHaveBeenCalledWith('manage-formations');
+    expect(setHelpContextMock).toHaveBeenCalledWith('manage-formations-library');
   });
 
   it('keeps drag measurement on the forwarded shared pitch root', async () => {
@@ -433,6 +435,7 @@ describe('FormationVisualEditor', () => {
       <FormationVisualEditor
         formationId="formation-1"
         formationName="4-4-2"
+        parentHelpKey="manage-formations-library"
         initialPositions={initialPositions}
         onClose={vi.fn()}
         onSaved={vi.fn()}
@@ -454,6 +457,7 @@ describe('FormationVisualEditor', () => {
       <FormationVisualEditor
         formationId="formation-1"
         formationName="4-4-2"
+        parentHelpKey="manage-formations-library"
         onClose={vi.fn()}
         onSaved={onSaved}
       />,
@@ -491,6 +495,7 @@ describe('FormationVisualEditor', () => {
         <FormationVisualEditor
           formationId="formation-1"
           formationName="4-4-2"
+        parentHelpKey="manage-formations-library"
           onClose={onClose}
           onSaved={onSaved}
         />,
@@ -508,6 +513,7 @@ describe('FormationVisualEditor', () => {
         <FormationVisualEditor
           formationId="formation-1"
           formationName="4-4-2"
+        parentHelpKey="manage-formations-library"
           onClose={vi.fn()}
           onSaved={vi.fn()}
         />,
@@ -528,6 +534,7 @@ describe('FormationVisualEditor', () => {
         <FormationVisualEditor
           formationId="formation-1"
           formationName="4-4-2"
+        parentHelpKey="manage-formations-library"
           onClose={vi.fn()}
           onSaved={vi.fn()}
         />,

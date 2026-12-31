@@ -9,7 +9,6 @@ import {
   createFormation,
   createTeam,
   handleConfirmDialog,
-  pinClassicUIVersion,
   UI_TIMING,
 } from './helpers';
 import { TEST_USERS, TEST_CONFIG } from '../test-config';
@@ -132,6 +131,14 @@ async function runGame(page: Page, gameNumber: number = 1) {
   
   // Navigate to Notes tab to add a note
   await page.getByRole('tab', { name: 'Notes' }).click();
+  await page.waitForTimeout(UI_TIMING.QUICK);
+
+  // The earlier goal-logging step switched the Notes tab's sub-view to
+  // "Game Log" (line ~82 above); that sub-view choice persists across tab
+  // switches since it's just local component state, not reset on remount.
+  // Gold Star note buttons only render on the "Notes" sub-view, so switch
+  // back to it explicitly before looking for them.
+  await page.getByRole('tablist', { name: 'Notes section' }).getByRole('tab', { name: 'Notes' }).click();
   await page.waitForTimeout(UI_TIMING.QUICK);
 
   // Record a gold star (vary by game)
@@ -404,8 +411,7 @@ async function verifyTeamTotals(page: Page, gameData: any) {
   console.log('Waiting for data to settle (DynamoDB eventual consistency)...');
   await page.waitForTimeout(3000);
   
-  // Navigate to Reports page via bottom nav. Under Interface Mode 'classic'
-  // this tab is labeled "Reports"; under 'new' it's relabeled "Stats".
+  // Navigate to Reports page via bottom nav (labeled "Stats").
   await page.getByRole('link', { name: /reports|stats/i }).click();
   await waitForPageLoad(page);
   
@@ -653,11 +659,6 @@ test.describe('Soccer App Full Workflow', () => {
     
     console.log('\n=== Starting E2E Test Suite ===\n');
 
-    // cleanupTestData/createFormation/createTeam below drive Management.tsx's
-    // own selectors directly — only present under 'classic' now that the
-    // stored default ('new') renders the My Team hub at /manage. See
-    // pinClassicUIVersion.
-    await pinClassicUIVersion(page);
 
     // Step 1: Login
     console.log('Step 1: Login');
@@ -781,10 +782,6 @@ test.describe('Soccer App Full Workflow', () => {
 
   test('Injury workflow filters and restores bench player eligibility', async ({ page }) => {
     test.setTimeout(TEST_CONFIG.timeout.long);
-
-    // See pinClassicUIVersion — cleanupTestData/createFormation/createTeam
-    // below only work under 'classic'.
-    await pinClassicUIVersion(page);
 
     await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
 

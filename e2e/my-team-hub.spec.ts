@@ -1,14 +1,10 @@
 /**
- * E2E Spec — Phase 3 Item 2: My Team Hub (Interface Mode 'new')
+ * E2E Spec — Phase 3 Item 2: My Team Hub
  *
  * Covers the per-team hub (`TeamList` -> `TeamPage`/`AllPlayersView`/
  * `FormationsLibrary`), the `⋯` overflow menu's per-action gating, the M2
  * formation-mismatch guard, the M5 cold-load/not-found/self-delete handling,
  * and the M3 onboarding-redirect + M6 "Go to Formation Editor" destinations.
- *
- * 'new' is the stored default for a fresh browser context — no explicit
- * pin is required, but a couple of tests set it anyway for clarity where
- * they also touch `'classic'`-only assertions.
  */
 
 import { test, expect, Page } from '@playwright/test';

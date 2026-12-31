@@ -23,8 +23,8 @@
  * GameManagement uses four keys - one per game state - because each state
  * surfaces different affordances and the coach's questions differ entirely.
  *
- * Management uses five keys - one per sub-section - because Teams setup help
- * is unrelated to Sharing/Permissions help.
+ * My Team hub uses four keys - one per sub-section - because Teams setup
+ * help is unrelated to Sharing/Permissions help.
  */
 export type HelpScreenKey =
   // Home screen
@@ -36,22 +36,15 @@ export type HelpScreenKey =
   | 'game-completed'
   // Season Reports
   | 'season-reports'
-  // Management - five sub-sections matching activeSection values ('classic' only)
-  | 'manage-teams'
-  | 'manage-players'
-  | 'manage-formations'
-  | 'manage-sharing'
-  | 'manage-app'
-  // My Team hub -- 'new'-only surfaces (Phase 3 Item 2). Each is a distinct
-  // context with its own flow, not a reuse of the manage-* keys above,
-  // which describe Management.tsx's tab/expand-collapse interaction model.
+  // My Team hub surfaces (Phase 3 Item 2). Each is a distinct context with
+  // its own flow.
   | 'manage-team-list'
   | 'manage-team-page'
   | 'manage-players-new'
   | 'manage-formations-library'
   // User Profile
   | 'profile'
-  // Formation Visual Editor (modal, sub-context of manage-formations)
+  // Formation Visual Editor (modal, sub-context of manage-formations-library/manage-team-page)
   | 'formation-visual-editor';
 
 // ---------------------------------------------------------------------------
@@ -116,7 +109,7 @@ interface ScreenHelpContent {
 
 /**
  * The complete registry of all help articles, keyed by HelpScreenKey.
- * TypeScript enforces that all 13 keys are present.
+ * TypeScript enforces that all 12 keys are present.
  */
 type HelpContentRegistry = Record<HelpScreenKey, ScreenHelpContent>;
 
@@ -125,7 +118,7 @@ type HelpContentRegistry = Record<HelpScreenKey, ScreenHelpContent>;
 // ---------------------------------------------------------------------------
 
 /**
- * The complete registry of all 13 screen help articles.
+ * The complete registry of all 12 screen help articles.
  * TypeScript's Record type ensures a compile error if any key is missing.
  */
 export const HELP_CONTENT: HelpContentRegistry = {
@@ -163,7 +156,7 @@ export const HELP_CONTENT: HelpContentRegistry = {
       { text: 'Active and in-progress games always appear at the top of the list.' },
       { text: 'Completed games appear at the bottom, sorted most recent first.' },
     ],
-    relatedScreens: ['game-scheduled', 'manage-teams'],
+    relatedScreens: ['game-scheduled', 'manage-team-list'],
   },
 
   // @help-content: game-scheduled
@@ -357,134 +350,6 @@ export const HELP_CONTENT: HelpContentRegistry = {
     relatedScreens: ['game-completed', 'home'],
   },
 
-  // @help-content: manage-teams
-  'manage-teams': {
-    screenTitle: 'Management - Teams',
-    overview: 'Create and configure your teams, including half length, maximum players on field, and the formation used for lineups.',
-    tasks: [
-      {
-        title: 'Create a new team',
-        steps: [
-          'Tap "+ Add Team".',
-          'Enter the team name.',
-          'Set the half length in minutes.',
-          'Set the maximum number of players on the field.',
-          'Choose a formation from the list.',
-          'Tap "Save" to create the team.',
-        ],
-      },
-      {
-        title: 'Edit an existing team',
-        steps: [
-          'Tap the team name to expand its settings.',
-          'Tap "Edit" to change the team details.',
-          'Update the fields and tap "Save".',
-        ],
-      },
-      {
-        title: 'Delete a team',
-        steps: [
-          'Swipe the team row to the left to reveal the delete action.',
-          'Tap "Delete" and confirm.',
-          'Warning: deleting a team removes all associated roster entries and games.',
-        ],
-      },
-    ],
-    tips: [
-      { text: 'Half length and max players affect the rotation planner\'s calculations.' },
-      { text: 'You can share a team with another coach from the Sharing tab.' },
-    ],
-    relatedScreens: ['manage-formations', 'manage-sharing'],
-  },
-
-  // @help-content: manage-players
-  'manage-players': {
-    screenTitle: 'Management - Players',
-    overview: 'Manage your player roster - add players, assign jersey numbers, set preferred positions, and assign players to teams.',
-    tasks: [
-      {
-        title: 'Add a new player',
-        steps: [
-          'Tap "+ Add Player".',
-          'Enter the player\'s first and last name.',
-          'Enter their jersey number.',
-          'Tap "Save" to add the player.',
-        ],
-      },
-      {
-        title: 'Assign a player to a team',
-        steps: [
-          'Find the player in the players list.',
-          'Expand their entry and tap "Add to Team".',
-          'Select the team from the dropdown.',
-          'Tap "Save".',
-        ],
-      },
-      {
-        title: 'Set preferred positions for a player',
-        steps: [
-          'Expand the player\'s entry.',
-          'Tap position chips to toggle them on or off.',
-          'Selected positions are the player\'s preferences for the rotation planner.',
-        ],
-      },
-      {
-        title: 'Remove a player from a team',
-        steps: [
-          'Find the player in the team\'s roster.',
-          'Swipe their roster entry to the left.',
-          'Tap "Remove" and confirm.',
-        ],
-      },
-    ],
-    tips: [
-      { text: 'Jersey numbers are used to sort players in the bench and lineup views.' },
-      { text: 'Preferred positions guide the rotation planner when assigning field spots.' },
-      { text: 'When a player has no preferred position set, the planner also considers their recent season history as a fallback hint.' },
-    ],
-    relatedScreens: ['manage-teams'],
-  },
-
-  // @help-content: manage-formations
-  'manage-formations': {
-    screenTitle: 'Management - Formations',
-    overview: 'Create and manage field formations that define the position slots available in your lineup and Game Planner.',
-    tasks: [
-      {
-        title: 'Create a new formation',
-        steps: [
-          'Tap "+ Add Formation".',
-          'Enter a name for the formation (e.g., "4-3-3").',
-          'Set the number of field players.',
-          'Add position slots with names and abbreviations.',
-          'Tap "Save".',
-        ],
-      },
-      {
-        title: 'Assign a formation to a team',
-        steps: [
-          'Go to the Teams tab.',
-          'Expand the team and tap "Edit".',
-          'Select the formation from the dropdown.',
-          'Tap "Save".',
-        ],
-      },
-      {
-        title: 'Delete a formation',
-        steps: [
-          'Swipe the formation row to the left.',
-          'Tap "Delete" and confirm.',
-          'Note: formations in use by a team cannot be deleted.',
-        ],
-      },
-    ],
-    tips: [
-      { text: 'A formation defines the position names shown in the Game Planner and live game.' },
-      { text: 'Built-in formation templates are available to start from common configurations.' },
-    ],
-    relatedScreens: ['manage-teams'],
-  },
-
   // @help-content: manage-team-list
   'manage-team-list': {
     screenTitle: 'My Team',
@@ -646,69 +511,6 @@ export const HELP_CONTENT: HelpContentRegistry = {
     relatedScreens: ['manage-team-page', 'manage-team-list'],
   },
 
-  // @help-content: manage-sharing
-  'manage-sharing': {
-    screenTitle: 'Management - Sharing & Permissions',
-    overview: 'Invite other coaches to view or co-manage your team. Manage pending invitations you have sent and accept ones sent to you.',
-    tasks: [
-      {
-        title: 'Invite a coach to your team',
-        steps: [
-          'Tap "Invite Coach".',
-          'Enter the coach\'s email address.',
-          'Select which team to share.',
-          'Tap "Send Invitation".',
-        ],
-      },
-      {
-        title: 'Check pending invitations you have sent',
-        steps: [
-          'Scroll down to the "Sent Invitations" list.',
-          'Each entry shows the recipient email and status (Pending or Accepted).',
-        ],
-      },
-      {
-        title: 'Accept an invitation sent to you',
-        steps: [
-          'Go to your Profile (tap the Profile tab in the bottom nav).',
-          'Pending invitations appear at the top of the Profile screen.',
-          'Tap "Accept" or "Decline" next to the invitation.',
-        ],
-      },
-    ],
-    tips: [
-      { text: 'Invited coaches can view game data but cannot delete the team or send invitations.' },
-      { text: 'Invitations expire after 7 days if not accepted.' },
-    ],
-    relatedScreens: ['manage-teams', 'profile'],
-  },
-
-  // @help-content: manage-app
-  'manage-app': {
-    screenTitle: 'Management - App Settings',
-    overview: 'Configure app-wide preferences, view the current app version, and access developer tools. Settings here apply to all teams.',
-    tasks: [
-      {
-        title: 'View the app version',
-        steps: [
-          'The current app version is shown at the bottom of this section.',
-        ],
-      },
-      {
-        title: 'Report a bug or give feedback',
-        steps: [
-          'Tap the ? button in the bottom-right corner of any screen.',
-          'Tap "Report a Bug" in the menu.',
-          'Describe the issue and tap "Submit Report".',
-        ],
-      },
-    ],
-    tips: [
-      { text: 'App settings here affect all your teams, not just one.' },
-    ],
-    relatedScreens: ['profile'],
-  },
-
   // @help-content: profile
   'profile': {
     screenTitle: 'Profile',
@@ -751,7 +553,7 @@ export const HELP_CONTENT: HelpContentRegistry = {
       { text: 'Pending team invitations from other coaches appear here, not in Manage.' },
       { text: 'Deleting your account is permanent and removes all your data.' },
     ],
-    relatedScreens: ['manage-sharing'],
+    relatedScreens: ['manage-team-page'],
   },
 
   // @help-content: formation-visual-editor
@@ -780,6 +582,6 @@ export const HELP_CONTENT: HelpContentRegistry = {
       { text: 'Forward positions should be near the top; the goalkeeper near the bottom.' },
       { text: "If another coach saves while you have the editor open, a conflict warning will appear and Save will be blocked until you reload." },
     ],
-    relatedScreens: ['manage-formations'],
+    relatedScreens: ['manage-formations-library'],
   },
 };

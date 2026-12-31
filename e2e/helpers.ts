@@ -24,28 +24,6 @@ export async function fillInput(page: Page, selector: string, value: string) {
 }
 
 /**
- * Pin Interface Mode to 'classic' for a fresh browser context, *before* the
- * first navigation. The stored default for a context with nothing saved is
- * 'new' (`UIVersionContext`'s own `readStoredVersion()`), under which
- * `/manage` now renders the Phase 3 Item 2 "My Team hub"
- * (`MyTeamHub`/`TeamList`/`TeamPage`) instead of `Management.tsx`'s
- * tab-based UI.
- *
- * Call this in `test.beforeEach` (before `navigateToApp`/`cleanupTestData`)
- * in any spec that drives `Management.tsx`'s own selectors directly
- * (`.management`, `clickManagementTab`, `.item-card`, `.team-card-wrapper`,
- * etc.) — those selectors only exist under 'classic' now. 'new'-mode
- * coverage of the equivalent flows lives in `e2e/my-team-hub.spec.ts` and
- * `e2e/formations-library.spec.ts`; `e2e/my-team-hub-classic-regression.spec.ts`
- * confirms 'classic' stays byte-identical to what these pinned specs exercise.
- */
-export async function pinClassicUIVersion(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    window.localStorage.setItem('teamtrack-ui-version', 'classic');
-  });
-}
-
-/**
  * Click button and wait for action to complete
  */
 export async function clickButton(page: Page, text: string) {
@@ -203,10 +181,8 @@ export async function loginUser(page: Page, email: string, password: string) {
   // Check if already logged in (bottom nav visible)
   if (await bottomNav.isVisible().catch(() => false)) {
     console.log('User already logged in, signing out...');
-    // Navigate to profile and sign out. Under Interface Mode 'classic',
-    // Profile is a labeled bottom-nav <Link>; under 'new' (the stored
-    // default), it's a top-right avatar <button> that opens a slide-over
-    // wrapping the same sign-out control.
+    // Navigate to profile and sign out. Profile is a top-right avatar
+    // <button> that opens a slide-over wrapping the sign-out control.
     await page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i })).first().click();
     await page.getByRole('button', { name: 'Sign Out' }).click();
     await expect
@@ -307,9 +283,8 @@ export async function logout(page: Page) {
     return;
   }
 
-  // Under Interface Mode 'classic', Profile is a labeled bottom-nav <Link>; under
-  // 'new' (the stored default), it's a top-right avatar <button> that opens a
-  // slide-over wrapping the same sign-out control.
+  // Profile is a top-right avatar <button> that opens a slide-over wrapping
+  // the sign-out control.
   await page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i })).first().click();
   await page.getByRole('button', { name: /sign out/i }).click();
 
@@ -377,63 +352,54 @@ export async function navigateToApp(page: Page): Promise<void> {
  */
 export async function cleanupTestData(page: Page) {
   console.log('Cleaning up test data...');
-  
+
   // Close overlays that can intercept bottom-nav clicks.
   await closePWAPrompt(page);
   await closeWelcomeModal(page);
-  
+
   // Use direct route navigation to avoid overlay interception on nav clicks.
   await page.goto('/manage');
-  await page.waitForSelector('.management', { timeout: 10000 });
-  
-  // Clean up teams first (which will clean up rosters)
-  await clickManagementTab(page, 'Teams');
-  await expect(page.getByRole('button', { name: '+ Create New Team' })).toBeVisible({ timeout: 5000 });
-  // Wait for DynamoDB subscription to deliver items before counting
-  await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-  
-  const teamCards = page.locator('.item-card');
-  const teamCount = await teamCards.count();
+  await page.waitForSelector('.team-list', { timeout: 10000 });
 
-  // Teams no longer support swipe-to-delete (archive-first lifecycle — see
-  // docs/plans/TEAM-ARCHIVE-STEP5-FRONTEND-UX.md). Archive every active card
-  // left over from a previous run, then permanently delete everything under
-  // the Archived Teams sub-tab. The archived-team sweep below runs
-  // unconditionally, independent of `teamCount` (the active-team guard), so a
-  // prior run that archived a team but crashed before deleting it still gets
-  // cleaned up even when zero active teams remain.
   const cleanupTeamDialog = handleConfirmDialog(page, false);
 
-  if (teamCount > 0) {
-    console.log(`Found ${teamCount} team(s), archiving...`);
-    const activeCards = page.locator('.team-card-wrapper:has(.item-card:not(.archived))');
-    let activeCount = await activeCards.count();
-    while (activeCount > 0) {
-      // Archive now lives inside the team's Edit Team form (see
-      // docs/plans/ISSUE-171-ARCHIVE-EDIT-FORM-RELOCATION.md), not on the card
-      // itself — open Edit first, then click Archive at the page level.
-      await activeCards.first().getByRole('button', { name: 'Edit team' }).click().catch(() => {});
-      await page.getByRole('button', { name: 'Archive', exact: true }).click().catch(() => {});
-      // Defensive: if this active card has no owner (legacy ownerless team), no
-      // Archive button renders inside the opened edit form — close it so a
-      // stuck-open form doesn't interfere with the next loop iteration's card
-      // lookup. Scoped to the edit form specifically to avoid Playwright
-      // strict-mode ambiguity with the ConfirmModal's own Cancel button.
-      await page.locator('.create-form').getByRole('button', { name: 'Cancel' }).click().catch(() => {});
-      await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-      const newCount = await page.locator('.team-card-wrapper:has(.item-card:not(.archived))').count();
-      if (newCount === activeCount) break; // no Archive button (ownerless legacy team) or stuck; stop to avoid hanging
-      activeCount = newCount;
+  // Archive every active team (one at a time, via each team's own TeamPage
+  // "⋯" overflow menu -- there is no inline archive affordance on the
+  // TeamList card itself under the new UI).
+  await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+  let activeLinks = page.locator('a.manage-list-item');
+  let activeCount = await activeLinks.count();
+  while (activeCount > 0) {
+    await activeLinks.first().click();
+    await page.waitForSelector('.team-page', { timeout: 10000 });
+    const actionsButton = page.getByRole('button', { name: 'Team actions' });
+    if (await actionsButton.isVisible({ timeout: 2000 }).catch(() => false)) {
+      await actionsButton.click();
+      const archiveItem = page.getByRole('menuitem', { name: 'Archive' });
+      if (await archiveItem.isVisible({ timeout: 2000 }).catch(() => false)) {
+        await archiveItem.click();
+        await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+      } else {
+        await page.keyboard.press('Escape').catch(() => {});
+      }
     }
+    await page.goto('/manage');
+    await page.waitForSelector('.team-list', { timeout: 10000 });
+    await page.waitForTimeout(UI_TIMING.QUICK);
+    const newLinks = page.locator('a.manage-list-item');
+    const newCount = await newLinks.count();
+    if (newCount === activeCount) break; // ownerless legacy team with no Archive action; stop to avoid hanging
+    activeLinks = newLinks;
+    activeCount = newCount;
   }
 
-  // Unconditional archived-team sweep — see note above; does not depend on teamCount.
+  // Permanently delete every archived team.
   await page.getByRole('button', { name: /Archived Teams/ }).click().catch(() => {});
-  let archivedCount = await page.locator('.item-card.archived').count();
+  let archivedCount = await page.locator('.manage-list-item').filter({ hasText: 'Archived' }).count();
   while (archivedCount > 0) {
     await page.getByRole('button', { name: 'Delete team permanently' }).first().click();
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    const newCount = await page.locator('.item-card.archived').count();
+    const newCount = await page.locator('.manage-list-item').filter({ hasText: 'Archived' }).count();
     if (newCount === archivedCount) break;
     archivedCount = newCount;
   }
@@ -442,64 +408,55 @@ export async function cleanupTestData(page: Page) {
   console.log('✓ Teams archived and deleted');
 
   // Clean up players (now global)
-  await clickManagementTab(page, 'Players');
-  await expect(page.getByRole('button', { name: '+ Add Player' })).toBeVisible({ timeout: 5000 });
+  await page.goto('/manage/players');
+  await expect(page.getByRole('button', { name: '+ Add Player' })).toBeVisible({ timeout: 10000 });
   // Wait for DynamoDB subscription to deliver items before counting
   await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-  
-  let playerCards = page.locator('.item-card');
-  let playerCount = await playerCards.count();
-  
+
+  let playerCount = await page.locator('.manage-list-item').count();
+
   if (playerCount > 0) {
     console.log(`Found ${playerCount} player(s), deleting...`);
-    
+
     const cleanupPlayerDialog = handleConfirmDialog(page, false);
-    
+
     while (playerCount > 0) {
-      await swipeToDelete(page, '.item-card');
+      const deleteButton = page.getByRole('button', { name: 'Delete player' }).first();
+      if (!(await deleteButton.isVisible({ timeout: 2000 }).catch(() => false))) break;
+      await deleteButton.click();
       try {
-        await expect(page.locator('.item-card')).not.toHaveCount(playerCount, { timeout: 5000 });
+        await expect(page.locator('.manage-list-item')).not.toHaveCount(playerCount, { timeout: 5000 });
       } catch {
-        break; // swipe didn't register; stop to avoid hanging
+        break; // delete didn't register; stop to avoid hanging
       }
-      playerCards = page.locator('.item-card'); // Re-query to get updated list
-      const newCount = await playerCards.count();
+      const newCount = await page.locator('.manage-list-item').count();
       if (newCount === playerCount) break;
       playerCount = newCount;
     }
-    
+
     cleanupPlayerDialog();
     console.log('✓ Players deleted');
   }
-  
-  // Use page.goto to force a full SPA route change to /manage, remounting the
-  // Management component and resetting all Amplify observeQuery subscription caches.
-  // This avoids nav-link click issues with overlays (e.g. welcome-modal-overlay).
-  console.log('Remounting Management component to reset subscription state...');
-  await page.goto('/manage');
-  await page.waitForSelector('.management', { timeout: 10000 });
-  await page.waitForTimeout(1000);
-  // Dismiss any overlays that may have appeared after navigation
-  await closePWAPrompt(page);
-  await closeWelcomeModal(page);
 
-  // Clean up formations
-  await clickManagementTab(page, 'Formations');
-  await expect(page.getByRole('button', { name: '+ Create Formation' })).toBeVisible({ timeout: 5000 });
-  
-  let formationCards = page.locator('.item-card');
-  let formationCount = await formationCards.count();
-  
+  // Clean up formations (teams must already be gone, or a still-in-use
+  // formation refuses to delete -- see FormationsLibrary's handleDeleteFormation).
+  await page.goto('/manage/formations');
+  await expect(page.getByRole('button', { name: '+ Create Formation' })).toBeVisible({ timeout: 10000 });
+
+  let formationCount = await page.locator('.manage-list-item').count();
+
   if (formationCount > 0) {
     console.log(`Found ${formationCount} formation(s), deleting...`);
-    
+
     const cleanupFormationDialog = handleConfirmDialog(page, false);
-    
+
     let stuckCount = 0;
     while (formationCount > 0) {
-      await swipeToDelete(page, '.item-card');
+      const deleteButton = page.getByRole('button', { name: 'Delete formation' }).first();
+      if (!(await deleteButton.isVisible({ timeout: 2000 }).catch(() => false))) break;
+      await deleteButton.click();
       try {
-        await expect(page.locator('.item-card')).not.toHaveCount(formationCount, { timeout: 5000 });
+        await expect(page.locator('.manage-list-item')).not.toHaveCount(formationCount, { timeout: 5000 });
       } catch {
         stuckCount++;
         if (stuckCount >= 3) break;
@@ -507,8 +464,7 @@ export async function cleanupTestData(page: Page) {
         await page.waitForTimeout(2000);
         continue;
       }
-      formationCards = page.locator('.item-card'); // Re-query to get updated list
-      const newCount = await formationCards.count();
+      const newCount = await page.locator('.manage-list-item').count();
       if (newCount === formationCount) {
         stuckCount++;
         if (stuckCount >= 3) break;
@@ -519,7 +475,7 @@ export async function cleanupTestData(page: Page) {
         formationCount = newCount;
       }
     }
-    
+
     cleanupFormationDialog();
     console.log('✓ Formations deleted');
   }
@@ -533,48 +489,114 @@ export async function navigateToManagement(page: Page) {
   // Close PWA prompt if it's still showing
   await closePWAPrompt(page);
   await closeWelcomeModal(page);
-  
+
   // Wait for any loading state to disappear
   const loadingIndicator = page.getByText('Loading...', { exact: true });
   if (await loadingIndicator.isVisible({ timeout: 2000 }).catch(() => false)) {
     await expect(loadingIndicator).not.toBeVisible({ timeout: 10000 });
   }
 
-  // Wait for Manage button to be visible. Under Interface Mode 'classic' the
-  // bottom-nav tab is labeled "Manage"; under 'new' (the stored default) it's
-  // relabeled "My Team" and repoints to the same /manage route.
-  const manageButton = page.getByRole('link', { name: /manage/i }).or(page.getByRole('link', { name: /my team/i })).first();
+  // Wait for the "My Team" bottom-nav tab to be visible, then click it.
+  const manageButton = page.getByRole('link', { name: /my team/i }).first();
   await manageButton.waitFor({ state: 'visible', timeout: 10000 });
 
-  // Click Manage tab in bottom navigation
   await manageButton.click();
   await waitForPageLoad(page);
-  
-  // Wait for management page to load
-  await page.waitForSelector('.management', { timeout: 5000 });
+
+  // Wait for the My Team hub's team-list landing page to load.
+  await page.waitForSelector('.team-list', { timeout: 5000 });
 }
 
 /**
- * Click a specific management tab (Teams, Formations, or Players)
- * @param page - Playwright page object
- * @param tabName - Name of the tab: 'Teams' | 'Formations' | 'Players' | 'Sharing' | 'App'
+ * Navigate to the My Team hub's team-list landing page (`/manage`,
+ * `TeamList`). Equivalent of the old `clickManagementTab(page, 'Teams')`
+ * under the new UI, which uses separate routes rather than tabs.
  */
-export async function clickManagementTab(page: Page, tabName: 'Teams' | 'Formations' | 'Players' | 'Sharing' | 'App') {
-  // Tab buttons are prefixed with a decorative icon (e.g. "🛡 Teams (3)"), so match the
-  // name anywhere in the button text rather than anchoring to the very start.
-  // eslint-disable-next-line security/detect-non-literal-regexp
-  const tab = page.locator('button.management-tab', { hasText: new RegExp(tabName) });
-  await tab.click();
-  await expect(tab).toHaveClass(/active/, { timeout: 3000 });
+export async function goToManageTeams(page: Page) {
+  await page.goto('/manage');
+  await page.waitForSelector('.team-list', { timeout: 10000 });
 }
 
 /**
- * Phase 2 Item 4 ('new' Interface Mode, the stored default for a fresh
- * browser context): Max Players/Half Length/Formation on the create-team
- * form now live behind a closed-by-default "Advanced settings" disclosure.
- * Open it first if present; under 'classic' (no disclosure), these fields
- * are already visible and this is a no-op. Call this before filling any
- * of those fields directly, whether or not going through createTeam().
+ * Navigate to the standalone Players destination (`/manage/players`,
+ * `AllPlayersView`). Equivalent of the old `clickManagementTab(page,
+ * 'Players')`.
+ */
+export async function goToManagePlayers(page: Page) {
+  await page.goto('/manage/players');
+  await page.waitForSelector('.all-players-view', { timeout: 10000 });
+}
+
+/**
+ * Navigate to the standalone Formations library (`/manage/formations`,
+ * `FormationsLibrary`). Equivalent of the old `clickManagementTab(page,
+ * 'Formations')`.
+ */
+export async function goToManageFormations(page: Page) {
+  await page.goto('/manage/formations');
+  await page.waitForSelector('.formations-library', { timeout: 10000 });
+}
+
+/**
+ * Open a team's `TeamPage` (`/manage/:teamId`) by clicking its card from the
+ * team-list landing page, and (optionally) jump to one of its sections via
+ * the sticky mini-nav. Equivalent of the old `clickManagementTab(page,
+ * 'Sharing')` + expand-team-card flow, which no longer exists -- Sharing
+ * is a section of a specific team's page now, not a cross-team tab.
+ */
+export async function openTeamPage(page: Page, teamName: string, section?: 'formation' | 'roster' | 'sharing' | 'calendar') {
+  if (!(await page.locator('.team-page').isVisible({ timeout: 500 }).catch(() => false))) {
+    await goToManageTeams(page);
+  }
+  const teamLink = page.locator('a.manage-list-item').filter({ hasText: teamName }).first();
+  if (await teamLink.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await teamLink.click();
+    await page.waitForSelector('.team-page', { timeout: 10000 });
+  }
+  if (section) {
+    const sectionLabel = section.charAt(0).toUpperCase() + section.slice(1);
+    await page.getByRole('navigation', { name: /jump to section/i }).getByRole('button', { name: sectionLabel }).click();
+  }
+}
+
+/**
+ * Archive a team (via its `TeamPage` "⋯" overflow menu) and then
+ * permanently delete it from the Archived Teams view. Equivalent of the
+ * old classic-markup "open Edit team form -> Archive -> Archived Teams tab
+ * -> Delete team permanently" sequence used throughout cleanup code.
+ */
+export async function archiveAndDeleteTeam(page: Page, teamName: string) {
+  await openTeamPage(page, teamName);
+  await page.getByRole('button', { name: 'Team actions' }).click();
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await clickConfirmModalConfirm(page);
+  await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+
+  await goToManageTeams(page);
+  await page.getByRole('button', { name: /Archived Teams/ }).click();
+  await page.locator('.manage-list-item').filter({ hasText: teamName })
+    .getByRole('button', { name: 'Delete team permanently' }).click();
+  await clickConfirmModalConfirm(page);
+  await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
+}
+
+/**
+ * Click a `.manage-list-item`'s delete ("✕") button, identified by its
+ * accessible label and filtered by visible text (e.g. a player/formation
+ * name). Equivalent of the old swipe-to-reveal-then-click
+ * `swipeToDelete(page, itemSelector)` -- the new UI has no swipe-to-delete
+ * gesture, only an always-visible "✕" button per `.manage-list-item`.
+ */
+export async function deleteManageListItem(page: Page, itemText: string, deleteButtonLabel: string) {
+  const item = page.locator('.manage-list-item').filter({ hasText: itemText }).first();
+  await item.locator('button', { hasText: '✕' }).or(item.getByRole('button', { name: deleteButtonLabel })).first().click();
+}
+
+/**
+ * Open the create-team form's "Advanced settings" disclosure (Max
+ * Players/Half Length/Sport/Game Format/Formation) if it's present and
+ * closed. Call this before filling any of those fields directly, whether
+ * or not going through createTeam().
  */
 export async function openTeamFormAdvancedSettingsIfPresent(page: Page) {
   const advancedToggle = page.getByRole('button', { name: /Advanced settings/i });
@@ -592,22 +614,19 @@ export async function openTeamFormAdvancedSettingsIfPresent(page: Page) {
  * @param formationName - Optional formation name to select (with player count, e.g., "3-3-1 (7 players)")
  */
 export async function createTeam(
-  page: Page, 
+  page: Page,
   teamData: { name: string; maxPlayers: string; halfLength: string },
   formationName?: string
 ) {
   console.log(`Creating team: ${teamData.name}...`);
-  
-  // Make sure we're on the Management page
-  const manageTab = page.locator('a.nav-item', { hasText: /Manage/i });
-  if (await manageTab.isVisible({ timeout: 1000 }).catch(() => false)) {
-    console.log('  Navigating to Management page...');
-    await manageTab.click();
+
+  // Make sure we're on the My Team hub's team-list landing page.
+  if (!(await page.locator('.team-list').isVisible({ timeout: 1000 }).catch(() => false))) {
+    console.log('  Navigating to /manage...');
+    await page.goto('/manage');
+    await page.waitForSelector('.team-list', { timeout: 10000 });
   }
-  
-  console.log('  Clicking Teams tab...');
-  await clickManagementTab(page, 'Teams');
-  
+
   console.log('  Clicking Create New Team button...');
   await clickButton(page, '+ Create New Team');
   await expect(page.locator('.create-form').first()).toBeVisible({ timeout: 5000 });
@@ -626,14 +645,14 @@ export async function createTeam(
     const formationSelect = page.getByLabel('Formation');
     await formationSelect.selectOption({ label: formationName });
   }
-  
+
   console.log('  Clicking Create button...');
   await clickButton(page, 'Create');
-  
+
   console.log('  Verifying team was created...');
-  
+
   // Verify team was created
-  await expect(page.locator('.item-card').filter({ hasText: teamData.name })).toBeVisible();
+  await expect(page.locator('.manage-list-item').filter({ hasText: teamData.name })).toBeVisible();
   console.log(`✓ Team created: ${teamData.name}`);
 }
 
@@ -651,13 +670,16 @@ export async function createFormation(
   }
 ) {
   console.log(`Creating formation: ${formationData.name}...`);
-  
-  await clickManagementTab(page, 'Formations');
+
+  if (!(await page.locator('.formations-library').isVisible({ timeout: 1000 }).catch(() => false))) {
+    await page.goto('/manage/formations');
+    await page.waitForSelector('.formations-library', { timeout: 10000 });
+  }
   await clickButton(page, '+ Create Formation');
   // No explicit waitForTimeout needed here: page.fill() auto-waits for the input to be actionable.
   await fillInput(page, 'input[placeholder*="Formation Name"]', formationData.name);
   await fillInput(page, 'input[placeholder*="Number of Players on Field"]', formationData.playerCount);
-  
+
   // Positions auto-populate when playerCount is entered — fill each slot by index
   await expect(page.locator('.position-row')).toHaveCount(parseInt(formationData.playerCount), { timeout: 5000 });
   const positionRows = page.locator('.position-row');
@@ -667,19 +689,19 @@ export async function createFormation(
     await row.locator('input[placeholder*="Abbr"]').fill(formationData.positions[i].abbreviation);
     await row.locator('select').selectOption(formationData.positions[i].role);
   }
-  
+
   await clickButton(page, 'Create');
-  
+
   // Verify formation was created
   await expect(
-    page.locator('.item-card, .formation-card').filter({ hasText: formationData.name }).first()
+    page.locator('.manage-list-item').filter({ hasText: formationData.name }).first()
   ).toBeVisible({ timeout: 10000 });
-  
+
   // Extended wait to ensure positions propagate to DynamoDB replicas
   // Formation positions are written asynchronously and may not be immediately
   // visible on eventually consistent reads
   await page.waitForTimeout(3000);
-  
+
   console.log(`✓ Formation created: ${formationData.name}`);
 }
 
@@ -808,9 +830,11 @@ export async function clickConfirmModalCancel(page: Page) {
 
 /**
  * Add a player to a team's roster.
- * Assumes the caller is already on the Teams tab and the team card is visible.
+ * Navigates to the team's `TeamPage` (`/manage/:teamId`) if not already
+ * there -- the new UI has no inline-expandable team card, roster add is a
+ * modal opened directly from the team's own Roster section.
  * @param page - Playwright page object
- * @param teamName - Name of the team to expand
+ * @param teamName - Name of the team whose roster to add to
  * @param playerFullName - "FirstName LastName" as it appears in the dropdown
  * @param playerNumber - Jersey number (1-99)
  */
@@ -822,14 +846,11 @@ export async function addPlayerToRoster(
 ) {
   console.log(`Adding ${playerFullName} (#${playerNumber}) to ${teamName} roster...`);
 
-  // Expand the team card to show roster section
-  const teamCard = page.locator('.item-card').filter({ hasText: teamName });
-  const expandButton = teamCard.locator('button[aria-label*="roster"]').first();
-  await expandButton.click();
+  await openTeamPage(page, teamName, 'roster');
 
   // Click Add Player to Roster
   await page.getByRole('button', { name: '+ Add Player to Roster' }).click();
-  await expect(page.locator('.create-form').first()).toBeVisible({ timeout: 5000 });
+  await expect(page.getByRole('dialog', { name: /add player to roster/i })).toBeVisible({ timeout: 5000 });
 
   // Select the player from the dropdown
   const rosterPlayerSelect = page.locator('.create-form select').first();
@@ -851,55 +872,4 @@ export async function addPlayerToRoster(
   await addButton.click();
 
   console.log(`✓ Added ${playerFullName} to ${teamName} roster`);
-}
-
-/**
- * Swipe an item to reveal the delete button and click it
- * This simulates the swipe-to-delete interaction for teams, players, and formations
- * @param page - Playwright page object
- * @param itemSelector - Selector for the item card to swipe
- */
-export async function swipeToDelete(page: Page, itemSelector: string) {
-  // Wait up to 5s for a matching element to be visible (handles async DynamoDB subscription loading)
-  const itemCard = page.locator(itemSelector).first();
-  const isVisible = await itemCard.waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
-  if (!isVisible) {
-    return;
-  }
-
-  await itemCard.scrollIntoViewIfNeeded();
-  
-  // Get the bounding box to calculate swipe coordinates
-  const box = await itemCard.boundingBox();
-  if (!box) {
-    throw new Error('Could not get bounding box for item');
-  }
-  
-  // Perform a mouse drag from right to left to reveal delete button
-  // Start from 30% of the card width (text area, well away from right-side action buttons)
-  const startX = box.x + box.width * 0.3;
-  const startY = box.y + box.height / 2;
-  const endX = startX - 100;
-  const endY = startY;
-  
-  // Perform the drag operation
-  await page.mouse.move(startX, startY);
-  await page.mouse.down();
-  await page.mouse.move(endX, endY, { steps: 10 });
-  await page.mouse.up();
-  
-  // Wait for animation to complete
-  await page.waitForTimeout(UI_TIMING.STANDARD);
-  
-  // Click the delete button that's now visible
-  const deleteButton = page.locator('.btn-delete-swipe').first();
-  const deleteButtonVisible = await deleteButton
-    .waitFor({ state: 'visible', timeout: 1000 })
-    .then(() => true)
-    .catch(() => false);
-  if (!deleteButtonVisible) {
-    return;
-  }
-  await deleteButton.click();
-  await page.locator('.btn-delete-swipe').first().waitFor({ state: 'hidden', timeout: 2000 });
 }

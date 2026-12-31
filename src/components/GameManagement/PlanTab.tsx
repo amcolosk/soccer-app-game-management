@@ -15,7 +15,6 @@ import {
   type SkippedSlot,
   type TemplateMapResult,
 } from "../../utils/planTemplateUtils";
-import { useUIVersion } from "../../contexts/UIVersionContext";
 import { generateCanonicalKey } from "../../utils/plannerKeyUtils";
 import { calculatePlayTime } from "../../services/rotationPlannerService";
 import type { PlannedSubstitution } from "../../services/rotationPlannerService";
@@ -261,7 +260,6 @@ export function PlanTab({
 
   const planner = useGamePlanner(game, team, gamePlan, plannedRotations, startingLineupAssignments);
   const confirm = useConfirm();
-  const { version } = useUIVersion();
 
   // Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ State Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
   const [isSavingPlan, setIsSavingPlan] = useState(false);
@@ -269,9 +267,9 @@ export function PlanTab({
   const [rotationErrorMessage, setRotationErrorMessage] = useState<string | null>(null);
   const [cascadeAffectedLabels, setCascadeAffectedLabels] = useState<string[] | null>(null);
   const [localRotationOverrides, setLocalRotationOverrides] = useState<Map<string, PlannedRotation>>(new Map());
-  // `new`-version-only: "Rotation timing (advanced)" collapsible, default closed.
+  // "Rotation timing (advanced)" collapsible, default closed.
   const [advancedTimingOpen, setAdvancedTimingOpen] = useState(false);
-  // `new`-version-only: post-generate summary. Armed only on a confirmed, successful
+  // Post-generate summary. Armed only on a confirmed, successful
   // onGenerateRotations resolution; the summary itself only renders once `plannedRotations`'
   // content fingerprint has moved on from what was captured at click time (see
   // computeRotationsContentFingerprint above) — never from the handler's boolean return value.
@@ -1110,7 +1108,7 @@ export function PlanTab({
   const fieldSize = team.maxPlayersOnField || positions.length;
 
   useEffect(() => {
-    if (version !== "new" || !isScheduled || readOnly) return;
+    if (!isScheduled || readOnly) return;
     if (autoApplyAttemptedRef.current) return;
     if (!isGamePlanSynced || !isLineupSynced || !arePlannedRotationsLoaded) return;
     if (gamePlan == null) return; // no plan exists yet — nothing to generate onto; this effect never creates one
@@ -1123,7 +1121,7 @@ export function PlanTab({
       'auto-mount' // U1: fully-silent background trigger — no toast, aria-live only
     );
   }, [
-    version, isScheduled, readOnly,
+    isScheduled, readOnly,
     isGamePlanSynced, isLineupSynced, arePlannedRotationsLoaded,
     gamePlan, plannedRotations.length, planner.draft.startingLineup.size, fieldSize,
     planner.isMutating, halfLengthInput, applyRotationSettingsAndGenerate,
@@ -1154,7 +1152,7 @@ export function PlanTab({
   /**
    * Triggers rotation generation and, only once it resolves `true` (a confirmed, successful
    * write), captures the pre-click fingerprint of `plannedRotations` so the post-generate
-   * summary can detect when the server/subscription has actually caught up (`new` version only).
+   * summary can detect when the server/subscription has actually caught up.
    */
   const handleGenerateClick = useCallback(() => {
     if (!onGenerateRotations) return;
@@ -1203,7 +1201,6 @@ export function PlanTab({
   }, [summaryBaselineFingerprint, currentRotationsFingerprint]);
 
   const showGeneratedSummary =
-    version === "new" &&
     summaryBaselineFingerprint !== null &&
     currentRotationsFingerprint === summaryBaselineFingerprint;
 
@@ -1380,8 +1377,7 @@ export function PlanTab({
         <div className="rotation-settings-card">
           <h3>Rotation Settings</h3>
 
-          {version === "new" ? (
-            <>
+          <>
               {(() => {
                 const activeIntensity = inferIntensityFromRotationSettings(
                   planner.draft.rotationIntervalMinutes,
@@ -1564,210 +1560,18 @@ export function PlanTab({
               )}
             </div>
             </>
-          ) : (
-            // UI-VERSION-CLASSIC: Half length / Every (min) always visible, no disclosure.
-            <>
-              <div className="rotation-stepper-row">
-                <div className="rotation-stepper">
-                  <label htmlFor="half-length-input" className="planner-setup-label">
-                    Half length (minutes)
-                  </label>
-                  <div className="rotation-stepper-controls">
-                    <button
-                      type="button"
-                      className="rotation-stepper-btn"
-                      aria-label="Decrease half length"
-                      onClick={() => void saveHalfLength(halfLengthInput - 1)}
-                      disabled={halfLengthInput <= 1}
-                    >
-                      &minus;
-                    </button>
-                    <input
-                      id="half-length-input"
-                      type="number"
-                      min="1"
-                      max="99"
-                      inputMode="numeric"
-                      value={halfLengthInput}
-                      className="rotation-stepper-input"
-                      onChange={(e) => {
-                        const val = parseInt(e.currentTarget.value, 10);
-                        if (!isNaN(val)) setHalfLengthInput(val);
-                      }}
-                      onBlur={(e) => {
-                        const val = parseInt(e.currentTarget.value, 10);
-                        if (!isNaN(val)) void saveHalfLength(val);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          halfLengthEditingRef.current = false;
-                          void saveHalfLength(halfLengthInput);
-                          e.currentTarget.blur();
-                        }
-                      }}
-                      onFocus={() => { halfLengthEditingRef.current = true; }}
-                    />
-                    <button
-                      type="button"
-                      className="rotation-stepper-btn"
-                      aria-label="Increase half length"
-                      onClick={() => void saveHalfLength(halfLengthInput + 1)}
-                      disabled={halfLengthInput >= 99}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                {halfLengthInput !== (team.halfLengthMinutes ?? 30) && (
-                  <button
-                    type="button"
-                    className="half-length-reset-btn"
-                    onClick={handleResetHalfLengthToDefault}
-                  >
-                    Reset to team default ({team.halfLengthMinutes ?? 30} min)
-                  </button>
-                )}
-              </div>
 
-              <div className="rotation-stepper-row">
-                <div className="rotation-stepper">
-                  <label className="planner-setup-label">Rotations / half</label>
-                  <div className="rotation-stepper-controls" aria-live="polite">
-                    <span className="rotation-derived-value">
-                      {rotationsPerHalf}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rotation-stepper">
-                  <label htmlFor="rotation-interval-input" className="planner-setup-label">
-                    Every (min)
-                  </label>
-                  <div className="rotation-stepper-controls">
-                    <button
-                      type="button"
-                      className="rotation-stepper-btn"
-                      aria-label="Decrease rotation interval"
-                      onClick={() => void handleRotationIntervalChange(planner.draft.rotationIntervalMinutes - 1)}
-                      disabled={planner.draft.rotationIntervalMinutes <= 1}
-                    >
-                      &minus;
-                    </button>
-                    <input
-                      id="rotation-interval-input"
-                      type="number"
-                      min="1"
-                      max="99"
-                      inputMode="numeric"
-                      value={planner.draft.rotationIntervalMinutes}
-                      className="rotation-stepper-input"
-                      onChange={(e) => {
-                        const val = parseInt(e.currentTarget.value, 10);
-                        if (!isNaN(val)) {
-                          void handleRotationIntervalChange(val);
-                        }
-                      }}
-                      onBlur={(e) => {
-                        const val = parseInt(e.currentTarget.value, 10);
-                        if (!isNaN(val)) void handleRotationIntervalChange(val);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          const val = parseInt(e.currentTarget.value, 10);
-                          if (!isNaN(val)) void handleRotationIntervalChange(val);
-                          e.currentTarget.blur();
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="rotation-stepper-btn"
-                      aria-label="Increase rotation interval"
-                      onClick={() => void handleRotationIntervalChange(planner.draft.rotationIntervalMinutes + 1)}
-                      disabled={planner.draft.rotationIntervalMinutes >= 99}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* U3: version === "classic" always renders this; version === "new" renders it only
-              while the Advanced disclosure is open OR there's an actual unsaved change pending
-              (planner.isDirty) — so it doesn't vanish while there's something to save just
-              because the disclosure happens to be collapsed. */}
-          {(version !== "new" || advancedTimingOpen || planner.isDirty) && (
+          {/* The save button renders while the Advanced disclosure is open OR there's an
+              actual unsaved change pending (planner.isDirty) — so it doesn't vanish while
+              there's something to save just because the disclosure happens to be collapsed. */}
+          {(advancedTimingOpen || planner.isDirty) && (
             <button
               onClick={handleSavePlan}
               disabled={isSavingPlan || isRecalculating || isApplyingIntensity || (!!gamePlan && !planner.isDirty && !hasPendingHalfLengthSave)}
-              className={version === "new" ? "btn-secondary plan-tab__save-btn" : "btn-primary plan-tab__save-btn"}
+              className="btn-secondary plan-tab__save-btn"
             >
               {isSavingPlan ? "Saving Plan..." : "Save Plan"}
             </button>
-          )}
-
-          {version === "classic" && (
-            // UI-VERSION-CLASSIC: Generate/Copy stay inside the settings card, unchanged order.
-            <>
-              <p className="rotation-settings-section-label">Populate Rotations</p>
-
-              {onGenerateRotations && (
-                <button
-                  onClick={handleGenerateClick}
-                  disabled={isRecalculating}
-                  className="btn-secondary plan-tab__generate-btn"
-                >
-                  {isRecalculating ? "Generating..." : "Generate Rotations"}
-                </button>
-              )}
-
-              {!readOnly && onOpenCopyModal && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCopyModalTab("games");
-                    onOpenCopyModal();
-                  }}
-                  disabled={isCopyingPlan || isRecalculating}
-                  className="btn-secondary plan-tab__generate-btn"
-                >
-                  Load plan
-                </button>
-              )}
-
-              {!readOnly && templatesSupported && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setTemplateModal({ mode: "save" })}
-                    disabled={!!saveTemplateDisabledReason || isRecalculating}
-                    aria-describedby={saveTemplateDisabledReason ? "save-template-hint" : undefined}
-                    className="btn-secondary plan-tab__generate-btn"
-                  >
-                    Save as template
-                  </button>
-                  {saveTemplateDisabledReason && (
-                    <p id="save-template-hint" className="plan-tab__template-hint">
-                      {saveTemplateDisabledReason}
-                    </p>
-                  )}
-                </>
-              )}
-
-              {hasNoPlans && (
-                <p className="plan-tab__empty-state">
-                  No plan yet. Set rotation settings and lineup to create your plan.
-                </p>
-              )}
-
-              {!hasNoPlans && effectivePlannedRotations.length === 0 && (
-                <p className="plan-tab__empty-state">
-                  Configure schedule settings and save to create your timeline.
-                </p>
-              )}
-            </>
           )}
         </div>
       )}
@@ -1849,12 +1653,12 @@ export function PlanTab({
       )}
 
       {/*
-        5b. Generate Rotations + Copy (new version only) — a sibling of the availability grid
-        above, NOT nested inside it, so this does not inherit the grid's `players.length > 0`
-        guard. Still carries the `isScheduled && !readOnly` guard and (for the button itself)
-        the `onGenerateRotations &&` guard.
+        5b. Generate Rotations + Copy — a sibling of the availability grid above, NOT nested
+        inside it, so this does not inherit the grid's `players.length > 0` guard. Still
+        carries the `isScheduled && !readOnly` guard and (for the button itself) the
+        `onGenerateRotations &&` guard.
       */}
-      {version === "new" && isScheduled && !readOnly && (
+      {isScheduled && !readOnly && (
         <div className="plan-tab__generate-row">
           <p className="rotation-settings-section-label">Populate Rotations</p>
 

@@ -73,18 +73,6 @@ export interface SeasonReportDebugContext {
   hasSelectedPlayer: boolean;
 }
 
-export interface ManagementDebugContext {
-  activeSection: string;             // teams | formations | players | sharing | app
-  teamCount: number;
-  playerCount: number;
-  rosterCount: number;
-  formationCount: number;
-  formationPositionCount: number;
-  editingTeamId: string | null;      // first 8 chars of editing team id, or null
-  editingFormationId: string | null; // first 8 chars of editing formation id, or null
-  birthYearFilterCount: number;
-}
-
 export interface UserProfileDebugContext {
   emailDomain: string;              // only the part after '@'; '(loading)' if not yet loaded
   pendingInvitationCount: number;

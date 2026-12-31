@@ -189,6 +189,7 @@ export function FormationsLibrary() {
             formationId={visualEditorFormationId}
             formationName={formation.name}
             initialPositions={savedPositions[visualEditorFormationId] ?? undefined}
+            parentHelpKey="manage-formations-library"
             onClose={() => setVisualEditorFormationId(null)}
             onSaved={(positions: DraftPosition[]) => {
               setSavedPositions((prev) => ({ ...prev, [visualEditorFormationId!]: positions }));

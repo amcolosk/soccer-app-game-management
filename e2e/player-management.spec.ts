@@ -3,26 +3,21 @@ import {
   clickButton,
   clickConfirmModalCancel,
   clickConfirmModalConfirm,
-  clickManagementTab,
   cleanupTestData,
   createTeam,
   fillInput,
+  goToManagePlayers,
   navigateToApp,
   navigateToManagement,
-  swipeToDelete,
   UI_TIMING,
-  pinClassicUIVersion,
 } from './helpers';
 import { TEST_CONFIG } from '../test-config';
 
 test.describe('Player Management Smoke', () => {
   test.describe.configure({ mode: 'serial' });
 
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async () => {
     test.setTimeout(TEST_CONFIG.timeout.long);
-    // Management.tsx-specific selectors below only exist under 'classic'
-    // now that the stored default ('new') renders the My Team hub at /manage.
-    await pinClassicUIVersion(page);
   });
 
   test('creates a player and verifies delete cancel/confirm', async ({ page }) => {
@@ -39,7 +34,7 @@ test.describe('Player Management Smoke', () => {
       halfLength: '25',
     });
 
-    await clickManagementTab(page, 'Players');
+    await goToManagePlayers(page);
     await clickButton(page, '+ Add Player');
 
     await fillInput(page, 'input[placeholder*="First Name"]', firstName);
@@ -47,16 +42,17 @@ test.describe('Player Management Smoke', () => {
     await clickButton(page, 'Add');
 
     const fullName = `${firstName} ${lastName}`;
-    await expect(page.locator('.item-card').filter({ hasText: fullName })).toBeVisible();
+    const playerItem = page.locator('.manage-list-item').filter({ hasText: fullName });
+    await expect(playerItem).toBeVisible();
 
-    await swipeToDelete(page, `.item-card:has-text("${fullName}")`);
+    await playerItem.getByRole('button', { name: 'Delete player' }).click();
     await clickConfirmModalCancel(page);
     await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: fullName })).toBeVisible();
+    await expect(playerItem).toBeVisible();
 
-    await swipeToDelete(page, `.item-card:has-text("${fullName}")`);
+    await playerItem.getByRole('button', { name: 'Delete player' }).click();
     await clickConfirmModalConfirm(page);
     await page.waitForTimeout(UI_TIMING.COMPLEX_OPERATION);
-    await expect(page.locator('.item-card').filter({ hasText: fullName })).not.toBeVisible();
+    await expect(playerItem).not.toBeVisible();
   });
 });

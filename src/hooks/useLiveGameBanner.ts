@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom';
 import { useAmplifyQuery } from './useAmplifyQuery';
 import { selectBannerGame } from '../utils/gameBannerSelection';
 import { computeCurrentGameSeconds } from '../utils/gameClock';
-import { useUIVersion } from '../contexts/UIVersionContext';
 import type { Game } from '../types/schema';
 
 interface LiveGameBannerState {
@@ -22,8 +21,8 @@ const NO_BANNER: LiveGameBannerState = {
   teamName: null,
 };
 
-function isSuppressedRoute(pathname: string, version: string): boolean {
-  if (version === 'new' && pathname === '/') {
+function isSuppressedRoute(pathname: string): boolean {
+  if (pathname === '/') {
     // Home.tsx already renders its own Game Day banner for this route (M4).
     return true;
   }
@@ -42,9 +41,8 @@ function isSuppressedRoute(pathname: string, version: string): boolean {
 
 /**
  * Drives the global live/imminent-game override banner. Called only from
- * inside `LiveGameBanner.tsx`'s own component body — never from
- * `AppLayout` directly — so that `'classic'` (which never mounts
- * `LiveGameBanner`) pays zero cost for this subscription.
+ * inside `LiveGameBanner.tsx`'s own component body — never from `AppLayout`
+ * directly.
  *
  * Per M2, this subscribes to `Game` with no server-side `status` filter —
  * AppSync forwards query filters to the `onUpdate` subscription, so a
@@ -54,7 +52,6 @@ function isSuppressedRoute(pathname: string, version: string): boolean {
  */
 export function useLiveGameBanner(): LiveGameBannerState {
   const location = useLocation();
-  const { version } = useUIVersion();
 
   const { data: games } = useAmplifyQuery('Game', {});
   const { data: teams } = useAmplifyQuery('Team', {});
@@ -72,7 +69,7 @@ export function useLiveGameBanner(): LiveGameBannerState {
     return () => clearInterval(interval);
   }, [selection.isLive]);
 
-  const suppressed = isSuppressedRoute(location.pathname, version);
+  const suppressed = isSuppressedRoute(location.pathname);
 
   const teamName = useMemo(() => {
     if (!selection.bannerGame) return null;

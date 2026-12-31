@@ -4,12 +4,10 @@ import {
   cleanupTestData,
   createFormation,
   createTeam,
-  navigateToManagement,
-  clickManagementTab,
+  openTeamPage,
   handleConfirmDialog,
   clickButtonByText,
   fillInput,
-  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
   openInviteAsUser,
@@ -55,22 +53,14 @@ import {
 const opponent = 'Concurrent FC';
 
 async function sendInvitation(page: Page, inviteeEmail: string): Promise<string> {
-  await navigateToManagement(page);
-  await clickManagementTab(page, 'Sharing');
-  await page.waitForTimeout(UI_TIMING.STANDARD);
-
-  const manageSharingButton = page.locator('.resource-item')
-    .filter({ has: page.getByText(TEST_DATA.team.name, { exact: true }) })
-    .first()
-    .getByRole('button', { name: /manage sharing/i });
-  await manageSharingButton.click();
+  await openTeamPage(page, TEST_DATA.team.name, 'sharing');
   await page.waitForTimeout(UI_TIMING.STANDARD);
 
   await fillInput(page, 'input[type="email"]', inviteeEmail);
   await clickButtonByText(page, /send invitation/i);
   await page.waitForTimeout(UI_TIMING.DATA_OPERATION);
 
-  const invitationsList = page.locator('.sharing-section, .invitations-list');
+  const invitationsList = page.locator('.invitations-list');
   await expect(invitationsList).toContainText(inviteeEmail, { timeout: 5000 });
 
   const invitationItem = page.locator('.invitation-item').filter({ hasText: inviteeEmail }).first();
@@ -126,12 +116,6 @@ test.describe('Concurrent coaches (Issue C regression)', () => {
     const cleanupConfirm = handleConfirmDialog(page, false);
 
     try {
-      // Coach 1's setup phase below drives Management.tsx's own tab/card
-      // selectors directly (sendInvitation -> clickManagementTab) — only
-      // present under 'classic' now that the stored default ('new') renders
-      // the My Team hub at /manage. Coach 2's context never visits /manage.
-      await pinClassicUIVersion(page);
-
       // --- Coach 1 (owner): set up team, roster, game, lineup, start the game ---
       await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
       await cleanupTestData(page);

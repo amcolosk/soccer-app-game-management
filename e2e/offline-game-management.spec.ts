@@ -6,7 +6,6 @@ import {
   createTeam,
   handleConfirmDialog,
   clickButton,
-  pinClassicUIVersion,
   waitForPageLoad,
   UI_TIMING,
 } from './helpers';
@@ -35,11 +34,6 @@ import {
  */
 
 async function setupTeamAndRoster(page: Page) {
-  // cleanupTestData/createFormation/createTeam below drive Management.tsx's
-  // own selectors directly — only present under 'classic' now that the
-  // stored default ('new') renders the My Team hub at /manage. See
-  // pinClassicUIVersion.
-  await pinClassicUIVersion(page);
 
   await loginUser(page, TEST_USERS.user1.email, TEST_USERS.user1.password);
 
@@ -149,8 +143,7 @@ test.describe('Offline game management (Issue A regression)', () => {
     // it), and Hannah's post-sub segment closes at 40' (not orphaned open past
     // the halftime boundary it crossed while offline).
     await page.waitForTimeout(3000);
-    // Under Interface Mode 'classic' this tab is labeled "Reports"; under
-    // 'new' it's relabeled "Stats".
+    // This tab is relabeled "Stats" (formerly "Reports").
     await page.getByRole('link', { name: /reports|stats/i }).click();
     await waitForPageLoad(page);
 

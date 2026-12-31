@@ -53,7 +53,7 @@
    app-container--chrome-hidden class AppLayout.tsx applies to its
    <main className="app-container"> wrapper whenever hideChrome is true, so
    the unscoped .help-fab rule above stays the untouched default for every
-   chrome-visible state ('classic', scheduled, completed).
+   chrome-visible state (scheduled, completed).
    --chrome-bottom-reserved-height is the combined height of whichever of
    .game-stat-bar/.field-tab__action-bar/.halftime-start-cta are currently
    mounted (written imperatively by GameManagement.tsx's useLayoutEffect
