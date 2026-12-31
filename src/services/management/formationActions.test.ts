@@ -3,9 +3,9 @@ import '../../test/mockAmplifyClient';
 import { managementModelMocks, resetManagementHarness } from '../../test/mockAmplifyClient';
 import {
   resolveFormationIdForTeam, createFormationPositionsForFormation,
-  createFormation, updateFormationWithPositions, FormationValidationError,
+  createFormation, updateFormationWithPositions, shareFormationWithCoaches, FormationValidationError,
 } from './formationActions';
-import { formationFixture } from '../../test/fixtures/managementFixtures';
+import { formationFixture, formationPositionFixture } from '../../test/fixtures/managementFixtures';
 import type { Formation, FormationPosition } from '../../types/schema';
 
 describe('resolveFormationIdForTeam', () => {
@@ -20,6 +20,24 @@ describe('resolveFormationIdForTeam', () => {
   it('returns undefined for an empty selection', async () => {
     const result = await resolveFormationIdForTeam('', 'user-1', ['user-1']);
     expect(result).toBeUndefined();
+  });
+
+  it('shares an existing formation with the team coaches passed in (#271)', async () => {
+    managementModelMocks.Formation.get.mockResolvedValueOnce({
+      data: formationFixture({ id: 'formation-existing', coaches: ['user-1'] }),
+    });
+    managementModelMocks.FormationPosition.list.mockResolvedValueOnce({
+      data: [formationPositionFixture({ id: 'position-1', formationId: 'formation-existing', coaches: ['user-1'] })],
+    });
+
+    await resolveFormationIdForTeam('formation-existing', 'user-1', ['user-1', 'user-2']);
+
+    expect(managementModelMocks.Formation.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'formation-existing', coaches: ['user-1', 'user-2'] }),
+    );
+    expect(managementModelMocks.FormationPosition.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'position-1', coaches: ['user-1', 'user-2'] }),
+    );
   });
 
   it('creates a new Formation + positions for a template-N selection', async () => {
@@ -44,6 +62,51 @@ describe('createFormationPositionsForFormation', () => {
       expect.objectContaining({ formationId: 'formation-1', positionName: 'GK', sortOrder: 1 }));
     expect(managementModelMocks.FormationPosition.create).toHaveBeenNthCalledWith(2,
       expect.objectContaining({ formationId: 'formation-1', positionName: 'CB', sortOrder: 2 }));
+  });
+});
+
+describe('shareFormationWithCoaches', () => {
+  beforeEach(() => resetManagementHarness());
+
+  it('merges new coaches into the formation and its positions', async () => {
+    managementModelMocks.Formation.get.mockResolvedValueOnce({
+      data: formationFixture({ id: 'formation-1', coaches: ['user-1'] }),
+    });
+    managementModelMocks.FormationPosition.list.mockResolvedValueOnce({
+      data: [
+        formationPositionFixture({ id: 'position-1', coaches: ['user-1'] }),
+        formationPositionFixture({ id: 'position-2', coaches: ['user-1', 'user-2'] }),
+      ],
+    });
+
+    await shareFormationWithCoaches('formation-1', ['user-1', 'user-2']);
+
+    expect(managementModelMocks.Formation.update).toHaveBeenCalledWith({ id: 'formation-1', coaches: ['user-1', 'user-2'] });
+    expect(managementModelMocks.FormationPosition.update).toHaveBeenCalledWith({ id: 'position-1', coaches: ['user-1', 'user-2'] });
+    expect(managementModelMocks.FormationPosition.update).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'position-2' }));
+  });
+
+  it('is a no-op when the formation already has all the coaches', async () => {
+    managementModelMocks.Formation.get.mockResolvedValueOnce({
+      data: formationFixture({ id: 'formation-1', coaches: ['user-1', 'user-2'] }),
+    });
+    managementModelMocks.FormationPosition.list.mockResolvedValueOnce({
+      data: [formationPositionFixture({ id: 'position-1', coaches: ['user-1', 'user-2'] })],
+    });
+
+    await shareFormationWithCoaches('formation-1', ['user-1', 'user-2']);
+
+    expect(managementModelMocks.Formation.update).not.toHaveBeenCalled();
+    expect(managementModelMocks.FormationPosition.update).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the formation cannot be found', async () => {
+    managementModelMocks.Formation.get.mockResolvedValueOnce({ data: null });
+
+    await shareFormationWithCoaches('missing-formation', ['user-1', 'user-2']);
+
+    expect(managementModelMocks.Formation.update).not.toHaveBeenCalled();
+    expect(managementModelMocks.FormationPosition.list).not.toHaveBeenCalled();
   });
 });
 

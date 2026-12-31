@@ -22,6 +22,7 @@ const state = vi.hoisted(() => {
     Formation: {
       create: vi.fn().mockResolvedValue({ data: { id: 'formation-created' } }),
       update: vi.fn().mockResolvedValue({ data: { id: 'formation-updated' } }),
+      get: vi.fn().mockResolvedValue({ data: null }),
       list: vi.fn().mockResolvedValue({ data: [] }),
     },
     FormationPosition: {
