@@ -120,7 +120,9 @@ test.describe('Formations library ("new")', () => {
     // job is confirming the library itself is a reachable edit/delete
     // destination regardless of team assignment, per M6.
     await sharedRow.getByRole('button', { name: 'Edit formation' }).click();
-    await expect(page.getByDisplayValue(formationName)).toBeVisible();
+    // `getByDisplayValue` is a Testing Library method, not Playwright's --
+    // check the edit form's Formation Name input value directly instead.
+    await expect(page.locator('input[placeholder*="Formation Name"]')).toHaveValue(formationName);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   });
 });
