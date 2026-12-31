@@ -41,8 +41,11 @@ test.describe('Formation Management Smoke', () => {
     await rows.nth(2).locator('input[placeholder*="Abbr"]').fill('FWD');
 
     // Role is required for every position — save is blocked until all rows have one assigned.
+    // The new UI's FormationsLibrary surfaces this as a warning toast
+    // (showWarning), not the classic Management.tsx inline `.validation-errors`
+    // block, which no longer exists.
     await clickButton(page, 'Create');
-    await expect(page.locator('.validation-errors', { hasText: 'Missing Position Roles' })).toBeVisible();
+    await expect(page.locator('[role="status"]').filter({ hasText: 'Please select a role for every position' })).toBeVisible();
 
     await rows.nth(0).locator('select').selectOption('GOALKEEPER');
     await rows.nth(1).locator('select').selectOption('DEFENDER');
