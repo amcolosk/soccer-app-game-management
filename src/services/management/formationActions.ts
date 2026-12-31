@@ -8,11 +8,44 @@ import { validateFormationFormData } from '../../utils/validation';
 const client = generateClient<Schema>();
 
 /**
+ * Merges `coaches` into an existing `Formation`'s `coaches` array and into
+ * each of its `FormationPosition` rows, if they aren't already a subset --
+ * same backfill `accept-invitation`'s handler already does at invite-accept
+ * time (see `amplify/functions/accept-invitation/handler.ts`), but run here
+ * so an *existing* Formation picked for a team that already has co-coaches
+ * (not just one accepting an invite after the fact) gets shared too (#271).
+ * No-ops (no writes) when `coaches` is already fully covered.
+ */
+export async function shareFormationWithCoaches(formationId: string, coaches: string[]): Promise<void> {
+  const { data: formation } = await client.models.Formation.get({ id: formationId });
+  if (!formation) return;
+
+  const existingCoaches = formation.coaches ?? [];
+  const mergedCoaches = Array.from(new Set([...existingCoaches, ...coaches]));
+  if (mergedCoaches.length !== existingCoaches.length) {
+    await client.models.Formation.update({ id: formationId, coaches: mergedCoaches });
+  }
+
+  const { data: positions } = await client.models.FormationPosition.list({
+    filter: { formationId: { eq: formationId } },
+    limit: 1000,
+  });
+
+  await Promise.all((positions ?? []).map((position) => {
+    const posCoaches = position.coaches ?? [];
+    const mergedPosCoaches = Array.from(new Set([...posCoaches, ...coaches]));
+    if (mergedPosCoaches.length === posCoaches.length) return Promise.resolve();
+    return client.models.FormationPosition.update({ id: position.id, coaches: mergedPosCoaches });
+  }));
+}
+
+/**
  * Resolves a `teamForm.selectedFormation` value into a real `Formation.id`
  * for the team being created/updated. A `template-N` value creates a brand
  * new `Formation` + its `FormationPosition`s from `FORMATION_TEMPLATES[N]`
- * first; any other value is passed through unchanged (an existing
- * `Formation.id`, or '' / undefined for "no formation").
+ * first; any other value is an existing `Formation.id` (or '' / undefined
+ * for "no formation"), shared onto `coaches` via `shareFormationWithCoaches`
+ * before being passed through.
  *
  * Extracted verbatim (renamed) from `Management.tsx`'s module-local
  * `resolveFormationId`.
@@ -41,6 +74,9 @@ export async function resolveFormationIdForTeam(
         return newFormation.data.id;
       }
     }
+  }
+  if (selectedFormation) {
+    await shareFormationWithCoaches(selectedFormation, coaches);
   }
   return selectedFormation || undefined;
 }
