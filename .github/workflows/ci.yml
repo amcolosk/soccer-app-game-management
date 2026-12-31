@@ -454,6 +454,23 @@ jobs:
       - name: Run full E2E suite
         run: npx playwright test --config=playwright.config.ts --project=full
 
+      - name: Print Playwright error context
+        # Artifact downloads redirect to Azure Blob Storage, which isn't
+        # reachable from every environment that reads these logs (e.g. a
+        # network-restricted agent) — print each failure's accessibility-tree
+        # snapshot straight into the job log too, so it's readable without
+        # downloading anything.
+        if: failure()
+        shell: bash
+        run: |
+          set -uo pipefail
+          shopt -s globstar nullglob
+          for f in test-results/**/error-context.md; do
+            echo "::group::${f}"
+            cat "${f}"
+            echo "::endgroup::"
+          done
+
       - name: Upload Playwright report and traces
         if: failure()
         uses: actions/upload-artifact@v4
@@ -587,6 +604,19 @@ jobs:
 
       - name: Run field-conditions E2E suite
         run: npx playwright test --config=playwright.config.ts --project=field-conditions
+
+      - name: Print Playwright error context
+        # See the matching step in full-e2e for why.
+        if: failure()
+        shell: bash
+        run: |
+          set -uo pipefail
+          shopt -s globstar nullglob
+          for f in test-results/**/error-context.md; do
+            echo "::group::${f}"
+            cat "${f}"
+            echo "::endgroup::"
+          done
 
       - name: Upload Playwright report and traces
         if: failure()
