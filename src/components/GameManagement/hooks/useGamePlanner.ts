@@ -161,6 +161,14 @@ export function useGamePlanner(
   const [dirtyKeys, setDirtyKeys] = useState<Set<keyof PlannerDraftState>>(new Set());
   const [errors, setErrors] = useState<string[]>([]);
   const mutationInFlightRef = useRef(false);
+  // A coach tapping several lineup dropdowns in quick succession fires
+  // updateStartingLineup once per tap; a selection that lands while the
+  // previous one is still writing used to be silently dropped (guard below
+  // returned early before ever touching dirtyKeys/the backend), leaving the
+  // plan permanently dirty with no way for "Save as template"/"Save Plan" to
+  // ever re-enable short of a reload. Queue it instead so the in-flight call
+  // picks it up once it finishes.
+  const pendingStartingLineupRef = useRef<Map<string, string> | null>(null);
   // A3: reactive twin of mutationInFlightRef — set/cleared alongside the ref in
   // all three mutators below so external consumers (e.g. PlanTab's mount
   // auto-apply effect) can depend on it in their own effect deps.
@@ -216,51 +224,66 @@ export function useGamePlanner(
   const updateStartingLineup = useCallback(
     async (lineup: Map<string, string>) => {
       assertScheduledStatus();
-      if (mutationInFlightRef.current) return;
+      if (mutationInFlightRef.current) {
+        // A write is already in flight — queue this one rather than dropping
+        // it; the in-flight call drains the queue below before it returns.
+        pendingStartingLineupRef.current = lineup;
+        return;
+      }
 
       try {
         mutationInFlightRef.current = true;
         setIsMutating(true);
         setErrors([]);
 
-        // Optimistically update local state.
-        setDraft(prev => ({ ...prev, startingLineup: new Map(lineup) }));
-        setDirtyKeys(prev => new Set([...prev, "startingLineup"]));
-
-        const freshGameResp = await client.models.Game.get({ id: game.id });
-        const freshGame = freshGameResp?.data as Game | null;
-        if (freshGame?.status !== "scheduled") {
-          throw new Error(`Status changed during save: ${freshGame?.status || "unknown"}`);
-        }
-
-        const startingLineupStr = JSON.stringify(
-          Array.from(lineup.entries()).map(([positionId, playerId]) => ({ playerId, positionId }))
-        );
-        const halftimeLineupStr = serializeHalftimeLineup(draft.halftimeLineup);
-
+        let currentLineup = lineup;
         let planId = gamePlan?.id;
-        if (!planId) {
-          const user = await getCurrentUser();
-          const createResult = await client.models.GamePlan.create({
-            gameId: game.id,
-            rotationIntervalMinutes: draft.rotationIntervalMinutes,
-            totalRotations: 0,
-            startingLineup: startingLineupStr,
-            halftimeLineup: halftimeLineupStr,
-            // A5: union with the team's existing coaches, not just this coach's id —
-            // a single-id array locks a co-coach out of this GamePlan (CLAUDE.md).
-            coaches: Array.from(new Set([...(team.coaches || []), user.userId])),
-          } as Parameters<typeof client.models.GamePlan.create>[0]);
-          const createdPlan = createResult?.data as GamePlan | null;
-          if (!createdPlan?.id) throw new Error("Failed to create GamePlan");
-          planId = createdPlan.id;
-        } else {
-          await client.models.GamePlan.update({
-            id: planId,
-            startingLineup: startingLineupStr,
-            halftimeLineup: halftimeLineupStr,
-            rotationIntervalMinutes: draft.rotationIntervalMinutes,
-          });
+
+        // Loop so a selection that arrives mid-write (queued above) is still
+        // persisted, instead of being silently lost while this call was busy.
+        for (;;) {
+          // Optimistically update local state.
+          setDraft(prev => ({ ...prev, startingLineup: new Map(currentLineup) }));
+          setDirtyKeys(prev => new Set([...prev, "startingLineup"]));
+
+          const freshGameResp = await client.models.Game.get({ id: game.id });
+          const freshGame = freshGameResp?.data as Game | null;
+          if (freshGame?.status !== "scheduled") {
+            throw new Error(`Status changed during save: ${freshGame?.status || "unknown"}`);
+          }
+
+          const startingLineupStr = JSON.stringify(
+            Array.from(currentLineup.entries()).map(([positionId, playerId]) => ({ playerId, positionId }))
+          );
+          const halftimeLineupStr = serializeHalftimeLineup(draft.halftimeLineup);
+
+          if (!planId) {
+            const user = await getCurrentUser();
+            const createResult = await client.models.GamePlan.create({
+              gameId: game.id,
+              rotationIntervalMinutes: draft.rotationIntervalMinutes,
+              totalRotations: 0,
+              startingLineup: startingLineupStr,
+              halftimeLineup: halftimeLineupStr,
+              // A5: union with the team's existing coaches, not just this coach's id —
+              // a single-id array locks a co-coach out of this GamePlan (CLAUDE.md).
+              coaches: Array.from(new Set([...(team.coaches || []), user.userId])),
+            } as Parameters<typeof client.models.GamePlan.create>[0]);
+            const createdPlan = createResult?.data as GamePlan | null;
+            if (!createdPlan?.id) throw new Error("Failed to create GamePlan");
+            planId = createdPlan.id;
+          } else {
+            await client.models.GamePlan.update({
+              id: planId,
+              startingLineup: startingLineupStr,
+              halftimeLineup: halftimeLineupStr,
+              rotationIntervalMinutes: draft.rotationIntervalMinutes,
+            });
+          }
+
+          if (!pendingStartingLineupRef.current) break;
+          currentLineup = pendingStartingLineupRef.current;
+          pendingStartingLineupRef.current = null;
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -268,6 +291,7 @@ export function useGamePlanner(
         showError(msg);
         throw err;
       } finally {
+        pendingStartingLineupRef.current = null;
         mutationInFlightRef.current = false;
         setIsMutating(false);
       }

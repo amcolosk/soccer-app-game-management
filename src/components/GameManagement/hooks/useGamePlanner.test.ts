@@ -321,6 +321,63 @@ describe("useGamePlanner", () => {
       expect(firstCallResolved).toBe(true);
     });
 
+    it("updateStartingLineup queues (rather than silently drops) a selection that arrives while a previous one is still writing", async () => {
+      // A coach tapping several lineup dropdowns in quick succession fires
+      // updateStartingLineup once per tap. Before this fix, a call that landed
+      // while the previous one's Game.get was still pending was silently
+      // dropped (no state change, no error, no retry), leaving the plan
+      // permanently dirty since the backend never saw that position's pick.
+      let resolveGameGet: ((value: { data: { id: string; status: string } }) => void) | null = null;
+      mockGameGet.mockImplementation(
+        () => new Promise((resolve) => { resolveGameGet = resolve; })
+      );
+
+      const { result } = renderHook(
+        ({ assignments }) => useGamePlanner(game, team, null, [], assignments),
+        { initialProps: { assignments: createAssignments("player-1") } }
+      );
+
+      let firstCallResolved = false;
+      act(() => {
+        void result.current.updateStartingLineup(new Map([["pos-1", "player-1"]])).then(() => {
+          firstCallResolved = true;
+        });
+      });
+
+      // Fires while the first call's Game.get is still pending — must be
+      // queued, not dropped.
+      act(() => {
+        void result.current.updateStartingLineup(new Map([["pos-1", "player-1"], ["pos-2", "player-2"]]));
+      });
+
+      await act(async () => {
+        resolveGameGet?.({ data: { id: "game-1", status: "scheduled" } });
+        // The queued second write makes its own Game.get call once dequeued —
+        // let every later call resolve immediately.
+        mockGameGet.mockResolvedValue({ data: { id: "game-1", status: "scheduled" } });
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(firstCallResolved).toBe(true);
+      // First write (no gamePlan yet) creates the GamePlan; the queued second
+      // write, dequeued once the first finishes, updates that same plan —
+      // if it had been silently dropped, this update would never happen.
+      expect(mockGamePlanCreate).toHaveBeenCalledTimes(1);
+      expect(mockGamePlanUpdate).toHaveBeenCalledTimes(1);
+      const lastPayload = mockGamePlanUpdate.mock.calls[mockGamePlanUpdate.mock.calls.length - 1][0] as {
+        startingLineup: string;
+      };
+      expect(JSON.parse(lastPayload.startingLineup)).toEqual(
+        expect.arrayContaining([
+          { playerId: "player-1", positionId: "pos-1" },
+          { playerId: "player-2", positionId: "pos-2" },
+        ])
+      );
+      expect(result.current.isMutating).toBe(false);
+    });
+
     it("savePlan's create branch writes coaches as the union of team.coaches and the current user's id, not [user.userId] alone", async () => {
       const multiCoachTeam = { id: "team-1", coaches: ["coach-1", "coach-2"] } as Team;
       const { result } = renderHook(

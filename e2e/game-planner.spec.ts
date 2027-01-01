@@ -317,9 +317,13 @@ test.describe('Game Planner with Timeline', () => {
     await setupTestData(page);
     await openGamePlanner(page);
 
-    // Notes are a separate scheduled-state tab in the merged game view.
-    await page.getByRole('tab', { name: /^Notes$/i }).click();
-    await expect(page.getByRole('tab', { name: /^Notes$/i })).toHaveAttribute('aria-selected', 'true');
+    // Notes are a separate scheduled-state tab in the merged game view. Once
+    // active, the Notes tabpanel mounts its own Notes/Game Log sub-tab
+    // (also named "Notes"), so the outer tab needs a scoped locator to stay
+    // unambiguous once that re-check runs.
+    const gameTabs = page.getByRole('tablist', { name: 'Game management tabs' });
+    await gameTabs.getByRole('tab', { name: /^Notes$/i }).click();
+    await expect(gameTabs.getByRole('tab', { name: /^Notes$/i })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('heading', { name: 'Pre-Game Coaching Notes' })).toBeVisible();
 
     // Create note → visible in list
