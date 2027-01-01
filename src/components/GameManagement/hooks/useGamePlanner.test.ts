@@ -211,6 +211,40 @@ describe("useGamePlanner", () => {
       );
     });
 
+    it("savePlan({ rotationIntervalMinutes: N }) called directly (no prior updateRotationInterval) mirrors N into draft, so isDirty can still clear once the subscription catches up", async () => {
+      // Reproduces PlanTab's auto-apply-on-mount effect, which calls
+      // planner.savePlan({ rotationIntervalMinutes }) directly with a computed
+      // value, never going through updateRotationInterval first. Before this
+      // fix, savePlan never touched draft.rotationIntervalMinutes itself, so
+      // the draft stayed on the old value forever — localFingerprint could
+      // then never match remoteFingerprint once the write landed, leaving
+      // isDirty (and "Save as template"/"Save Plan") permanently stuck.
+      const { result, rerender } = renderHook(
+        ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>
+          useGamePlanner(game, team, gamePlan, [], assignments),
+        {
+          initialProps: {
+            gamePlan: createGamePlan("player-1", 10),
+            assignments: createAssignments("player-1"),
+          },
+        }
+      );
+
+      await act(async () => {
+        await result.current.savePlan({ rotationIntervalMinutes: 7 });
+      });
+
+      expect(result.current.draft.rotationIntervalMinutes).toBe(7);
+
+      // Subscription catches up with the persisted value.
+      rerender({
+        gamePlan: createGamePlan("player-1", 7),
+        assignments: createAssignments("player-1"),
+      });
+
+      expect(result.current.isDirty).toBe(false);
+    });
+
     it("savePlan() with no argument keeps today's behavior (persists draft.rotationIntervalMinutes) and resolves true", async () => {
       const { result } = renderHook(
         ({ gamePlan, assignments }: { gamePlan: GamePlan | null; assignments: LineupAssignment[] }) =>

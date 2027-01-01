@@ -404,6 +404,18 @@ export function useGamePlanner(
 
       const rotationIntervalMinutes = overrides?.rotationIntervalMinutes ?? draft.rotationIntervalMinutes;
 
+      if (rotationIntervalMinutes !== draft.rotationIntervalMinutes) {
+        // An override (e.g. PlanTab's auto-apply-on-mount effect, or a dial
+        // tap) persists a rotationIntervalMinutes that differs from the
+        // current draft. Without mirroring it into local state here, the
+        // draft stays on the old value forever — localFingerprint can then
+        // never match remoteFingerprint once the write lands, which leaves
+        // isDirty permanently stuck and "Save as template"/"Save Plan"
+        // permanently disabled until a reload.
+        setDraft(prev => ({ ...prev, rotationIntervalMinutes }));
+        setDirtyKeys(prev => new Set([...prev, "rotationIntervalMinutes"]));
+      }
+
       const startingLineupStr = JSON.stringify(
         Array.from(draft.startingLineup.entries()).map(([posId, playerId]) => ({
           playerId,
