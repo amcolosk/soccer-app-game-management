@@ -24,14 +24,15 @@ async function navigateToProfile(page: Page) {
   await closeWelcomeModal(page);
   
   // Click Profile in the nav: a top-right avatar <button> that opens a
-  // slide-over wrapping <UserProfile /> content.
+  // slide-over wrapping <UserProfile /> content. A single click with a
+  // generous timeout -- Playwright already retries the actionability check
+  // internally, so a manual catch-and-reclick isn't needed and risks a
+  // second click landing while the overlay is still opening from the first,
+  // which corrupts the background-location history entry and leaves both
+  // the full-page route and the slide-over mounted at once (the M1
+  // double-render hazard this function's own assertions below guard against).
   const profileTab = page.getByRole('link', { name: /profile/i }).or(page.getByRole('button', { name: /profile/i }));
-  try {
-    await profileTab.first().click({ timeout: 3000 });
-  } catch {
-    await closeWelcomeModal(page);
-    await profileTab.first().click();
-  }
+  await profileTab.first().click({ timeout: 10000 });
   await waitForPageLoad(page);
 
   // Verify we're on the profile page (the slide-over's wrapped
