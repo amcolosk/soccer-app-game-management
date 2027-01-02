@@ -79,8 +79,11 @@ test.describe('My Team hub ("new")', () => {
     await page.goto('/manage');
     await waitForPageLoad(page);
     await page.getByRole('button', { name: /Archived Teams/ }).click();
+    // TeamList.tsx's archived-card button carries aria-label="Delete team
+    // permanently" (the button's accessible name, per every other spec that
+    // targets it) rather than its visible text "Delete Permanently".
     await page.locator('.manage-list-item').filter({ hasText: teamName })
-      .getByRole('button', { name: 'Delete Permanently' }).click();
+      .getByRole('button', { name: 'Delete team permanently' }).click();
     await clickConfirmModalConfirm(page);
 
     await expect(page).toHaveURL(/\/manage$/);
